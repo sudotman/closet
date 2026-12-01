@@ -760,7 +760,14 @@
       "derived": {
         "kind": "link",
         "site": "closet.satyam.lol",
-        "summary": "A drifting canvas of things by Satyam Kashyap."
+        "summary": "A drifting canvas of things by Satyam Kashyap.",
+        "lang": "en",
+        "words": 3,
+        "autoTags": [
+          "home"
+        ],
+        "enrichedAt": "2026-12-01T19:03:08Z",
+        "enrichVersion": 3
       }
     }
   ]
