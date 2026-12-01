@@ -125,8 +125,10 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           for attempt in 1 2 3; do
             node "$CODE/tools/enrich/index.mjs" $ALL
-            paths="entries.json index uploads"
-            [ -d content ] && paths="$paths content"
+            # Only what exists: a new vault has no uploads/ yet, and
+            # git add fails on a pathspec that matches nothing.
+            paths="entries.json"
+            for d in index uploads content; do [ -e "$d" ] && paths="$paths $d"; done
             git add -A -- $paths
             if git diff --cached --quiet; then
               echo "nothing to commit"
