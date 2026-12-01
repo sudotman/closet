@@ -47,6 +47,13 @@
 
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  /* Opened as the installed app (from the home screen) rather than as a
+     web page. `?app=1` previews that in a normal browser tab. */
+  var appMode = window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true ||
+    new URLSearchParams(location.search).get('app') === '1';
+  var phone = window.matchMedia('(max-width: 720px)').matches;
+
   var state = {
     entries: [],          // every entry, in file order
     visible: [],          // what is on the canvas right now
@@ -932,6 +939,7 @@
     var dirty = state.entries.filter(function (e) { return e.__dirty; }).length;
     return {
       signedIn: state.signedIn,
+      app: appMode,
       store: state.store,
       vault: state.signedIn && Vault ? Vault.config().vault : '',
       busy: sync.busy,
@@ -1038,6 +1046,12 @@
     if (VIEWS.indexOf(view) !== -1) state.view = view;
     var sort = p.get('sort');
     if (SORTS.indexOf(sort) !== -1) state.sort = sort;
+    /* The app on a phone is for going through your own things: a list,
+       newest first, unless the link asked for something else. */
+    if (appMode && phone) {
+      if (!view) state.view = 'list';
+      if (!sort) state.sort = 'newest';
+    }
     var q = p.get('q');
     if (q) { state.query = q; qInput.value = q; }
   }

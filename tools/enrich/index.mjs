@@ -37,6 +37,7 @@ import { join } from 'node:path';
 
 import { optional, pool, clean, countWords, nowIso, excludedTags, CODE_ROOT, dataRoot } from './lib/util.mjs';
 import { readPage } from './lib/page.mjs';
+import { readYouTube } from './lib/video.mjs';
 import * as media from './lib/media.mjs';
 import * as ai from './lib/ai.mjs';
 import * as embed from './lib/embed.mjs';
@@ -109,6 +110,7 @@ async function enrichLink(entry) {
   if (page.words) d.words = page.words;
   if (page.summary && !d.summary) d.summary = clean(page.summary, 400);
   if (page.title && guessedTitle(entry)) entry.title = clean(page.title, 140);
+  else if (page.title && clean(page.title, 140) !== entry.title) d.originalTitle = clean(page.title, 140);
 
   if (ARCHIVE_TEXT && page.text && page.words > 200) {
     const path = join(CONTENT, `${entry.id}.md`);
@@ -160,6 +162,37 @@ function fill(d, shape) {
   if (shape.dims) d.dims = shape.dims;
   if (shape.palette && shape.palette.length) d.palette = shape.palette;
   if (shape.blur) d.blur = shape.blur;
+}
+
+/* A YouTube entry stores only the video id. Your title stays; the
+   video's own title, channel, description and keywords go in
+   `derived`, where search and the tagger can read them. */
+async function enrichVideo(entry) {
+  const d = entry.derived;
+  const v = await readYouTube(entry.youtubeId);
+  if (v.unreachable) {
+    console.log(`  unreachable (${v.error}), will retry`);
+    return v;
+  }
+  if (v.dead) {
+    d.dead = true;
+    console.log('  dead: removed from YouTube');
+    return v;
+  }
+  delete d.dead;
+  if (!v.ok) {
+    if (v.status) console.log(`  not viewable (HTTP ${v.status})`);
+    return v;
+  }
+  d.site = 'youtube.com';
+  d.kind = 'video';
+  if (v.title && v.title !== entry.title) d.originalTitle = v.title;
+  if (v.channel) d.author = v.channel;
+  if (v.description && !d.summary) d.summary = v.description;
+  if (v.keywords.length) d.keywords = v.keywords;
+  if (v.category) d.category = v.category;
+  console.log(`  ${v.title} · ${v.channel}${v.category ? ' · ' + v.category : ''}`);
+  return { text: [v.title, v.description, v.keywords.join(', ')].filter(Boolean).join('. ') };
 }
 
 function isLocal(path) {
@@ -275,7 +308,8 @@ async function main() {
     /* Here only for vision, not because it is stale. */
     const visionOnly = !ALL && !Schema.needsEnrichment(entry);
     try {
-      if (entry.url && entry.type !== 'image') page = await enrichLink(entry);
+      if (entry.type === 'youtube' && entry.youtubeId) page = await enrichVideo(entry);
+      else if (entry.url && entry.type !== 'image') page = await enrichLink(entry);
       if (entry.type === 'image') seen = await enrichImage(entry);
       if (entry.type === 'pdf') page = (await enrichPdf(entry)) || page;
     } catch (err) {
@@ -293,7 +327,8 @@ async function main() {
      looked at, CLIP may add a tag it is clearly sure of. */
   const byModel = await ai.describeAll(jobs, vocabulary);
   const rest = new Set(jobs.map((j) => j.entry.id).filter((id) => !byModel.has(id)));
-  const local = tags.suggest(entries, vectors, rest);
+  const gloss = vectors ? await tags.loadGlossary(ROOT) : new Map();
+  const local = tags.suggest(entries, vectors, rest, tags.PARAMS, gloss);
   const seenBy = new Map(jobs.filter((j) => j.seen).map((j) => [j.entry.id, j.seen]));
   let byVision = 0;
   local.forEach((list, id) => {

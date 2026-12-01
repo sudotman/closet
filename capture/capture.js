@@ -544,6 +544,10 @@
         .then(function () {
           state.busy = false;
           toast(vault ? 'connected · vault + site' : 'connected · site only', 'ok');
+          /* Sent here from the canvas to sign in: go back to it. */
+          if (location.hash === '#connect') {
+            setTimeout(function () { location.href = '../'; }, 700);
+          }
           return paintRecent();
         })
         .then(function () { return paintStatus(); })

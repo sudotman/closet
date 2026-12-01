@@ -92,8 +92,9 @@ check.
 - **Vision** (`tools/enrich/lib/vision.mjs`): CLIP zero-shot. Kind needs ≥ 0.85
   (a scanned page and an illustration are given their own prompts, so they
   don't get forced into "screenshot"). A tag needs to beat a neutral baseline,
-  score ≥ 0.2 and lead the next by 0.1. On 5 hand-tagged images: text-only
-  33 % precision / 23 % recall, CLIP alone 100 % / 23 %, combined 45 % / 38 %.
+  score ≥ 0.2 and lead the next by 0.1. On 5 hand-tagged images, with the
+  8 topic tags: text only 50 % precision / 43 % recall, CLIP alone 60 % / 43 %,
+  combined 50 % / 71 %.
   Thresholds come from 5 images — re-run `npm run eval-vision` as the archive
   grows.
 

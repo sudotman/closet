@@ -61,8 +61,12 @@ export function textFor(entry, { tags = true } = {}) {
   const d = entry.derived || {};
   return clean([
     entry.title,
+    d.originalTitle,
     tags ? (entry.tags || []).join(' ') : '',
     d.site,
+    d.author,
+    d.category,
+    (d.keywords || []).join(', '),
     d.summary,
     entry.text,
     d.ocr

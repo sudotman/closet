@@ -5,7 +5,11 @@
    Lives in CI because a static page cannot fetch other origins.
    ------------------------------------------------------------------ */
 
-import { optional, hostOf, absolute, clean, countWords, fetchWithLimit } from './util.mjs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { optional, hostOf, absolute, clean, countWords, fetchWithLimit, CODE_ROOT } from './util.mjs';
+
+const Local = createRequire(import.meta.url)(join(CODE_ROOT, 'lib', 'enrich-local.js'));
 
 /* ---------------- classification ---------------- */
 
@@ -23,15 +27,9 @@ const SCHEMA_KIND = {
 };
 
 function kindFromStructured(doc, url) {
-  const host = hostOf(url);
-
-  /* Domain rules first: they are never wrong about themselves. */
-  if (/(^|\.)youtube\.com$/.test(host) || host === 'youtu.be') return 'video';
-  if (/(^|\.)vimeo\.com$/.test(host)) return 'video';
-  if (host === 'github.com') {
-    const parts = new URL(url).pathname.split('/').filter(Boolean);
-    if (parts.length >= 2) return 'repo';
-  }
+  /* Site rules first (shared with capture, lib/enrich-local.js). */
+  const byDomain = Local.kindFromDomain(url);
+  if (byDomain) return byDomain;
 
   for (const node of doc.querySelectorAll('script[type="application/ld+json"]')) {
     let data;
@@ -48,7 +46,8 @@ function kindFromStructured(doc, url) {
   if (ogType === 'article') return 'article';
   if (ogType === 'product') return 'product';
   if (ogType === 'book') return 'book';
-  if (ogType === 'video' || ogType === 'video.other') return 'video';
+  if (/^video/.test(ogType)) return 'video';
+  if (/^music/.test(ogType)) return 'audio';
 
   return null;
 }

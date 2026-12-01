@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>closet · options</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body class="options">
+    <main class="sheet">
+      <header class="bar">
+        <span class="wordmark">closet</span>
+        <span class="label">extension</span>
+      </header>
+
+      <p class="lede">
+        Saves go straight from this browser to GitHub, through the same sync as the
+        capture page: everything to the vault, published entries to the site.
+      </p>
+
+      <form id="form" autocomplete="off">
+        <label class="field">
+          <span class="label">site repository</span>
+          <input id="site" type="text" spellcheck="false" placeholder="owner/repo" required />
+        </label>
+        <label class="field">
+          <span class="label">vault repository (private)</span>
+          <input id="vault" type="text" spellcheck="false" placeholder="owner/closet-vault" />
+          <span class="hint">Without one, private saves stay in this browser.</span>
+        </label>
+        <label class="field">
+          <span class="label">branch</span>
+          <input id="branch" type="text" spellcheck="false" placeholder="main" />
+        </label>
+        <label class="field">
+          <span class="label">GitHub token</span>
+          <input id="token" type="password" spellcheck="false" placeholder="github_pat_…" />
+          <span class="hint">
+            A fine-grained token for just these two repositories, with
+            <b>Contents: read and write</b> and an expiry date. Kept in this browser’s
+            extension storage and sent only to api.github.com.
+          </span>
+        </label>
+        <label class="field">
+          <span class="label">canvas</span>
+          <input id="canvas" type="url" spellcheck="false" placeholder="https://closet.satyam.lol/" />
+        </label>
+        <label class="check">
+          <input id="publish" type="checkbox" />
+          <span>publish new saves by default</span>
+        </label>
+
+        <div class="foot">
+          <button type="submit" class="btn btn--primary" id="saveBtn">save and connect</button>
+          <span class="result" id="result"></span>
+        </div>
+      </form>
+
+      <section class="keys">
+        <span class="label">ways to save</span>
+        <dl>
+          <div><dt>toolbar button · <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd></dt><dd>save, then title, tags, publish</dd></div>
+          <div><dt><kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd></dt><dd>save quietly — the badge says it worked</dd></div>
+          <div><dt>right-click</dt><dd>a page, a link, an image, or selected text (saved as a quote)</dd></div>
+          <div><dt>select text first</dt><dd>the button saves the selection as a quote</dd></div>
+        </dl>
+      </section>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

@@ -7,21 +7,22 @@
       "url": "https://satyam.lol",
       "linkText": "satyam.lol",
       "tags": [
-        "link",
         "work"
       ],
+      "dismissedTags": [
+        "cyber"
+      ],
       "created": "2025-09-06T18:07:40+05:30",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "link",
         "summary": "Simulation systems, films, writing and useful software.",
         "site": "satyam.lol",
         "words": 21,
         "lang": "en",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
-        "autoTags": [
-          "cyber"
-        ]
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "originalTitle": "satyam kashyap - XR team lead & filmmaker"
       }
     },
     {
@@ -30,13 +31,21 @@
       "title": "defect gi",
       "youtubeId": "w3VeKnW9cNo",
       "tags": [
-        "video"
+        "history"
+      ],
+      "dismissedTags": [
+        "film"
       ],
       "created": "2025-09-09T16:03:09+05:30",
+      "updated": "2026-12-01T13:20:05Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "site": "youtube.com",
+        "originalTitle": "Hanoi Hannah - GI!",
+        "author": "Вахтанг Небридзе",
+        "category": "People & Blogs"
       }
     },
     {
@@ -45,13 +54,22 @@
       "title": "fills my heart everytime I see this",
       "youtubeId": "ROIGX9zaRbk",
       "tags": [
-        "video"
+        "games"
+      ],
+      "dismissedTags": [
+        "home"
       ],
       "created": "2025-09-09T16:03:09+05:30",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "site": "youtube.com",
+        "originalTitle": "everest sherpas get geoguessr world record",
+        "author": "RAINBOLT TWO",
+        "summary": "support pema's youtube channel: @sherpa8833 100% of all ad revenue on this video goes directly to pema & gyaltsen.",
+        "category": "Entertainment"
       }
     },
     {
@@ -60,13 +78,36 @@
       "title": "party4u",
       "youtubeId": "agu22bqGHto",
       "tags": [
-        "video"
+        "music"
+      ],
+      "dismissedTags": [
+        "cyber"
       ],
       "created": "2025-09-09T16:03:09+05:30",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "site": "youtube.com",
+        "originalTitle": "Charli xcx - party 4 u (official video)",
+        "author": "Charli xcx",
+        "summary": "Charli xcx - party 4 u (official video) Director: Mitch Ryan Management: Sam Pringle, Twiggy Rowley, Brandon Creed Creative Director: Imogene Strauss Atlantic Records VP, Creative: Andrew Reid EVP, Marketing: Marisa Aron Coordinator Creative: Caroline DeFranco Production Company: Cadence Films EP/Co-Founder: Lorenzo Ragioneri EP/HOP: Jeff Sommar Producer: Sarah Park Director of Photography: Ben C…",
+        "keywords": [
+          "charli xcx",
+          "party 4 u",
+          "charli xcx - party 4 u",
+          "party 4 u - charli xcx",
+          "charli xcx party 4 u",
+          "party 4 u charli xcx",
+          "charli xcx party for you",
+          "party for you",
+          "party for you charli xcx",
+          "charli xcx - party for you",
+          "party for you - charli xcx",
+          "charli xcx party on you"
+        ],
+        "category": "Music"
       }
     },
     {
@@ -79,7 +120,11 @@
       "tags": [
         "reading"
       ],
+      "dismissedTags": [
+        "philosophy"
+      ],
       "created": "2025-09-06T18:07:40+05:30",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note"
       }
@@ -91,11 +136,10 @@
       "src": "/uploads/sometimes-you-mix-the-past-with-the-present-and-your-happiness-disappears..jpg",
       "alt": "chair",
       "tags": [
-        "life",
-        "philosophy",
-        "wisdom"
+        "philosophy"
       ],
       "created": "2025-09-06T18:07:40+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "image",
         "palette": [
@@ -110,8 +154,8 @@
           1238
         ],
         "blur": "LJG*f_:4+^IqTx4:gOozXU9Z?G$g",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
         "srcset": [
           640
         ]
@@ -123,16 +167,14 @@
       "title": "note",
       "text": "less is always more.",
       "tags": [
-        "note"
+        "philosophy"
       ],
       "created": "2025-09-06T18:07:40+05:30",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
-        "autoTags": [
-          "reading"
-        ]
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3
       }
     },
     {
@@ -142,21 +184,22 @@
       "url": "https://github.com/sudotman",
       "linkText": "@sudotman",
       "tags": [
-        "social"
+        "work"
+      ],
+      "dismissedTags": [
+        "cyber"
       ],
       "created": "2025-09-06T18:07:40+05:30",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "link",
         "summary": "perpetually curious / lead xr dev. sudotman has 77 repositories available. Follow their code on GitHub.",
         "site": "github.com",
         "words": 91,
         "lang": "en",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
-        "autoTags": [
-          "cyber",
-          "useful"
-        ]
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "originalTitle": "sudotman - Overview"
       }
     },
     {
@@ -167,7 +210,11 @@
       "tags": [
         "home"
       ],
+      "dismissedTags": [
+        "philosophy"
+      ],
       "created": "2025-09-09T10:38:31+00:00",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "image",
         "palette": [
@@ -182,14 +229,10 @@
           960
         ],
         "blur": "LJF$LY0K9]xV0KxwMykCS|oIxat7",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
         "srcset": [
           640
-        ],
-        "autoTags": [
-          "life",
-          "photo"
         ]
       }
     },
@@ -202,9 +245,11 @@
       "src": "/uploads/albert-maltz-writers.jpeg",
       "tags": [
         "philosophy",
-        "reading"
+        "reading",
+        "film"
       ],
       "created": "2025-09-09T11:54:43+00:00",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "image",
         "palette": [
@@ -218,14 +263,10 @@
           1560
         ],
         "blur": "LFQ0XH~q-;_3?bt7oft7ofofayay",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
         "srcset": [
           640
-        ],
-        "autoTags": [
-          "wisdom",
-          "life"
         ]
       }
     },
@@ -240,17 +281,16 @@
         "music"
       ],
       "created": "2025-09-09T11:54:43+00:00",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "link",
         "summary": "Strudel is a music live coding environment for the browser, porting the TidalCycles pattern language to JavaScript.",
         "site": "strudel.cc",
         "words": 1,
         "lang": "en",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
-        "autoTags": [
-          "useful"
-        ]
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "originalTitle": "Strudel REPL"
       }
     },
     {
@@ -260,18 +300,19 @@
       "url": "https://vert.sh//",
       "linkText": "vert.sh",
       "tags": [
-        "cyber",
-        "useful"
+        "cyber"
       ],
       "created": "2025-09-09T17:57:08+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "link",
         "summary": "With VERT, you can quickly convert any image, video, audio, and document file. No ads, no tracking, open source, and all processing is done on your device.",
         "site": "vert.sh",
         "words": 23,
         "lang": "en",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "originalTitle": "VERT.sh — Free, fast, and awesome file converter"
       }
     },
     {
@@ -281,17 +322,18 @@
       "url": "https://cobalt.tools/",
       "linkText": "cobalt.tools",
       "tags": [
-        "cyber",
-        "useful"
+        "cyber"
       ],
       "created": "2025-09-09T17:57:08+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "article",
         "summary": "cobalt lets you save what you love without ads, tracking, paywalls or other nonsense. just paste the link and you're ready to rock!",
         "site": "cobalt.tools",
         "words": 10,
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "originalTitle": "cobalt"
       }
     },
     {
@@ -301,17 +343,18 @@
       "url": "https://ww1.lookmovie.pn/",
       "linkText": "lookmovie",
       "tags": [
-        "cyber",
-        "useful"
+        "cyber"
       ],
       "created": "2025-09-09T17:57:08+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "link",
         "summary": "Watch latest movies and episodes free in high definition 1080p. New movies and episodes are added hourly.",
         "site": "ww1.lookmovie.pn",
         "lang": "en-US",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "originalTitle": "Watch latest movies and shows free - ww1.lookmovie.pn"
       }
     },
     {
@@ -321,10 +364,10 @@
       "url": "https://rivestream.org/",
       "linkText": "rivestream",
       "tags": [
-        "cyber",
-        "useful"
+        "cyber"
       ],
       "created": "2025-09-09T17:57:08+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "link"
       }
@@ -335,13 +378,33 @@
       "title": "fire sale - 2008",
       "youtubeId": "6D7KVozqRvk",
       "tags": [
-        "video"
+        "film"
       ],
       "created": "2025-09-09T18:19:55+05:30",
+      "updated": "2026-12-01T13:08:37Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "site": "youtube.com",
+        "originalTitle": "Fire sale – Margin Call (2011)",
+        "author": "Weyland",
+        "summary": "Floor head Sam Rogers (Kevin Spacey) is briefing his staff on the current \"fill or kill\" situation where the goal is to drop all toxic assets ASAP. Film: Margin Call Released: 2011 Director: J.C. Chandor Distributors: Lionsgate, Roadside Attractions, Benaroya Pictures",
+        "keywords": [
+          "margin call",
+          "eric dale",
+          "stanley tucci",
+          "peter sullivan",
+          "financial crisis",
+          "j.c. chandor",
+          "jeremy irons",
+          "paul bettany",
+          "demi moore",
+          "kevin spacey",
+          "simon baker",
+          "dick fuld"
+        ],
+        "category": "Film & Animation"
       }
     },
     {
@@ -350,14 +413,33 @@
       "title": "a love letter to donkey kong country",
       "youtubeId": "IwEyob2jmXI",
       "tags": [
-        "video",
-        "art"
+        "games"
       ],
       "created": "2025-09-09T18:19:55+05:30",
+      "updated": "2026-12-01T13:08:37Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "site": "youtube.com",
+        "originalTitle": "Donkey Kong Country",
+        "author": "videogamedunkey",
+        "summary": "Ask not what your country can do for you. Ask for donkey kong country for the super nintendo.",
+        "keywords": [
+          "dunkey",
+          "donkey kong country",
+          "donkey kong dunkey",
+          "donkey kong december",
+          "donkey kong snes",
+          "donkey kong country 2",
+          "donkey kong country 3",
+          "donkey kong country trilogy",
+          "dunkey kong",
+          "videogamedunkey",
+          "donkey kong tv show",
+          "donkey kong arcade"
+        ],
+        "category": "Gaming"
       }
     },
     {
@@ -366,13 +448,11 @@
       "title": "precisely when",
       "src": "/uploads/seven_samurai.jfif",
       "tags": [
-        "photo",
-        "life",
         "philosophy",
-        "art",
-        "wisdom"
+        "film"
       ],
       "created": "2025-09-09T18:19:55+05:30",
+      "updated": "2026-12-01T13:08:37Z",
       "derived": {
         "kind": "image",
         "palette": [
@@ -387,8 +467,8 @@
           1080
         ],
         "blur": "L69@S5-;?bM{00M{WBofWBxu9Fay",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
         "srcset": [
           640,
           1280
@@ -401,15 +481,14 @@
       "title": "we have to",
       "text": "we have to declare holy war against what we see every single day on the television.\n - herzog",
       "tags": [
-        "wisdom",
-        "life",
         "philosophy"
       ],
       "created": "2025-09-09T18:19:55+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3
       }
     },
     {
@@ -419,18 +498,19 @@
       "url": "https://www.1shows.ru/",
       "linkText": "1shows",
       "tags": [
-        "cyber",
-        "useful"
+        "cyber"
       ],
       "created": "2025-09-14T01:29:15+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "link",
         "summary": "Re-visit the page to contact the owner.",
         "site": "1shows.ru",
         "words": 12,
         "lang": "en",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "originalTitle": "This domain is for sale"
       }
     },
     {
@@ -438,15 +518,15 @@
       "type": "text",
       "title": "india",
       "text": "article 51a(h) of the indian constitution",
-      "tags": [],
+      "tags": [
+        "philosophy"
+      ],
       "created": "2025-11-10T05:59:57+00:00",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
-        "autoTags": [
-          "home"
-        ]
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3
       }
     },
     {
@@ -456,15 +536,14 @@
       "text": "for everything is idempotent if you really think about it\nfor anxiety shall cease to exist if you think about it",
       "src": "/uploads/screenshot-2025-06-19-134149.png",
       "tags": [
-        "life",
-        "philosophy",
-        "wisdom"
+        "philosophy"
       ],
       "created": "2025-11-10T06:10:19+00:00",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3
       }
     },
     {
@@ -473,17 +552,17 @@
       "title": "grigori perelman",
       "text": "i'm not interested in money or fame, I don't want to be on display like an animal in a zoo. i'm not a hero of mathematics.",
       "tags": [
-        "life",
         "philosophy"
       ],
+      "dismissedTags": [
+        "work"
+      ],
       "created": "2025-12-11T06:55:02+00:00",
+      "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
-        "autoTags": [
-          "wisdom"
-        ]
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3
       }
     },
     {
@@ -492,17 +571,14 @@
       "title": "deng xiaoping",
       "text": "if you open the window for some fresh air, you must expect some flies to blow in",
       "tags": [
-        "philosophy",
-        "wisdom"
+        "philosophy"
       ],
       "created": "2026-09-15T00:28:09+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
-        "autoTags": [
-          "life"
-        ]
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3
       }
     },
     {
@@ -511,17 +587,14 @@
       "title": "deng xiaoping 2",
       "text": "poverty is not socialism, to be rich is glorious",
       "tags": [
-        "life",
-        "wisdom"
+        "philosophy"
       ],
       "created": "2026-09-15T00:28:09+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
-        "autoTags": [
-          "philosophy"
-        ]
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3
       }
     },
     {
@@ -530,13 +603,19 @@
       "title": "juniper's 5th wall breaking",
       "youtubeId": "k9bOW5cNMvA",
       "tags": [
-        "video"
+        "games"
       ],
       "created": "2026-09-15T00:28:09+05:30",
+      "updated": "2026-12-01T13:08:37Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "site": "youtube.com",
+        "originalTitle": "When Games Break The 5th Wall",
+        "author": "Juniper Dev",
+        "summary": "In this video, I investigate everything there is behind fourth wall breaks in games.. and what walls lie beyond it. Why do games break the fourth wall? How do they do it? Do people even read descriptions anymore? I don't know. But I do know this is one of my favorite videos I've made as of late. Enjoy. I make videos on games and game development Contact → juniperdev@rightclick.gg 0:00 What is the…",
+        "category": "Gaming"
       }
     },
     {
@@ -545,14 +624,19 @@
       "title": "goat on goat - wallace on lynch",
       "youtubeId": "C0Cvtu2FfGw",
       "tags": [
-        "video",
-        "art"
+        "film"
       ],
       "created": "2026-09-15T00:28:09+05:30",
+      "updated": "2026-12-01T13:08:37Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
+        "site": "youtube.com",
+        "originalTitle": "David Foster Wallace on David Lynch",
+        "author": "James Whale Bake Sale",
+        "summary": "David Foster Wallace reacts to the work of David Lynch. Research: RCP Source: Charlie Rose",
+        "category": "People & Blogs"
       }
     },
     {
@@ -561,10 +645,10 @@
       "title": "need to keep moving",
       "src": "/uploads/home-x.jpeg",
       "tags": [
-        "life",
-        "photo"
+        "philosophy"
       ],
       "created": "2026-09-15T00:38:18+05:30",
+      "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "image",
         "palette": [
@@ -579,16 +663,11 @@
           1556
         ],
         "blur": "LoH_rcNGM{%200WXozjZWYj[aeaf",
-        "enrichedAt": "2026-12-01T11:45:29Z",
-        "enrichVersion": 2,
+        "enrichedAt": "2026-12-01T13:09:42Z",
+        "enrichVersion": 3,
         "srcset": [
           640,
           1280
-        ],
-        "autoTags": [
-          "art",
-          "philosophy",
-          "wisdom"
         ]
       }
     }

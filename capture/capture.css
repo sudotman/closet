@@ -163,9 +163,10 @@ a { color: var(--ice); }
 
 .cap__col { display: grid; gap: 18px; min-width: 0; }
 
+/* One column on a phone: the text field first, so you can type the
+   moment it opens; the preview and recent list follow. */
 @media (max-width: 880px) {
   .cap { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 18px; }
-  .cap__col--side { order: -1; }
 }
 
 /* ---------- the drop zone ---------- */

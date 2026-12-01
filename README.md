@@ -43,7 +43,7 @@ comes from `CNAME`.
 Three ways to look at the same archive: **grid** (masonry), **list** (one wide
 column), **index** (a dense catalogue of collapsed rows).
 
-Filters are shareable. `?q=is:image`, `?tag=cyber,useful`, `?view=list` and
+Filters are shareable. `?q=is:image`, `?tag=cyber,film`, `?view=list` and
 `?sort=title` are read on load and kept in the URL as you change them;
 `#some-entry-id` centres the canvas on one entry.
 
@@ -77,6 +77,21 @@ search for is private), or in the browser when there is no vault.
 seen least recently first — keep (<kbd>→</kbd>) or delete (<kbd>⌫</kbd>).
 "Seen" is kept in the browser, not in git.
 
+### On your phone
+
+Install it: *Add to Home screen* (Chrome on Android, Safari on iPhone). Opened
+from the home screen on a phone, closet is your vault rather than the public
+canvas:
+
+- It opens as a **list, newest first** (a link can still ask for another view).
+- Until you sign in, a **sign in** chip by the wordmark takes you to the
+  capture page's connect panel and, once connected, straight back.
+- On iPhone the installed app keeps its own storage, separate from Safari, so
+  sign in once inside the app itself.
+- The capture page puts the text field first on small screens.
+
+`?app=1` shows the installed-app behaviour in a normal browser tab.
+
 ### Signed in
 
 Sign in on `/capture/` (the token is shared) and the canvas changes:
@@ -107,6 +122,7 @@ Sign in on `/capture/` (the token is shared) and the canvas changes:
 | `tokens.css` | design tokens — colour, type, motion. Shared. |
 | `card.css` · `card.js` | the card itself, shared by every surface |
 | `entries.json` | all the content |
+| `glossary.json` | one line per tag saying what it means; the tagger reads it |
 | `uploads/` | images, and anything else captured as a file |
 | `content/` | article text, one markdown file per entry (private vault only) |
 | `index/` | `vectors.bin` + `vectors.json` — one embedding per entry |
@@ -200,24 +216,86 @@ calling this workflow.
 | in the browser, at capture | in CI, after the push |
 |---|---|
 | palette, dimensions, blurhash | fetch the page; title, author, summary from its metadata and Readability |
-| EXIF date | kind from JSON-LD / `og:type`: article · product · book · recipe · repo · movie |
-| domain, guessed title and kind | tag suggestions |
+| EXIF date | YouTube: the video's own title, channel, description, keywords, category |
+| domain, guessed title and kind | kind: site rules, then JSON-LD / `og:type`, then word count |
+| | tag suggestions |
 | | OCR on images |
 | | webp sizes at 640 and 1280 |
 | | `index/vectors.bin`: one embedding per entry, for search |
 | | full article text in `content/` — **private repos only** |
 
-**No API key is needed.** Kinds come from the page's own structured data, not a
-model. Tags come from a local tagger (`lib/tags.mjs`): an embedding model
-(all-MiniLM-L6-v2, run on the runner) finds the entries you tagged by hand that
-are nearest to the new one, and their tags vote; a tag you put on almost every
-entry of a kind (`video` on YouTube links) is suggested for new ones of that
-kind. It only ever suggests tags you already use. Check it against your own
-archive with `npm run eval-tags` — currently 65% precision, 51% recall, and it
-improves as the archive grows.
+**No API key is needed.** Kinds come from rules, not a model:
+
+1. **Site rules**, shared by capture and CI (`DOMAIN_RULES` in
+   `lib/enrich-local.js`): YouTube/Vimeo → video, GitHub/GitLab repos → repo,
+   Amazon/Etsy/eBay listings → product, Goodreads → book, IMDb/Letterboxd →
+   movie, Spotify/SoundCloud/Bandcamp → audio, Reddit/X/Bluesky/HN → post,
+   Wikipedia/arXiv/Substack/Medium → article. Add a line to cover a new site.
+2. The page's own **structured data** (JSON-LD `@type`, `og:type`).
+3. More than 400 words of readable prose → article; otherwise link.
+
+YouTube entries store only the video id, so CI reads YouTube's public oEmbed
+(title, channel) and the watch page (description, keywords, category). Your
+title stays; the video's own goes in `derived.originalTitle`, where search and
+the tagger read it.
+
+**Tags** come from a local tagger (`lib/tags.mjs`), using an embedding model
+(all-MiniLM-L6-v2) run on the runner. Three signals, all limited to tags you
+already use:
+
+- **neighbours:** the three hand-tagged entries most like the new one vote
+- **habits:** a tag on nearly every entry of a kind (`video` on YouTube links)
+- **glossary:** `glossary.json` says in one line what each tag means to you.
+  Edit it freely; add a line when you add a tag. It's what lets a tag you've
+  used once or twice be suggested at all.
+
+`npm run eval-tags` checks it against your archive: hide each entry's tags,
+predict them, compare. Currently 88% precision, 72% recall. Made-up example entries per tag were tried and measured
+worse; descriptions are enough.
+
+**Tags are topics, not formats.** Whether something is a video, a photo, a
+link or a note is its kind (the corner label, `is:video` in search), so no tag
+repeats it. The current set is `cyber`, `film`, `games`, `history`, `home`,
+`music`, `philosophy`, `reading`, `work`, each described in `glossary.json`. Keep tags
+few and distinct: two tags that always appear together can't be told apart,
+by you or by the tagger.
+
+The scheme changed in December 2026. Old tags were mapped like this, so a
+search or link using one of them may need updating:
+
+| old | now |
+|---|---|
+| `life`, `wisdom` | `philosophy` |
+| `useful` | removed (always appeared with `cyber`) |
+| `social` | `work` |
+| `art` | `film` or `games`, per entry |
+| `video`, `photo`, `link`, `note` | removed: the entry's kind says this |
+
+Tuning history, measured with `npm run eval-tags` on the same archive:
+
+| setup | precision | recall |
+|---|---|---|
+| old 15 tags, neighbours only | 65% | 51% |
+| old tags, videos read properly | 70% | 51% |
+| old tags + glossary | 81% | 57% |
+| old tags + glossary + made-up examples | 70% | 55% (dropped) |
+| 8 topic tags, neighbours only | 72% | 46% |
+| 8 topic tags + glossary | 71% | 71% |
+| after a first review round, + `history` (current) | 88% | 72% |
+
+The old-tag numbers look better than they were: `video` on every YouTube link
+and `cyber`/`useful` always together were easy, uninformative hits.
 
 With `ANTHROPIC_API_KEY` in the repo's secrets, Claude writes the tags and
 summaries instead (model: `CLOSET_MODEL`, default `claude-opus-5-5`).
+
+**Reviewing suggestions in bulk.** `npm run review-tags` writes
+`tag-review.txt` with one line per suggestion. Keep `[x]` to accept, change to
+`[ ]` to dismiss, delete a line to decide later, then
+`node review-tags.mjs --apply`. Accepted tags become yours, which is what the
+tagger learns from. For a one-off pass with Claude over everything, run
+`node index.mjs --all` with `ANTHROPIC_API_KEY` set first (well under a dollar
+at this size), then review.
 
 Suggested tags show dashed in the console, on the capture page and on the
 signed-in canvas, never on the public one. Neither tagger suggests a tag you
@@ -238,8 +316,9 @@ running the workflow by hand) and CI also looks at pictures with CLIP
 
 It is off by default: keep it only if it beats the text tagger on your images.
 `npm run eval-vision` measures that the same way `eval-tags` does. On this
-archive's five hand-tagged images, text-only scores 33% precision / 23% recall,
-combined 45% / 38%.
+archive's five hand-tagged images (8-tag scheme): text only 50% precision /
+43% recall, CLIP alone 60% / 43%, both 50% / 71%. Five images is too few to
+trust much; re-measure as the archive grows.
 
 ### Running it by hand
 
@@ -250,6 +329,7 @@ node index.mjs --dry      # report, write nothing
 node index.mjs            # enrich what is stale
 node index.mjs --all      # redo everything
 npm run eval-tags         # how good are the local tag suggestions?
+npm run review-tags       # accept or dismiss suggestions in bulk
 npm run eval-vision       # …and with CLIP looking at the images?
 ```
 
@@ -342,9 +422,3 @@ requests are not offered in this mode.
 
 <kbd>⌘S</kbd> opens review · <kbd>⌘K</kbd> jumps to the filter.
 
-### `tags/`
-
-The `tags/*.json` files existed only to feed Decap's relation widget. The
-console derives the tag list from `entries.json` itself, so they are no longer
-read by anything. They are left in place rather than deleted for you — remove
-the folder whenever you want.

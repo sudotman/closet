@@ -299,4 +299,4 @@
     encodeText: encodeText,
     decodeText: decodeText
   };
-})(window);
+})(typeof self !== 'undefined' ? self : this);

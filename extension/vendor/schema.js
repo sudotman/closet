@@ -1,0 +1,219 @@
+/* ------------------------------------------------------------------
+   closet · lib/schema.js
+   What an entry is. Shared by the canvas, the console, the capture
+   page, the service worker, the migration script and CI.
+
+     type     which renderer draws the card. Written by a person or by
+              capture; CI never changes it.
+     derived  everything a machine worked out. Sparse: a field is only
+              present when it has a value.
+     public   absent means published. Only `public: false` is stored.
+   ------------------------------------------------------------------ */
+(function (global) {
+  'use strict';
+
+  /* Bump to make CI redo every entry. Each entry records the version
+     it was last enriched at; anything behind is picked up. */
+  var ENRICH_VERSION = 3;
+
+  /* What a thing is, the sigil it shows, and the renderer a newly
+     captured one gets. */
+  var KINDS = {
+    note:    { sigil: 'TXT', render: 'text' },
+    quote:   { sigil: 'QUO', render: 'quote' },
+    image:   { sigil: 'IMG', render: 'image' },
+    link:    { sigil: 'LNK', render: 'link' },
+    article: { sigil: 'ART', render: 'article' },
+    product: { sigil: 'BUY', render: 'article' },
+    book:    { sigil: 'BOK', render: 'article' },
+    recipe:  { sigil: 'RCP', render: 'article' },
+    repo:    { sigil: 'GIT', render: 'article' },
+    movie:   { sigil: 'FLM', render: 'article' },
+    post:    { sigil: 'PST', render: 'article' },
+    audio:   { sigil: 'AUD', render: 'article' },
+    video:   { sigil: 'VID', render: 'youtube' },
+    pdf:     { sigil: 'PDF', render: 'pdf' },
+    /* What CI's image model (Phase 7) can tell a picture is. Only
+       ever set on an `image` entry; the card stays an image card. */
+    photo:      { sigil: 'PHO', render: 'image' },
+    screenshot: { sigil: 'SCR', render: 'image' },
+    meme:       { sigil: 'MEM', render: 'image' },
+    diagram:    { sigil: 'DIA', render: 'image' }
+  };
+
+  /* Kinds an image may be refined into. */
+  var IMAGE_KINDS = { image: 1, photo: 1, screenshot: 1, meme: 1, diagram: 1 };
+
+  /* Kinds a page fetch is allowed to reclassify between. A note that
+     cites a link, or a quote, stays what it is. */
+  var LINK_KINDS = { link: 1, article: 1, product: 1, book: 1, recipe: 1, repo: 1, movie: 1, post: 1, audio: 1 };
+
+  /* The original five renderers, in the new vocabulary. */
+  var LEGACY_KIND = {
+    image: 'image',
+    text: 'note',
+    link: 'link',
+    text_link: 'note',
+    youtube: 'video'
+  };
+
+  /* Field order when an entry is written, so diffs stay readable. */
+  var KEY_ORDER = [
+    'id', 'type', 'title', 'text', 'url', 'linkText', 'src', 'alt', 'youtubeId',
+    'tags', 'dismissedTags', 'public', 'created', 'updated', 'source', 'derived'
+  ];
+
+  function nowIso() {
+    return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  }
+
+  function kindOf(entry) {
+    var k = entry && entry.derived && entry.derived.kind;
+    if (k && KINDS[k]) return k;
+    return (entry && LEGACY_KIND[entry.type]) || 'note';
+  }
+
+  function isPublic(entry) {
+    return !!entry && entry.public !== false;
+  }
+
+  function slugify(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48);
+  }
+
+  function entryTitle(entry) {
+    if (!entry) return '';
+    var d = entry.derived || {};
+    return (
+      entry.title ||
+      entry.linkText ||
+      entry.alt ||
+      (entry.text ? String(entry.text).split('\n')[0].slice(0, 64) : '') ||
+      d.site ||
+      entry.url ||
+      entry.id ||
+      'untitled'
+    );
+  }
+
+  /* Fill the gaps every reader relies on. Idempotent, and adds nothing
+     that would be written back as noise. */
+  function normalise(entry, i) {
+    if (!entry || typeof entry !== 'object') return entry;
+    if (!entry.id) entry.id = slugify(entryTitle(entry)) || 'item-' + (i || 0);
+    if (!Array.isArray(entry.tags)) entry.tags = entry.tags ? [entry.tags] : [];
+    entry.tags = entry.tags
+      .map(function (t) { return String(t).toLowerCase().trim(); })
+      .filter(Boolean);
+    if (!entry.derived || typeof entry.derived !== 'object') entry.derived = {};
+    return entry;
+  }
+
+  function isEmpty(v) {
+    return v == null || v === '' || v === false || v === 0 ||
+      (Array.isArray(v) && !v.length);
+  }
+
+  /* The entry as it should be written to a file: no local bookkeeping
+     (`__` keys), no empty derived fields, `public` only when false,
+     keys in a stable order. */
+  function compact(entry) {
+    var out = {};
+    var keys = Object.keys(entry).filter(function (k) { return k.indexOf('__') !== 0; });
+    keys.sort(function (a, b) {
+      var ia = KEY_ORDER.indexOf(a), ib = KEY_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    keys.forEach(function (k) {
+      var v = entry[k];
+      if (k === 'public') { if (v === false) out.public = false; return; }
+      if (k === 'derived') {
+        var d = {};
+        Object.keys(v || {}).forEach(function (dk) {
+          if (!isEmpty(v[dk])) d[dk] = v[dk];
+        });
+        if (Object.keys(d).length) out.derived = d;
+        return;
+      }
+      if (v == null) return;
+      out[k] = v;
+    });
+    return out;
+  }
+
+  /* Two copies of the same entry, one possibly enriched by CI since.
+     Returns `human`'s own fields with whichever `derived` is fresher,
+     gaps filled from the other — so a palette worked out at capture
+     survives a CI run that did not touch images. */
+  function withFresherDerived(human, other) {
+    var out = Object.assign({}, human);
+    var a = (human && human.derived) || {};
+    var b = (other && other.derived) || {};
+    var aNewer = String(a.enrichedAt || '') >= String(b.enrichedAt || '');
+    out.derived = aNewer ? Object.assign({}, b, a) : Object.assign({}, a, b);
+    return out;
+  }
+
+  /* The newer human edit of two copies, by `updated`; ties go to `b`. */
+  function newer(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    var human = String(a.updated || '') > String(b.updated || '') ? a : b;
+    return withFresherDerived(human, human === a ? b : a);
+  }
+
+  /* CI's suggestions minus the ones already accepted or dismissed. */
+  function suggestedTags(entry) {
+    var d = (entry && entry.derived) || {};
+    var own = entry.tags || [];
+    var no = entry.dismissedTags || [];
+    return (d.autoTags || []).filter(function (t) {
+      return own.indexOf(t) === -1 && no.indexOf(t) === -1;
+    });
+  }
+
+  function needsEnrichment(entry) {
+    var d = entry && entry.derived;
+    return !d || (d.enrichVersion || 0) < ENRICH_VERSION;
+  }
+
+  /* Everything searchable, lowercased once. */
+  function searchDoc(entry) {
+    var d = entry.derived || {};
+    return [
+      entry.title, entry.text, entry.alt, entry.linkText, entry.url, entry.id,
+      entry.type, d.kind, d.summary, d.ocr, d.author, d.site, d.originalTitle,
+      (d.keywords || []).join(' '),
+      (entry.tags || []).join(' '),
+      (d.autoTags || []).join(' ')
+    ].filter(Boolean).join(' ').toLowerCase();
+  }
+
+  var api = {
+    ENRICH_VERSION: ENRICH_VERSION,
+    KINDS: KINDS,
+    LINK_KINDS: LINK_KINDS,
+    IMAGE_KINDS: IMAGE_KINDS,
+    suggestedTags: suggestedTags,
+    LEGACY_KIND: LEGACY_KIND,
+    KEY_ORDER: KEY_ORDER,
+    nowIso: nowIso,
+    kindOf: kindOf,
+    isPublic: isPublic,
+    normalise: normalise,
+    compact: compact,
+    withFresherDerived: withFresherDerived,
+    newer: newer,
+    needsEnrichment: needsEnrichment,
+    searchDoc: searchDoc,
+    entryTitle: entryTitle,
+    slugify: slugify
+  };
+
+  global.ClosetSchema = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);

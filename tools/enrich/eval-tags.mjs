@@ -3,6 +3,7 @@
    entry, hide its tags, predict them from the rest, and score.
 
      node eval-tags.mjs                    summary + per-entry guesses
+     node eval-tags.mjs --no-glossary      the same without glossary.json
      node eval-tags.mjs --sweep            try a grid of thresholds
      node eval-tags.mjs --vision           images only: text tagger vs
                                            CLIP vs both, plus CLIP's
@@ -17,7 +18,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { embed, textFor } from './lib/embed.mjs';
-import { rank, PARAMS } from './lib/tags.mjs';
+import { rank, PARAMS, loadGlossary } from './lib/tags.mjs';
 import { dataRoot } from './lib/util.mjs';
 
 const ROOT = dataRoot();
@@ -30,6 +31,10 @@ const entries = Array.isArray(parsed) ? parsed : parsed.root;
 const full = await embed(entries.map((e) => textFor(e)));
 const blind = await embed(entries.map((e) => textFor(e, { tags: false })));
 if (!full) { console.error('embedding model unavailable'); process.exit(1); }
+/* --no-glossary measures the tagger without it. Note the glossary was
+   written by someone who has seen these entries, so it scores a little
+   better here than on entries it has never seen. */
+const GLOSS = process.argv.includes('--no-glossary') ? new Map() : await loadGlossary(ROOT);
 
 /* The tagger's guess for entry i with its own tags hidden. */
 function textGuess(i, params = PARAMS) {
@@ -37,7 +42,7 @@ function textGuess(i, params = PARAMS) {
   const pool = entries
     .map((x, j) => ({ e: x, v: full[j] }))
     .filter((x) => x.e.id !== e.id && (x.e.tags || []).length);
-  return rank({ ...e, tags: [] }, blind[i], pool, params);
+  return rank({ ...e, tags: [] }, blind[i], pool, params, GLOSS);
 }
 
 function score(rows) {
@@ -131,9 +136,11 @@ if (VISION) {
   await runVision();
 } else if (SWEEP) {
   const rows = [];
-  for (const k of [3, 4, 6, 10])
-    for (const minVote of [0.3, 0.4, 0.5, 0.6, 0.7])
-      rows.push({ k, minVote, ...run({ ...PARAMS, k, minVote }) });
+  for (const k of [3, 4, 6])
+    for (const minVote of [0.4, 0.5, 0.6])
+      for (const glossWeight of GLOSS.size ? [0, 0.3, 0.6, 0.7, 0.8] : [0])
+        for (const glossMin of GLOSS.size ? [0.2, 0.23, 0.25, 0.28, 0.33] : [0])
+          rows.push({ k, minVote, glossWeight, glossMin, ...run({ ...PARAMS, k, minVote, glossWeight, glossMin }) });
   rows.sort((a, b) => b.precision - a.precision || b.recall - a.recall);
   console.table(rows);
 } else {

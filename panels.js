@@ -68,17 +68,21 @@
 
   /* ==============================================================
      sync chip — shown only once there is something to say: signed
-     in, or work in this browser not pushed yet. A visitor to the
+     in, work in this browser not pushed yet, or the installed app
+     not signed in yet (then it offers sign-in). A visitor to the
      public site never sees it.
      ============================================================== */
 
   function paintSync(s) {
     var chip = $('syncChip');
     var text = $('syncText');
-    if (!s || !s.store || (!s.signedIn && !s.dirty)) { chip.hidden = true; return; }
+    if (!s || !s.store || (!s.signedIn && !s.dirty && !s.app)) { chip.hidden = true; return; }
     chip.hidden = false;
     var kind, label, title;
-    if (!s.signedIn) {
+    if (!s.signedIn && !s.dirty) {
+      kind = 'warn'; label = 'sign in';
+      title = 'sign in to see your vault: private entries, editing, sync';
+    } else if (!s.signedIn) {
       kind = 'warn'; label = s.dirty + ' local';
       title = s.dirty + ' saved in this browser only. Sign in on the capture page to push them.';
     } else if (s.busy) {

@@ -19,7 +19,6 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = join(root, 'icons');
-mkdirSync(outDir, { recursive: true });
 
 /* ---------------- the mark, in a 64×64 design space ---------------- */
 
@@ -184,10 +183,17 @@ const jobs = [
   ['apple-touch-icon.png', 180, { maskable: true }]
 ];
 
-for (const [name, size, opts] of jobs) {
-  const buf = png(render(size, opts), size);
-  writeFileSync(join(outDir, name), buf);
-  console.log(`${name.padEnd(26)} ${size}×${size}  ${(buf.length / 1024).toFixed(1)} KB`);
+/* scripts/extension.mjs draws the toolbar icons with the same code. */
+export function iconPng(size, opts = {}) {
+  return png(render(size, opts), size);
 }
 
-console.log(`\nwrote ${jobs.length} icons to icons/`);
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  mkdirSync(outDir, { recursive: true });
+  for (const [name, size, opts] of jobs) {
+    const buf = iconPng(size, opts);
+    writeFileSync(join(outDir, name), buf);
+    console.log(`${name.padEnd(26)} ${size}×${size}  ${(buf.length / 1024).toFixed(1)} KB`);
+  }
+  console.log(`\nwrote ${jobs.length} icons to icons/`);
+}
