@@ -712,6 +712,22 @@
         "enrichedAt": "2026-12-01T19:02:09Z",
         "enrichVersion": 3
       }
+    },
+    {
+      "id": "ai-shoemakers-and-the-present-satyam-kashyap-axz0x",
+      "type": "article",
+      "title": "ai, shoemakers and the present — satyam kashyap",
+      "url": "https://satyam.lol/blog/ai-shoemakers-and-the-present/",
+      "linkText": "satyam.lol",
+      "tags": [],
+      "created": "2026-12-01T19:02:19Z",
+      "updated": "2026-12-01T19:02:19Z",
+      "source": "extension",
+      "derived": {
+        "kind": "article",
+        "site": "satyam.lol",
+        "summary": "engineers and shoemakers are more common than most think"
+      }
     }
   ]
 }
