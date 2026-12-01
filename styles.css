@@ -1302,3 +1302,24 @@ html.is-flow .tag-row { padding: 9px 2px; }
   textarea,
   select { font-size: 16px; }
 }
+
+/* Pictures in the reader: archived with the article, loaded from the
+   vault as they near the screen. */
+.reader__fig { margin: 1.6em 0; }
+.reader__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 120px;
+  border-radius: var(--r-sm);
+  background: var(--surface-lo);
+  opacity: 0;
+  transition: opacity var(--t-med) var(--ease);
+}
+.reader__img.is-loaded { min-height: 0; opacity: 1; background: none; }
+.reader__fig.is-broken { display: none; }
+.reader__cap {
+  margin-top: 0.6em;
+  font: 400 12.5px/1.5 var(--font-mono);
+  color: var(--fg-3);
+}

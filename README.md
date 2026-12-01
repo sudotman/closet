@@ -124,7 +124,7 @@ Sign in on `/capture/` (the token is shared) and the canvas changes:
 | `entries.json` | all the content |
 | `glossary.json` | one line per tag saying what it means; the tagger reads it |
 | `uploads/` | images, and anything else captured as a file |
-| `content/` | article text, one markdown file per entry (private vault only) |
+| `content/` | article text, one markdown file per entry, its pictures in `uploads/content/<id>/` (private vault only, even for published entries) |
 | `index/` | `vectors.bin` + `vectors.json` — one embedding per entry |
 | `admin/` | the console |
 | `capture/` | the capture surface |

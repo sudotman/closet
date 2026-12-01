@@ -45,6 +45,40 @@ export async function download(url, destDir, stem) {
   return { ok: true, path, buffer, type, bytes: buffer.length };
 }
 
+/* One picture from inside an article, saved for the archive as a
+   webp no wider than 1280px. `dest` is the path without extension.
+   Skips what is too small to be content (icons, trackers) once its
+   real size is known. Returns { ok, path, bytes } or { ok: false }. */
+export async function archiveImage(url, dest, { minWidth = 120 } = {}) {
+  const sharpMod = await optional('sharp');
+  if (!sharpMod) return { ok: false, error: 'no sharp' };
+  const sharp = sharpMod.default || sharpMod;
+  let fetched;
+  try {
+    fetched = await fetchWithLimit(url, { accept: 'image/avif,image/webp,image/*;q=0.8' });
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+  const { res, buffer, tooBig } = fetched;
+  if (!res.ok || tooBig || !buffer || !buffer.length) {
+    return { ok: false, error: tooBig ? 'too big' : `HTTP ${res.status}` };
+  }
+  try {
+    const img = sharp(buffer, { failOn: 'none', animated: false });
+    const meta = await img.metadata();
+    if (!meta.width || meta.width < minWidth) return { ok: false, error: 'too small' };
+    const path = `${dest}.webp`;
+    await mkdir(dirname(path), { recursive: true });
+    const info = await img.rotate()
+      .resize(1280, null, { withoutEnlargement: true })
+      .webp({ quality: 76 })
+      .toFile(path);
+    return { ok: true, path, bytes: info.size };
+  } catch (err) {
+    return { ok: false, error: 'not an image: ' + err.message };
+  }
+}
+
 /* ---------------- measurement ----------------
    sharp's raw RGBA is the same shape as the browser's getImageData,
    so the shared functions take it unmodified. */

@@ -490,15 +490,44 @@
     var list = null;
     var first = true;
 
+    var figure = null;   /* the last picture, until text follows it */
+
     function flush() {
       if (para.length) { host.appendChild(el('p', null, para.join(' '))); para = []; }
-      if (quote.length) { host.appendChild(el('blockquote', 'reader__note', quote.join(' '))); quote = []; }
+      if (quote.length) {
+        /* A quote right under a picture is its caption. */
+        if (figure && !figure.querySelector('figcaption')) figure.appendChild(el('figcaption', 'reader__cap', quote.join(' ')));
+        else host.appendChild(el('blockquote', 'reader__note', quote.join(' ')));
+        quote = [];
+      }
       list = null;
     }
 
     lines.forEach(function (raw) {
       var line = raw.trim();
       if (!line) { flush(); return; }
+      var pic = line.match(/^!\[([^\]]*)\]\((.+)\)$/);
+      if (pic) {
+        flush();
+        figure = el('figure', 'reader__fig');
+        var img = document.createElement('img');
+        img.className = 'reader__img';
+        img.alt = pic[1];
+        img.decoding = 'async';
+        img.addEventListener('load', function () { img.classList.add('is-loaded'); });
+        img.addEventListener('error', function () { figure.classList.add('is-broken'); });
+        figure.appendChild(img);
+        host.appendChild(figure);
+        /* Archived pictures live in the private vault, like the text. */
+        if (/^\/?uploads\//.test(pic[2]) && window.ClosetMedia) {
+          window.ClosetMedia.attach(img, { public: false, derived: {} }, pic[2], { variant: 'full' });
+        } else {
+          img.loading = 'lazy';
+          img.src = pic[2];
+        }
+        return;
+      }
+      if (!/^>\s?/.test(line)) figure = null;
       var h = line.match(/^(#{1,4})\s+(.*)$/);
       if (h) {
         flush();

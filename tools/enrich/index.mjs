@@ -30,7 +30,7 @@
    url. Never `type`, never anything a person wrote.
    ------------------------------------------------------------------ */
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -114,14 +114,18 @@ async function enrichLink(entry) {
 
   if (ARCHIVE_TEXT && page.text && page.words > 200) {
     const path = join(CONTENT, `${entry.id}.md`);
+    const article = page.markdown
+      ? await archiveImages(entry, page.markdown, page.images || [])
+      : { text: page.text, images: 0 };
     const body = [
       `# ${entry.title || page.title || entry.id}`,
       '',
       `> Archived from ${page.canonical} on ${nowIso().slice(0, 10)}`,
       page.author ? `> by ${page.author}` : '',
       '',
-      page.text
+      article.text
     ].join('\n');
+    d.contentImages = article.images;
     if (!DRY) {
       await mkdir(CONTENT, { recursive: true });
       await writeFile(path, body + '\n');
@@ -131,16 +135,7 @@ async function enrichLink(entry) {
 
   /* Hero image and favicon only for the card that draws them. */
   if (entry.type === 'article') {
-    if (page.hero && !isLocal(d.hero)) {
-      const got = await media.download(page.hero, join(UPLOADS, 'hero'), entry.id);
-      if (got.ok) {
-        d.hero = rel(got.path);
-        fill(d, await media.describe(got.buffer));
-        if (!DRY) d.srcset = await media.derivatives(got.buffer, got.path);
-      } else {
-        console.log(`  ~ hero failed (${got.error})`);
-      }
-    }
+    await setHero(entry, page.hero || '');
     if (page.favicon && !isLocal(d.favicon)) {
       const dest = join(UPLOADS, 'favicons');
       const stem = Schema.slugify(page.site || 'site');
@@ -193,6 +188,104 @@ async function enrichVideo(entry) {
   if (v.category) d.category = v.category;
   console.log(`  ${v.title} · ${v.channel}${v.category ? ' · ' + v.category : ''}`);
   return { text: [v.title, v.description, v.keywords.join(', ')].filter(Boolean).join('. ') };
+}
+
+/* An article's pictures, kept with its text: each is fetched once,
+   saved as webp under uploads/content/<id>/ and the markdown pointed
+   at the copy. A picture that will not come is dropped rather than
+   left as a link — the reader would otherwise fetch it from the
+   original site (which then sees you reading) every time. */
+const MAX_IMAGES = 30;
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;   /* per article, after webp */
+
+async function archiveImages(entry, markdown, urls) {
+  const dir = join(UPLOADS, 'content', entry.id);
+  const local = new Map();
+  let bytes = 0;
+  for (const url of urls.slice(0, MAX_IMAGES)) {
+    if (bytes > MAX_IMAGE_BYTES) break;
+    const dest = join(dir, String(local.size + 1).padStart(2, '0'));
+    if (DRY) { local.set(url, rel(dest + '.webp')); continue; }
+    const got = await media.archiveImage(url, dest);
+    if (!got.ok) { console.log(`  ~ picture skipped (${got.error}): ${url.slice(0, 80)}`); continue; }
+    bytes += got.bytes;
+    local.set(url, rel(got.path));
+  }
+  /* Point kept pictures at their copy; drop the rest, and the
+     caption line that follows a dropped one. */
+  const out = [];
+  let dropCaption = false;
+  for (const line of markdown.split('\n')) {
+    const m = line.match(/^!\[([^\]]*)\]\((.+)\)$/);
+    if (m) {
+      dropCaption = !local.has(m[2]);
+      if (!dropCaption) out.push(`![${m[1]}](${local.get(m[2])})`);
+      continue;
+    }
+    if (dropCaption && /^> /.test(line)) { dropCaption = false; continue; }
+    if (line.trim()) dropCaption = false;
+    out.push(line);
+  }
+  const text = out.join('\n');
+  if (local.size) console.log(`  pictures  ${local.size} archived (${Math.round(bytes / 1024)} KB)`);
+  return { text: text.replace(/\n{3,}/g, '\n\n'), images: local.size };
+}
+
+/* An article card's picture follows what the page offers now
+   (page.mjs picks it: the page's own og:image, else its first
+   picture, else none). `heroFrom` remembers the source, so a card
+   that got a site's logo before this rule gets its real picture —
+   or loses the logo — the next time it is enriched. The new file
+   lands before the old is removed, so a failed download changes
+   nothing. */
+const MIN_HERO_WIDTH = 200;
+
+async function setHero(entry, want) {
+  const d = entry.derived;
+  const have = isLocal(d.hero) ? d.hero : '';
+  if (have && d.heroFrom === want) return;
+  if (!have && !want) return;
+
+  if (!want) {
+    console.log('  hero      removed (the page has no picture of its own)');
+    await dropHero(d, have);
+    return;
+  }
+
+  const got = await media.download(want, join(UPLOADS, 'hero'), entry.id);
+  if (!got.ok) { console.log(`  ~ hero failed (${got.error})`); return; }
+  const shape = await media.describe(got.buffer);
+  if (!shape.dims || shape.dims[0] < MIN_HERO_WIDTH) {
+    console.log('  hero      too small, none used');
+    /* The download may have landed on the old file's name; either way
+       neither is kept. */
+    if (!DRY && rel(got.path) !== have) await rm(got.path, { force: true });
+    await dropHero(d, have);
+    return;
+  }
+  const next = rel(got.path);
+  /* Old derivatives would be kept as current by derivatives(). */
+  await removeHeroFiles(have, next);
+  for (const w of [640, 1280]) await rm(got.path.replace(/\.[^.]+$/, '') + `@${w}.webp`, { force: true });
+  d.hero = next;
+  d.heroFrom = want;
+  delete d.srcset;
+  fill(d, shape);
+  if (!DRY) d.srcset = await media.derivatives(got.buffer, got.path);
+  if (have) console.log(`  hero      replaced (${want.slice(0, 70)})`);
+}
+
+async function dropHero(d, have) {
+  await removeHeroFiles(have, '');
+  for (const k of ['hero', 'heroFrom', 'srcset', 'dims', 'palette', 'blur']) delete d[k];
+}
+
+/* The old picture and its webp sizes, unless `keep` is the same file. */
+async function removeHeroFiles(have, keep) {
+  if (DRY || !have || have === keep) return;
+  const abs = join(ROOT, have.replace(/^\//, ''));
+  const base = abs.replace(/\.[^.]+$/, '');
+  await Promise.all([abs, `${base}@640.webp`, `${base}@1280.webp`].map((p) => rm(p, { force: true })));
 }
 
 function isLocal(path) {
@@ -281,7 +374,13 @@ async function main() {
   /* With vision on, images it has never looked at are due too. No
      ENRICH_VERSION bump: turning vision on should not redo the rest. */
   const unseen = (e) => VISION && e.type === 'image' && !(e.derived && e.derived.visionAt);
-  const todo = entries.filter((e) => ALL || Schema.needsEnrichment(e) || unseen(e)).slice(0, LIMIT);
+  /* Articles archived before pictures were kept: fetch them once more
+     for their pictures (contentImages records that it happened). */
+  const textOnly = (e) => ARCHIVE_TEXT && e.derived && e.derived.content && e.derived.contentImages == null;
+  /* Article cards whose picture predates the hero rule (no heroFrom):
+     look once more, so a site's logo gives way to the article's own. */
+  const oldHero = (e) => e.type === 'article' && e.derived && isLocal(e.derived.hero) && e.derived.heroFrom == null;
+  const todo = entries.filter((e) => ALL || Schema.needsEnrichment(e) || unseen(e) || textOnly(e) || oldHero(e)).slice(0, LIMIT);
   vocabulary = [...new Set(entries.flatMap((e) => e.tags || []))].sort();
 
   console.log(`archive   ${ROOT}`);
@@ -305,7 +404,7 @@ async function main() {
     console.log(`· ${entry.id} (${entry.type}/${kind})`);
     let page = null;
     let seen = null;
-    /* Here only for vision, not because it is stale. */
+    /* Here only for vision or pictures, not because it is stale. */
     const visionOnly = !ALL && !Schema.needsEnrichment(entry);
     try {
       if (entry.type === 'youtube' && entry.youtubeId) page = await enrichVideo(entry);
