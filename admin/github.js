@@ -67,10 +67,16 @@
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
     if (options.body) headers['Content-Type'] = 'application/json';
 
+    /* GitHub marks reads `max-age=60`, so the browser would answer a
+       branch-head lookup from cache for a minute — and a push built on
+       a stale head is "not a fast forward" on every retry (CI commits
+       right after each push). `no-cache` asks GitHub every time; an
+       unchanged answer is a 304, which costs no rate limit. */
     var res = await fetch(API + path, {
       method: options.method || 'GET',
       headers: headers,
-      body: options.body ? JSON.stringify(options.body) : undefined
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      cache: 'no-cache'
     });
     noteRate(res);
 

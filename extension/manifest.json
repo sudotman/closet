@@ -21,6 +21,7 @@
   "background": {
     "service_worker": "background.js",
     "scripts": [
+      "boot.js",
       "vendor/schema.js",
       "vendor/blurhash.js",
       "vendor/enrich-local.js",

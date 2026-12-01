@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------
-   closet · admin/github.js
+   closet \u00b7 admin/github.js
    A minimal GitHub client: read a file, write a file, open a pull
-   request. No build step, no backend, no third-party SDK — the token
+   request. No build step, no backend, no third-party SDK \u2014 the token
    goes straight from the browser to api.github.com and nowhere else.
    ------------------------------------------------------------------ */
 (function (global) {
@@ -67,10 +67,16 @@
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
     if (options.body) headers['Content-Type'] = 'application/json';
 
+    /* GitHub marks reads `max-age=60`, so the browser would answer a
+       branch-head lookup from cache for a minute \u2014 and a push built on
+       a stale head is "not a fast forward" on every retry (CI commits
+       right after each push). `no-cache` asks GitHub every time; an
+       unchanged answer is a 304, which costs no rate limit. */
     var res = await fetch(API + path, {
       method: options.method || 'GET',
       headers: headers,
-      body: options.body ? JSON.stringify(options.body) : undefined
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      cache: 'no-cache'
     });
     noteRate(res);
 
@@ -102,7 +108,7 @@
       '&t=' + Date.now();   /* GitHub caches raw content aggressively */
   };
 
-  /* Returns { text, sha } — or null when the file does not exist yet. */
+  /* Returns { text, sha } \u2014 or null when the file does not exist yet. */
   Client.prototype.readFile = async function (path, ref) {
     try {
       var data = await this.request(contentsPath(this, path, ref));
@@ -142,7 +148,7 @@
   }
 
   /* A file's raw bytes as a Blob in one request, any size up to
-     100 MB — or null if it does not exist. Used for private images,
+     100 MB \u2014 or null if it does not exist. Used for private images,
      the search vectors and archived article text. */
   Client.prototype.readRaw = async function (path, ref) {
     var res = await fetch(API + contentsPath(this, path, ref), {

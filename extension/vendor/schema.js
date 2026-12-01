@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
-   closet · lib/schema.js
+   closet \u00b7 lib/schema.js
    What an entry is. Shared by the canvas, the console, the capture
    page, the service worker, the migration script and CI.
 
@@ -147,7 +147,7 @@
 
   /* Two copies of the same entry, one possibly enriched by CI since.
      Returns `human`'s own fields with whichever `derived` is fresher,
-     gaps filled from the other — so a palette worked out at capture
+     gaps filled from the other \u2014 so a palette worked out at capture
      survives a CI run that did not touch images. */
   function withFresherDerived(human, other) {
     var out = Object.assign({}, human);

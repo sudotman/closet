@@ -11,6 +11,18 @@
     $('result').dataset.kind = kind || '';
   }
 
+  /* Says what is wrong with a token without showing it. */
+  function tokenShape(t) {
+    if (!t) return 'Paste a token first.';
+    if (/^github_pat_/.test(t)) {
+      return t.length >= 82 ? '' : 'That token is cut short: ' + t.length +
+        ' characters, a fine-grained token has 93. Copy it again from GitHub.';
+    }
+    if (/^gh[pousr]_/.test(t)) return t.length >= 40 ? '' : 'That token is cut short. Copy it again from GitHub.';
+    return 'That isn’t a GitHub token (they start github_pat_ or ghp_). ' +
+      'If Safari offered to fill the field, it may have put a saved password there.';
+  }
+
   ext.storage.local.get('settings').then(function (got) {
     var s = Object.assign({
       site: 'sudotman/closet', vault: '', branch: 'main', token: '',
@@ -26,6 +38,13 @@
     var next = { publish: $('publish').checked };
     FIELDS.forEach(function (k) { next[k] = $(k).value.trim(); });
     if (next.canvas && !/\/$/.test(next.canvas)) next.canvas += '/';
+    /* A token is letters, digits and underscores. Anything else came
+       along with the copy (a space, a line break, a zero-width
+       character) or from AutoFill. */
+    next.token = next.token.replace(/[^A-Za-z0-9_]/g, '');
+    $('token').value = next.token;
+    var shape = tokenShape(next.token);
+    if (shape) { result(shape, 'bad'); return; }
     $('saveBtn').disabled = true;
     result('checking…');
 

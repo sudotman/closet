@@ -30,6 +30,16 @@ const SHARED = {
   'capture.js': 'lib/capture.js'
 };
 
+/* Safari loads an extension's background scripts as Windows-1252, not
+   UTF-8, so any non-ASCII character in them is misread — inside a
+   regex that can be a SyntaxError that loses the whole file. The
+   copies are written as pure ASCII: every other character becomes a
+   \\uXXXX escape, which means the same thing in code, strings,
+   regexes and comments alike. */
+function ascii(text) {
+  return text.replace(/[^\x00-\x7f]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+}
+
 const check = process.argv.includes('--check');
 let stale = 0;
 
@@ -37,11 +47,12 @@ mkdirSync(vendor, { recursive: true });
 for (const [name, from] of Object.entries(SHARED)) {
   const src = join(root, from);
   const dest = join(vendor, name);
-  const same = existsSync(dest) && readFileSync(dest).equals(readFileSync(src));
+  const want = ascii(readFileSync(src, 'utf8'));
+  const same = existsSync(dest) && readFileSync(dest, 'utf8') === want;
   if (same) continue;
   stale++;
   if (check) { console.log(`stale  vendor/${name}  (from ${from})`); continue; }
-  copyFileSync(src, dest);
+  writeFileSync(dest, want);
   console.log(`copied ${from.padEnd(22)} → extension/vendor/${name}`);
 }
 

@@ -1,10 +1,10 @@
 /* ------------------------------------------------------------------
-   closet extension · background.js
+   closet extension - background.js
    Saving, without leaving the page. Uses the site's own code, copied
    into vendor/ by scripts/extension.mjs:
 
      lib/capture.js   what a page, link, image or selection becomes
-     lib/vault.js     the push — per entry, onto whatever the repos
+     lib/vault.js     the push -- per entry, onto whatever the repos
                       hold, vault first, published entries to the site
      lib/store.js     this extension's outbox (its own IndexedDB)
 
@@ -18,7 +18,7 @@
    imported; Firefox and Safari load them first from the manifest. */
 if (typeof importScripts === 'function' && typeof self.ClosetCapture === 'undefined') {
   importScripts(
-    'vendor/schema.js', 'vendor/blurhash.js', 'vendor/enrich-local.js', 'vendor/card.js',
+    'boot.js', 'vendor/schema.js', 'vendor/blurhash.js', 'vendor/enrich-local.js', 'vendor/card.js',
     'vendor/store.js', 'vendor/github.js', 'settings.js', 'vendor/vault.js', 'vendor/capture.js'
   );
 }
@@ -96,7 +96,7 @@ function existing(url) {
   });
 }
 
-/* kind: page · selection · link · image */
+/* kind: page - selection - link - image */
 function build(kind, info, click, settings) {
   var opts = { source: 'extension' };
   var entry;
@@ -156,13 +156,13 @@ function runPush() {
   sync.busy = true;
   sync.error = null;
   return Settings.apply().then(function (s) {
-    if (!s.token) throw new Error('Add a GitHub token in the extension’s options.');
+    if (!s.token) throw new Error('Add a GitHub token in the extension\u2019s options.');
     return Vault.push();
   }).then(function (r) {
     sync.at = Date.now();
     sync.pushed = (r && r.pushed) || 0;
     sync.localOnly = (r && r.localOnly) || 0;
-    badgeAll(sync.localOnly ? '•' : '✓', sync.localOnly ? '#ffb26b' : '#b9ff66', 2500);
+    badgeAll(sync.localOnly ? '\u2022' : '\u2713', sync.localOnly ? '#ffb26b' : '#b9ff66', 2500);
     return maybePull();
   }).catch(function (err) {
     sync.error = err.message || String(err);
@@ -224,7 +224,7 @@ function badgeAll(text, color, ms) {
    ================================================================== */
 
 function quietSave(kind, tab, click) {
-  badgeAll('…', '#9cd6ff', 0);
+  badgeAll('\u2026', '#9cd6ff', 0);
   return save(kind, tab, click).then(function (r) {
     badgeAll(r.existing ? '=' : '+', r.existing ? '#9d9da5' : '#b9ff66', r.existing ? 2500 : 0);
   }).catch(function (err) {

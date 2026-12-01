@@ -1,6 +1,6 @@
 /* ------------------------------------------------------------------
-   closet · lib/store.js
-   IndexedDB, wrapped thinly. A cache of the archive plus an outbox —
+   closet \u00b7 lib/store.js
+   IndexedDB, wrapped thinly. A cache of the archive plus an outbox \u2014
    GitHub is the source of truth.
 
      entries   the local copy of the archive, keyed by id; `__dirty`
@@ -166,7 +166,7 @@
       return tx('inbox', 'readwrite', function (s) { return s.put(record); })
         .then(function () { return record; });
     },
-    /* Read once and delete — a share should never be imported twice. */
+    /* Read once and delete \u2014 a share should never be imported twice. */
     take: function (key) {
       return open().then(function (db) {
         return new Promise(function (resolve, reject) {

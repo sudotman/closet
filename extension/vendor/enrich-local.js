@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
-   closet · lib/enrich-local.js
+   closet \u00b7 lib/enrich-local.js
    The half of enrichment that runs in the browser, at capture time,
    with no network and no API key.
 
@@ -59,7 +59,7 @@
   /* ---------------- palette ----------------
      k-means in RGB. Not the most perceptually correct space, but it
      is fifteen lines, it runs on 2 000 pixels, and the result is a
-     colour you can search by — which is all the card needs. */
+     colour you can search by \u2014 which is all the card needs. */
 
   function palette(imageData, k, iterations) {
     k = k || 5;
@@ -306,13 +306,15 @@
       try { text = decodeURIComponent(seg); } catch (e) { text = seg; }
       text = text.replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[-_+.]+/g, ' ').trim();
       var words = text.split(/\s+/).filter(function (w) {
-        return /^[a-zÀ-￿']{2,}$/i.test(w);
+        /* Escaped, not literal: Safari reads extension scripts as
+           Windows-1252, which turns a literal range backwards. */
+        return /^[a-z\u00c0-\uffff']{2,}$/i.test(w);
       });
       if (words.length > bestScore) { bestScore = words.length; best = text; }
     });
     if (bestScore < 2) return '';
     best = best.replace(/(\s+\d+)+$/, '').toLowerCase();
-    if (best.length > 90) best = best.slice(0, 90).replace(/\s+\S*$/, '') + '…';
+    if (best.length > 90) best = best.slice(0, 90).replace(/\s+\S*$/, '') + '\u2026';
     return best;
   }
 

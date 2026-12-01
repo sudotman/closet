@@ -425,8 +425,13 @@
         stageFiles(files).then(function () { toast('staged ' + files.length); });
         return;
       }
-      /* Plain text pasted outside the textarea still lands in it. */
-      if (document.activeElement !== el.field) {
+      /* Plain text pasted outside the textarea still lands in it —
+         unless it's going into another field (vault setup, token, tags). */
+      var active = document.activeElement;
+      var editable = active && active !== el.field &&
+        (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+      if (editable) return;
+      if (active !== el.field) {
         var text = ev.clipboardData && ev.clipboardData.getData('text/plain');
         if (text) {
           ev.preventDefault();

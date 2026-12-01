@@ -804,3 +804,11 @@ option { background: var(--ink-600); color: var(--fg); }
   .bar { gap: 8px; padding: 0 10px; }
   .bar__where { display: none; }
 }
+
+/* iOS zooms the page into any field set smaller than 16px, and
+   leaves it zoomed. On touch screens fields are 16px. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea,
+  select { font-size: 16px; }
+}

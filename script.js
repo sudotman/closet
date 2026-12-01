@@ -52,7 +52,15 @@
   var appMode = window.matchMedia('(display-mode: standalone)').matches ||
     window.navigator.standalone === true ||
     new URLSearchParams(location.search).get('app') === '1';
-  var phone = window.matchMedia('(max-width: 720px)').matches;
+  var phoneQuery = window.matchMedia('(max-width: 720px)');
+  var phone = phoneQuery.matches;
+
+  /* On a phone the wall is not a canvas: the cards sit in one column
+     and the page scrolls natively — momentum, the address bar tucking
+     away, taps that never get mistaken for drags. The canvas (pan,
+     pinch, zoom, fit) is for screens with room to wander. */
+  function flow() { return phoneQuery.matches; }
+  document.documentElement.classList.toggle('is-flow', flow());
 
   var state = {
     entries: [],          // every entry, in file order
@@ -101,6 +109,7 @@
      ============================================================== */
 
   function applyTransform() {
+    if (flow()) { world.style.transform = ''; return; }
     world.style.transform =
       'translate3d(' + state.pan.x + 'px,' + state.pan.y + 'px,0) scale(' + state.zoom + ')';
     paintGrid();
@@ -181,6 +190,7 @@
 
   /* Zoom while holding the world point under (sx, sy) still. */
   function zoomAt(next, sx, sy) {
+    if (flow()) return;
     var z0 = state.zoomTarget;
     var z1 = clamp(next, MIN_ZOOM, MAX_ZOOM);
     if (Math.abs(z1 - z0) < 0.0001) return;
@@ -208,6 +218,7 @@
   }
 
   viewport.addEventListener('pointerdown', function (ev) {
+    if (flow()) return;   /* the page scrolls itself */
     state.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
 
     if (state.pointers.size === 2) { beginPinch(); return; }
@@ -302,6 +313,7 @@
   /* Wheel pans; ctrl/cmd-wheel (and trackpad pinch, which browsers
      report as ctrlKey) zooms. */
   document.addEventListener('wheel', function (ev) {
+    if (flow()) return;
     var t = ev.target;
     if (t && t.closest && t.closest('.console, .sheet, .dock, .hud, .lightbox, .overlay')) return;
     ev.preventDefault();
@@ -449,6 +461,22 @@
     var area = contentArea();
     var order = opts.shuffle ? shuffled(state.visible) : state.visible;
 
+    /* Flow: CSS lays the column out; only the order is ours. `order`
+       rather than moving nodes, since moving an iframe reloads it. */
+    if (flow()) {
+      order.forEach(function (entry, i) {
+        var node = state.nodes.get(entry.__uid);
+        if (!node) return;
+        node.style.width = '';
+        node.style.transform = '';
+        node.style.order = String(i);
+        entry.__x = 0;
+        entry.__y = i;   /* arrow keys step through it in order */
+      });
+      return;
+    }
+    state.nodes.forEach(function (node) { node.style.order = ''; });
+
     if (state.view === 'list' || state.view === 'compact') {
       var colW = Math.min(state.view === 'list' ? 660 : 880, area.width);
       var gap = state.view === 'list' ? 28 : 12;
@@ -497,6 +525,7 @@
   }
 
   function place() {
+    if (flow()) return;
     state.visible.forEach(function (entry) {
       var node = state.nodes.get(entry.__uid);
       if (!node) return;
@@ -532,6 +561,12 @@
      taller than the screen. Fitting the *height* of a masonry wall
      means zooming to 12%, which shows nothing worth seeing. */
   function frame(animate) {
+    /* A new filter or order starts from the top; a relayout (an image
+       arriving, a resize) leaves the reader where they are. */
+    if (flow()) {
+      if (animate !== false) window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+      return;
+    }
     var b = bounds();
     var vp = viewportSize();
     if (!b || !vp.w || !vp.h) return;
@@ -571,6 +606,12 @@
     var entry = state.visible.find(function (e) { return e.__uid === uid; });
     var node = state.nodes.get(uid);
     if (!entry || !node || entry.__x == null) return;
+
+    if (flow()) {
+      node.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+      setActive(uid);
+      return;
+    }
 
     var z = opts.zoom != null ? clamp(opts.zoom, MIN_ZOOM, MAX_ZOOM) : state.zoomTarget;
     var vp = viewportSize();
@@ -831,6 +872,9 @@
 
   function gotoResult(i) {
     var entry = state.results[i];
+    /* On a phone the drawer sits on top of what you just searched
+       for: put it away, and "go" with nothing picked shows them all. */
+    if (flow()) { qInput.blur(); setConsoleOpen(false); }
     if (!entry) return;
     resultsEl.classList.remove('is-open');
     centerOn(entry.__uid, { zoom: Math.max(state.zoomTarget, 0.8) });
@@ -1031,7 +1075,8 @@
   function syncUrl() {
     var p = new URLSearchParams();
     if (state.tags.length) p.set('tag', state.tags.join(','));
-    if (state.view !== 'grid') p.set('view', state.view);
+    /* On a phone the list is just how the grid looks; don't pin it. */
+    if (state.view !== 'grid' && !(flow() && state.view === 'list')) p.set('view', state.view);
     if (state.sort !== 'original') p.set('sort', state.sort);
     if (state.query.trim()) p.set('q', state.query.trim());
     var qs = p.toString();
@@ -1052,6 +1097,8 @@
       if (!view) state.view = 'list';
       if (!sort) state.sort = 'newest';
     }
+    /* One column has no grid: it is the list. */
+    if (flow() && state.view === 'grid') { state.view = 'list'; state.gridAsList = true; }
     var q = p.get('q');
     if (q) { state.query = q; qInput.value = q; }
   }
@@ -1084,7 +1131,9 @@
   function wireChrome() {
     $('consoleToggle').addEventListener('click', function () {
       setConsoleOpen(!consoleIsOpen());
-      /* the drawer changes how much canvas there is, so re-flow */
+      /* the drawer changes how much canvas there is, so re-flow;
+         in flow it only floats over the column */
+      if (flow()) return;
       layout();
       frame(true);
     });
@@ -1092,6 +1141,7 @@
     document.querySelectorAll('#viewSeg button').forEach(function (b) {
       b.addEventListener('click', function () {
         state.view = b.dataset.view;
+        state.gridAsList = false;   /* a choice, not a stand-in */
         paintSegs();
         refresh({ rerender: true });
       });
@@ -1160,6 +1210,33 @@
 
     if (window.ResizeObserver) new ResizeObserver(onResize).observe(viewport);
     window.addEventListener('resize', onResize);
+
+    /* Rotating a tablet, or a window dragged across 720px: swap
+       between the column and the canvas. */
+    var onFlowChange = function () {
+      document.documentElement.classList.toggle('is-flow', flow());
+      if (flow()) {
+        if (state.view === 'grid') { state.view = 'list'; state.gridAsList = true; }
+        state.pan = { x: 0, y: 0 }; state.panTarget = { x: 0, y: 0 };
+        state.zoom = state.zoomTarget = 1;
+        state.vel.x = state.vel.y = 0;
+        applyTransform();
+      } else if (state.gridAsList && state.view === 'list') {
+        state.view = 'grid';
+      }
+      if (!flow()) state.gridAsList = false;
+      state.touched = false;
+      paintSegs();
+      refresh({ rerender: true, animate: false });
+    };
+    /* On a phone the open drawer covers the column: a tap on the
+       column behind it puts it away (a scroll is not a click). */
+    viewport.addEventListener('click', function () {
+      if (flow() && consoleIsOpen() && document.activeElement !== qInput) setConsoleOpen(false);
+    });
+
+    if (phoneQuery.addEventListener) phoneQuery.addEventListener('change', onFlowChange);
+    else if (phoneQuery.addListener) phoneQuery.addListener(onFlowChange);
   }
 
   function toggleSheet(force) {

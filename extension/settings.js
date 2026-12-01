@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
-   closet extension · settings.js
+   closet extension - settings.js
    Where the extension keeps its settings (browser.storage.local),
    and the bridge to lib/vault.js, which reads its configuration from
    localStorage the way the website does.

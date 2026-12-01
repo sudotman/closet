@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
-   closet · lib/vault.js
+   closet \u00b7 lib/vault.js
    Sync between this browser and GitHub.
 
    Two repositories:
@@ -22,7 +22,7 @@
 
    A delete is a tombstone until it is pushed: the local copy keeps
    `__deleted` and `__dirty`, so a pull cannot bring it back, and the
-   push drops it — and the files only it used — from both repos.
+   push drops it \u2014 and the files only it used \u2014 from both repos.
    ------------------------------------------------------------------ */
 (function (global) {
   'use strict';
@@ -110,7 +110,7 @@
     return list;
   }
 
-  /* A vault that turns out to be public is refused outright — that is
+  /* A vault that turns out to be public is refused outright \u2014 that is
      the one misconfiguration that would leak everything. */
   function checkVault(force) {
     var cfg = config();
@@ -181,8 +181,8 @@
         });
       });
 
-      /* The archive's own order — vault first, then anything only the
-         site has — so the canvas can show it as entered. */
+      /* The archive's own order \u2014 vault first, then anything only the
+         site has \u2014 so the canvas can show it as entered. */
       var order = [];
       var seenIds = new Set();
       res.slice().reverse().forEach(function (rows) {
@@ -247,7 +247,7 @@
 
   /* Bytes for every file the accepted entries point at that the
      target does not already have: from the local outbox if staged
-     here, otherwise copied across from the other repo —
+     here, otherwise copied across from the other repo \u2014
        to the site:  out of the vault (captured privately, published
                      later)
        to the vault: out of the site (an entry from before the vault
@@ -464,7 +464,7 @@
 
   /* Delete everywhere: a tombstone the next push carries out, with
      any file nothing else uses. (One that never left this browser
-     makes no commit — neither repo has anything to drop.) */
+     makes no commit \u2014 neither repo has anything to drop.) */
   function remove(entry) {
     return Store.entries.get(entry.id).then(function (held) {
       var row = held || entry;
@@ -491,8 +491,8 @@
   }
 
   /* ---------------- spaces ----------------
-     Saved searches. They live in the vault as spaces.json — private,
-     because what you search for says a lot — and in this browser
+     Saved searches. They live in the vault as spaces.json \u2014 private,
+     because what you search for says a lot \u2014 and in this browser
      when there is no vault. */
 
   var SPACES = 'spaces.json';

@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
-   closet · lib/capture.js
+   closet \u00b7 lib/capture.js
    Anything you can throw at closet, turned into an entry.
 
    No type picker: hand it a string, a file, a share payload or a
@@ -92,7 +92,7 @@
     if (line.length <= 56) return line;
     var cut = line.slice(0, 56);
     var space = cut.lastIndexOf(' ');
-    return (space > 24 ? cut.slice(0, space) : cut) + '…';
+    return (space > 24 ? cut.slice(0, space) : cut) + '\u2026';
   }
 
   /* ---------------- a quote lifted off a page ---------------- */
@@ -142,7 +142,7 @@
     } else if (meta.kind === 'link') {
       entry.type = 'link';
     } else {
-      /* article, product, book, repo, movie — all the rich link card,
+      /* article, product, book, repo, movie \u2014 all the rich link card,
          which looks like a plain link until CI fills in the rest. */
       entry.type = 'article';
     }
@@ -221,7 +221,7 @@
   /* ---------------- the share sheet ----------------
      Android hands over some combination of title, text, url and
      files, and which fields are populated varies by the app doing
-     the sharing — Chrome puts the url in `text`, some apps put it in
+     the sharing \u2014 Chrome puts the url in `text`, some apps put it in
      `url`, a few put it in both. Be generous about it. */
 
   function fromShare(payload, opts) {
@@ -336,6 +336,33 @@
     save: save,
     URL_RE: URL_RE
   };
+
+  /* The libraries above are read when this file loads. A host that
+     runs scripts out of order (Safari's extension background, given
+     a manifest with both `scripts` and `service_worker`) can leave
+     one undefined for good; look again on every call, and say which
+     is missing rather than failing on `undefined.fromUrl`. */
+  function need() {
+    Schema = Schema || global.ClosetSchema;
+    Store = Store || global.ClosetStore;
+    Local = Local || global.ClosetEnrich;
+    Card = Card || global.ClosetCard;
+    var missing = [['schema', Schema], ['store', Store], ['enrich-local', Local]]
+      .filter(function (d) { return !d[1]; }).map(function (d) { return d[0]; });
+    if (missing.length) {
+      var why = (global.__closetLoadErrors || []).join('; ');
+      if (global.__closetLoadErrors) {
+        why = (typeof global.importScripts === 'function' ? 'worker' : 'page') +
+          (why ? ': ' + why : ', no load error recorded');
+      }
+      throw new Error('closet: ' + missing.join(', ') + ' did not load' + (why ? ' (' + why + ')' : ''));
+    }
+  }
+  Object.keys(api).forEach(function (k) {
+    var fn = api[k];
+    if (typeof fn !== 'function') return;
+    api[k] = function () { need(); return fn.apply(this, arguments); };
+  });
 
   global.ClosetCapture = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

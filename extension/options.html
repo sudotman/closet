@@ -33,7 +33,11 @@
         </label>
         <label class="field">
           <span class="label">GitHub token</span>
-          <input id="token" type="password" spellcheck="false" placeholder="github_pat_…" />
+          <!-- type="text", masked in CSS: a password field makes Safari treat
+               this as a sign-in form and AutoFill a saved password over it. -->
+          <input id="token" type="text" class="secret" spellcheck="false" autocomplete="off"
+                 autocorrect="off" autocapitalize="off" data-1p-ignore data-lpignore="true"
+                 placeholder="github_pat_…" />
           <span class="hint">
             A fine-grained token for just these two repositories, with
             <b>Contents: read and write</b> and an expiry date. Kept in this browser’s

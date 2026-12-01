@@ -754,3 +754,14 @@ button.card__tag--link:hover { color: var(--acid); border-color: var(--acid-line
   background: var(--warn);
   box-shadow: 0 0 8px rgba(255, 178, 107, 0.6);
 }
+
+/* Touch shows the corner actions all the time, so a one-line link
+   chip keeps room for them instead of sliding under them. */
+@media (pointer: coarse) {
+  .card--link:not(.card--compact) { padding-right: calc(var(--acts-w, 72px) + 6px); }
+}
+/* In the phone column every card spans it. */
+html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-box; }
+@media (pointer: coarse) {
+  .card--compact { padding-right: calc(var(--acts-w, 72px) + 12px); }
+}

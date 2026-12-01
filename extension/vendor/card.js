@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
-   closet · card.js
+   closet \u00b7 card.js
    The shared entry model + renderer. Loaded as a classic script by
    the canvas (index.html), the console (admin/index.html) and the
    capture surface (capture/), so every preview is the real card, not
@@ -46,14 +46,14 @@
   }
 
   /* The type's sigil, except that a link CI identified as a repo, a
-     book, a product… says so. */
+     book, a product\u2026 says so. */
   function sigilFor(entry) {
     var type = entry && entry.type;
     var k = entry && entry.derived && entry.derived.kind;
     if (Schema && (type === 'link' || type === 'article') && Schema.LINK_KINDS[k]) {
       return Schema.KINDS[k].sigil;
     }
-    /* …and a picture CI recognised as a screenshot, a meme… */
+    /* \u2026and a picture CI recognised as a screenshot, a meme\u2026 */
     if (Schema && type === 'image' && Schema.IMAGE_KINDS[k] && Schema.KINDS[k]) {
       return Schema.KINDS[k].sigil;
     }
@@ -204,7 +204,7 @@
     if (entry.public === false) card.classList.add('card--private');
     if (opts.compact) card.classList.add('card--compact');
 
-    /* head: index · sigil · title */
+    /* head: index \u00b7 sigil \u00b7 title */
     var head = el('header', 'card__head');
     var meta = el('div', 'card__meta');
     if (opts.index != null) {
@@ -212,11 +212,11 @@
     }
     meta.appendChild(el('span', 'card__sigil', sigilFor(entry)));
     if (entry.public === false) {
-      meta.appendChild(el('span', 'card__lock', '·private'));
+      meta.appendChild(el('span', 'card__lock', '\u00b7private'));
     }
     if (d.dead) {
       card.classList.add('card--dead');
-      var dead = el('span', 'card__dead', '·dead');
+      var dead = el('span', 'card__dead', '\u00b7dead');
       dead.title = 'the link no longer answers';
       meta.appendChild(dead);
     }
@@ -230,7 +230,7 @@
     var titleText = entry.title || (opts.compact ? entryTitle(entry) : '');
     if (titleText) head.appendChild(el('h3', 'card__title', titleText));
 
-    /* Small actions in the head: more like this, edit, read… */
+    /* Small actions in the head: more like this, edit, read\u2026 */
     if (opts.actions && opts.actions.length) {
       var acts = el('div', 'card__acts');
       opts.actions.forEach(function (a) {
@@ -255,8 +255,8 @@
     if (content) body.appendChild(content);
     card.appendChild(body);
 
-    /* Your tags, then — only where asked for, never on the public
-       canvas — the ones CI suggested. */
+    /* Your tags, then \u2014 only where asked for, never on the public
+       canvas \u2014 the ones CI suggested. */
     var yours = entry.tags || [];
     var auto = !opts.suggestions ? [] : (Schema ? Schema.suggestedTags(entry) :
       (d.autoTags || []).filter(function (t) { return yours.indexOf(t) === -1; }));
@@ -285,10 +285,10 @@
         var wrap = el('span', 'card__tag card__tag--auto card__tag--live');
         var yes = el('button', 'card__tag-yes', t);
         yes.type = 'button';
-        yes.title = 'add the suggested tag “' + t + '”';
-        var no = el('button', 'card__tag-no', '×');
+        yes.title = 'add the suggested tag \u201c' + t + '\u201d';
+        var no = el('button', 'card__tag-no', '\u00d7');
         no.type = 'button';
-        no.title = 'dismiss “' + t + '” for good';
+        no.title = 'dismiss \u201c' + t + '\u201d for good';
         no.setAttribute('aria-label', 'dismiss ' + t);
         [[yes, true], [no, false]].forEach(function (pair) {
           pair[0].addEventListener('click', function (ev) {
@@ -330,7 +330,7 @@
       img.addEventListener('error', function () {
         if (frame.classList.contains('is-broken')) return;
         frame.classList.add('is-broken');
-        var why = img.dataset.why === 'rate' ? 'GitHub API limit — try later'
+        var why = img.dataset.why === 'rate' ? 'GitHub API limit \u2014 try later'
           : entry.public === false ? 'private image unavailable' : 'image not found';
         frame.appendChild(el('div', 'card__broken', why));
         onLoad();
@@ -359,7 +359,7 @@
         cite.href = entry.url;
         cite.target = '_blank';
         cite.rel = 'noopener noreferrer';
-        cite.appendChild(el('span', 'card__link-arrow', '↗'));
+        cite.appendChild(el('span', 'card__link-arrow', '\u2197'));
         quote.appendChild(cite);
       } else if (d.author) {
         quote.appendChild(el('span', 'card__cite', d.author));
@@ -372,7 +372,7 @@
       a.href = entry.url || '#';
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      a.appendChild(el('span', 'card__link-arrow', '↗'));
+      a.appendChild(el('span', 'card__link-arrow', '\u2197'));
       return a;
     }
 
@@ -383,7 +383,7 @@
       ref.href = entry.url || '#';
       ref.target = '_blank';
       ref.rel = 'noopener noreferrer';
-      ref.appendChild(el('span', 'card__link-arrow', '↗'));
+      ref.appendChild(el('span', 'card__link-arrow', '\u2197'));
       wrap.appendChild(el('span', 'card__text-break'));
       wrap.appendChild(ref);
       return wrap;
@@ -425,8 +425,8 @@
       }
       var bits = [d.site || hostOf(entry.url), d.author, readingTime(d.words), d.price]
         .filter(Boolean);
-      line.appendChild(el('span', 'card__source-text', bits.join(' · ')));
-      line.appendChild(el('span', 'card__link-arrow', '↗'));
+      line.appendChild(el('span', 'card__source-text', bits.join(' \u00b7 ')));
+      line.appendChild(el('span', 'card__link-arrow', '\u2197'));
       art.appendChild(line);
 
       if (d.summary) art.appendChild(el('p', 'card__summary', d.summary));
@@ -489,7 +489,7 @@
         poster.loading = 'lazy';
         poster.addEventListener('load', onLoad);
         media.appendChild(poster);
-        media.appendChild(el('div', 'card__play', '▶'));
+        media.appendChild(el('div', 'card__play', '\u25b6'));
         return media;
       }
       var iframe = el('iframe', 'card__video');

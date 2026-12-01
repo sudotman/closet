@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------
-   closet · lib/blurhash.js
+   closet \u00b7 lib/blurhash.js
    BlurHash, encode and decode, in about two hundred lines and no
-   dependencies. A 4×3 hash is ~30 characters, which is cheap enough
+   dependencies. A 4\u00d73 hash is ~30 characters, which is cheap enough
    to sit inside entries.json next to the entry it describes.
 
    Why it is here: the canvas currently paints a white box, loads a
@@ -9,7 +9,7 @@
    hash the frame is the right colour and the right shape before the
    network is touched.
 
-   Reference: github.com/woltapp/blurhash — the algorithm is a
+   Reference: github.com/woltapp/blurhash \u2014 the algorithm is a
    discrete cosine transform over a handful of basis functions.
    ------------------------------------------------------------------ */
 (function (global) {
@@ -212,7 +212,7 @@
   }
 
   /* ---------- the bit the card actually calls ----------
-     Rendered small and stretched by CSS; 32×32 is plenty for
+     Rendered small and stretched by CSS; 32\u00d732 is plenty for
      something that is about to be covered by a photograph. */
 
   var cache = new Map();

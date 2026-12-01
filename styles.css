@@ -1203,3 +1203,102 @@ textarea.in-input { min-height: 72px; }
 .console__bar { gap: 8px; }
 .wordmark { flex: none; white-space: nowrap; }
 .console__count { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ==================================================================
+   flow — phones. The wall is one column and the page scrolls
+   natively; script.js sets `html.is-flow` below 720px. The chrome
+   stays fixed: the bar on top, the dock at the bottom.
+   ================================================================== */
+
+html.is-flow { height: auto; }
+html.is-flow body {
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+}
+
+html.is-flow .viewport {
+  position: relative;
+  inset: auto;
+  overflow: visible;
+  cursor: auto;
+  touch-action: auto;
+  padding:
+    calc(76px + env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right))
+    calc(96px + env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+
+html.is-flow .world {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 620px;
+  margin: 0 auto;
+  transform: none !important;
+  will-change: auto;
+}
+html.is-flow .world:has(.card--compact) { gap: 8px; }
+
+html.is-flow .node {
+  position: relative;
+  width: auto !important;
+  transform: none !important;
+  transition: none;
+  will-change: auto;
+  /* clear the fixed bar when a search jumps to a card */
+  scroll-margin: calc(84px + env(safe-area-inset-top)) 0 calc(96px + env(safe-area-inset-bottom));
+}
+
+/* Canvas-only controls have nothing to do here. */
+html.is-flow .hud,
+html.is-flow #fitBtn,
+html.is-flow #viewSeg [data-view="grid"],
+html.is-flow .help-btn { display: none; }
+
+/* The grid is wallpaper now, not a ruler: hold it still and quiet. */
+html.is-flow .grid { opacity: 0.5; }
+
+html.is-flow .console {
+  top: calc(10px + env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+}
+html.is-flow .console__bar { padding: 8px 8px 8px 14px; min-height: 44px; box-sizing: border-box; }
+html.is-flow .console__capture { width: 32px; height: 32px; font-size: 17px; }
+html.is-flow .console__toggle { min-width: 36px; min-height: 36px; }
+html.is-flow .console__panel { max-height: calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+html.is-flow .search__kbd { display: none; }
+/* 16px stops iOS zooming the page when the field takes focus. */
+html.is-flow .search__input { font-size: 16px; }
+
+html.is-flow .dock {
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  gap: 6px;
+}
+html.is-flow .dock .seg button,
+html.is-flow .dock .ghost-btn { min-height: 36px; }
+html.is-flow .dock .seg { flex: 0 1 auto; }
+html.is-flow .dock .seg button { padding: 6px 12px; }
+html.is-flow .dock__rule { display: none; }
+html.is-flow .dock .ghost-btn { flex: 1 1 0; padding: 7px 8px; }
+
+html.is-flow .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+/* The drawer already scrolls as a whole; no boxes inside boxes. */
+html.is-flow .tag-index,
+html.is-flow .results { max-height: none; }
+html.is-flow .tag-row { padding: 9px 2px; }
+
+/* iOS zooms the page into any field set smaller than 16px, and
+   leaves it zoomed. On touch screens fields are 16px. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea,
+  select { font-size: 16px; }
+}
