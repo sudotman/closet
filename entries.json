@@ -670,6 +670,22 @@
           1280
         ]
       }
+    },
+    {
+      "id": "nothing-is-sacred-on-the-internet-satyam-kashyap-6s1zi",
+      "type": "quote",
+      "title": "nothing is sacred on the internet — satyam kashyap",
+      "text": "one major part of democratizing something for everyone is breaking down all the barriers that exist in the way. and breaking down those barriers also means not necessarily respecting copyright as such, not respecting paywalls, and not respecting the so-called “ethical” ways of getting stuff.",
+      "url": "https://satyam.lol/blog/nothing-is-sacred-on-the-internet/",
+      "linkText": "nothing is sacred on the internet — satyam kashyap",
+      "tags": [],
+      "created": "2026-12-01T19:01:25Z",
+      "updated": "2026-12-01T19:01:25Z",
+      "source": "extension",
+      "derived": {
+        "kind": "quote",
+        "site": "satyam.lol"
+      }
     }
   ]
 }
