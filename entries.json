@@ -726,7 +726,25 @@
       "derived": {
         "kind": "article",
         "site": "satyam.lol",
-        "summary": "engineers and shoemakers are more common than most think"
+        "summary": "engineers and shoemakers are more common than most think",
+        "author": "satyam kashyap",
+        "lang": "en",
+        "words": 2883,
+        "hero": "/uploads/hero/ai-shoemakers-and-the-present-satyam-kashyap-axz.png",
+        "dims": [
+          676,
+          919
+        ],
+        "palette": [
+          "#203833"
+        ],
+        "blur": "L026$jyX-TxtUw%}t,V[R5XltkjF",
+        "srcset": [
+          640
+        ],
+        "favicon": "/uploads/favicons/satyam-lol.png",
+        "enrichedAt": "2026-12-01T19:02:43Z",
+        "enrichVersion": 3
       }
     }
   ]
