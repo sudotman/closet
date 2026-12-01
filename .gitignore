@@ -1,7 +1,10 @@
-# keep uploads committed so CMS media works; ignore only OS cruft
-.DS_Store
-Thumbs.db
+# keep uploads committed so the canvas and the console both work;
+# ignore only OS cruft and whatever CI leaves in the working tree
 .DS_Store
 Thumbs.db
 
-
+# the enrichment pipeline's dependencies and downloaded models
+tools/enrich/node_modules/
+.cache/
+*.traineddata
+_closet/

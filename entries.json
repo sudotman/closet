@@ -10,8 +10,19 @@
         "link",
         "work"
       ],
-      "x": 420,
-      "y": -380
+      "created": "2025-09-06T18:07:40+05:30",
+      "derived": {
+        "kind": "link",
+        "summary": "Simulation systems, films, writing and useful software.",
+        "site": "satyam.lol",
+        "words": 21,
+        "lang": "en",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "autoTags": [
+          "cyber"
+        ]
+      }
     },
     {
       "id": "yt-defect-gi",
@@ -21,8 +32,12 @@
       "tags": [
         "video"
       ],
-      "x": 200,
-      "y": 220
+      "created": "2025-09-09T16:03:09+05:30",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "yt-heart",
@@ -32,8 +47,12 @@
       "tags": [
         "video"
       ],
-      "x": 200,
-      "y": 220
+      "created": "2025-09-09T16:03:09+05:30",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "yt-party4u",
@@ -43,8 +62,12 @@
       "tags": [
         "video"
       ],
-      "x": 200,
-      "y": 220
+      "created": "2025-09-09T16:03:09+05:30",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "textlink-paper",
@@ -56,8 +79,10 @@
       "tags": [
         "reading"
       ],
-      "x": -640,
-      "y": 240
+      "created": "2025-09-06T18:07:40+05:30",
+      "derived": {
+        "kind": "note"
+      }
     },
     {
       "id": "img-chair",
@@ -70,8 +95,27 @@
         "philosophy",
         "wisdom"
       ],
-      "x": -60,
-      "y": -40
+      "created": "2025-09-06T18:07:40+05:30",
+      "derived": {
+        "kind": "image",
+        "palette": [
+          "#453733",
+          "#747878",
+          "#d2ccc4",
+          "#9e6757",
+          "#ca701b"
+        ],
+        "dims": [
+          1080,
+          1238
+        ],
+        "blur": "LJG*f_:4+^IqTx4:gOozXU9Z?G$g",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "srcset": [
+          640
+        ]
+      }
     },
     {
       "id": "text-note",
@@ -81,8 +125,15 @@
       "tags": [
         "note"
       ],
-      "x": 760,
-      "y": 40
+      "created": "2025-09-06T18:07:40+05:30",
+      "derived": {
+        "kind": "note",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "autoTags": [
+          "reading"
+        ]
+      }
     },
     {
       "id": "link-github",
@@ -93,8 +144,20 @@
       "tags": [
         "social"
       ],
-      "x": -1060,
-      "y": -60
+      "created": "2025-09-06T18:07:40+05:30",
+      "derived": {
+        "kind": "link",
+        "summary": "perpetually curious / lead xr dev. sudotman has 77 repositories available. Follow their code on GitHub.",
+        "site": "github.com",
+        "words": 91,
+        "lang": "en",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "autoTags": [
+          "cyber",
+          "useful"
+        ]
+      }
     },
     {
       "id": "pahari-embodiment",
@@ -104,8 +167,31 @@
       "tags": [
         "home"
       ],
-      "x": 0,
-      "y": 0
+      "created": "2025-09-09T10:38:31+00:00",
+      "derived": {
+        "kind": "image",
+        "palette": [
+          "#878259",
+          "#585b35",
+          "#283214",
+          "#dad3c4",
+          "#b5a792"
+        ],
+        "dims": [
+          1280,
+          960
+        ],
+        "blur": "LJF$LY0K9]xV0KxwMykCS|oIxat7",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "srcset": [
+          640
+        ],
+        "autoTags": [
+          "life",
+          "photo"
+        ]
+      }
     },
     {
       "id": "expert-from-albert-maltz-s-work",
@@ -117,7 +203,31 @@
       "tags": [
         "philosophy",
         "reading"
-      ]
+      ],
+      "created": "2025-09-09T11:54:43+00:00",
+      "derived": {
+        "kind": "image",
+        "palette": [
+          "#dfdfdf",
+          "#fcfcfc",
+          "#cacaca"
+        ],
+        "ocr": "Whatever its original stimulating util- ity in the late twenties or the early thir- ties, this doctrine—‘‘art is a weapon” —over the years, in day-to-day wear and tear, was converted from a pro- found analytic, historical insight into a vulgar slogan: “art should be a weapon.” This, in turn, was even more narrowly interpreted into the follow- ing: “art should be a weapon as a leaflet is a weapon.” Finally, in practice, it has been understood to mean that wusn- less art is a weapon like a leaflet, serving immediate political ends, necessities and programs, it is worthless or escapist or vicious. ) The result of this abuse and misuse of a concept upon the critic’s apparatus of approach has been, and must be, disastrous. From it flow all of the con- strictions and—we must be honest— stupidities—too often found in the earn- est but narrow thinking and practice of the literary left wing in these past years. And this has been inevitable. First of all, under the domination of this vulgarized approach, creative works are judged primarily by their formal ideology. What else can happen if art is a weapon as a leaflet is a weapon? If a work, however thin or inept as a piece of literary fabric, expresses ideas that seem to fit the correct political tac- tics of the time, it is a foregone con- clusion that it will be reviewed warmly, if not enthusiastically. But if the work, no matter how rich in human insight, character portrayal and imagination, seems to imply “wrong” political con- clusions, then it will be indicted, severe- ly mauled or beheaded—as the case may be.",
+        "dims": [
+          663,
+          1560
+        ],
+        "blur": "LFQ0XH~q-;_3?bt7oft7ofofayay",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "srcset": [
+          640
+        ],
+        "autoTags": [
+          "wisdom",
+          "life"
+        ]
+      }
     },
     {
       "id": "cyber-music-type-shit-3",
@@ -128,7 +238,20 @@
       "tags": [
         "cyber",
         "music"
-      ]
+      ],
+      "created": "2025-09-09T11:54:43+00:00",
+      "derived": {
+        "kind": "link",
+        "summary": "Strudel is a music live coding environment for the browser, porting the TidalCycles pattern language to JavaScript.",
+        "site": "strudel.cc",
+        "words": 1,
+        "lang": "en",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "autoTags": [
+          "useful"
+        ]
+      }
     },
     {
       "id": "open-source-converter-any-file-to-any-file",
@@ -139,7 +262,17 @@
       "tags": [
         "cyber",
         "useful"
-      ]
+      ],
+      "created": "2025-09-09T17:57:08+05:30",
+      "derived": {
+        "kind": "link",
+        "summary": "With VERT, you can quickly convert any image, video, audio, and document file. No ads, no tracking, open source, and all processing is done on your device.",
+        "site": "vert.sh",
+        "words": 23,
+        "lang": "en",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "download-any-video-from-any-platform-for-youtube",
@@ -150,7 +283,16 @@
       "tags": [
         "cyber",
         "useful"
-      ]
+      ],
+      "created": "2025-09-09T17:57:08+05:30",
+      "derived": {
+        "kind": "article",
+        "summary": "cobalt lets you save what you love without ads, tracking, paywalls or other nonsense. just paste the link and you're ready to rock!",
+        "site": "cobalt.tools",
+        "words": 10,
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "hosts-films-on-their-server-has-paywalled-hd-but",
@@ -161,7 +303,16 @@
       "tags": [
         "cyber",
         "useful"
-      ]
+      ],
+      "created": "2025-09-09T17:57:08+05:30",
+      "derived": {
+        "kind": "link",
+        "summary": "Watch latest movies and episodes free in high definition 1080p. New movies and episodes are added hourly.",
+        "site": "ww1.lookmovie.pn",
+        "lang": "en-US",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "servers-aggregator-decent-ui",
@@ -172,7 +323,11 @@
       "tags": [
         "cyber",
         "useful"
-      ]
+      ],
+      "created": "2025-09-09T17:57:08+05:30",
+      "derived": {
+        "kind": "link"
+      }
     },
     {
       "id": "yt-margin-call",
@@ -182,8 +337,12 @@
       "tags": [
         "video"
       ],
-      "x": 200,
-      "y": 220
+      "created": "2025-09-09T18:19:55+05:30",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "a-love-letter-to-donkey-kong-country",
@@ -194,8 +353,12 @@
         "video",
         "art"
       ],
-      "x": 200,
-      "y": 220
+      "created": "2025-09-09T18:19:55+05:30",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "precisely-when",
@@ -209,8 +372,28 @@
         "art",
         "wisdom"
       ],
-      "x": 200,
-      "y": 220
+      "created": "2025-09-09T18:19:55+05:30",
+      "derived": {
+        "kind": "image",
+        "palette": [
+          "#535353",
+          "#333333",
+          "#111111",
+          "#7b7b7b",
+          "#a1a1a1"
+        ],
+        "dims": [
+          1470,
+          1080
+        ],
+        "blur": "L69@S5-;?bM{00M{WBofWBxu9Fay",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "srcset": [
+          640,
+          1280
+        ]
+      }
     },
     {
       "id": "we-have-to",
@@ -222,8 +405,12 @@
         "life",
         "philosophy"
       ],
-      "x": 200,
-      "y": 220
+      "created": "2025-09-09T18:19:55+05:30",
+      "derived": {
+        "kind": "note",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "piracy-for-shows-has-some-intrusive-ads",
@@ -234,13 +421,33 @@
       "tags": [
         "cyber",
         "useful"
-      ]
+      ],
+      "created": "2025-09-14T01:29:15+05:30",
+      "derived": {
+        "kind": "link",
+        "summary": "Re-visit the page to contact the owner.",
+        "site": "1shows.ru",
+        "words": 12,
+        "lang": "en",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "india",
       "type": "text",
       "title": "india",
-      "text": "article 51a(h) of the indian constitution"
+      "text": "article 51a(h) of the indian constitution",
+      "tags": [],
+      "created": "2025-11-10T05:59:57+00:00",
+      "derived": {
+        "kind": "note",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "autoTags": [
+          "home"
+        ]
+      }
     },
     {
       "id": "i-maintain-an-idempotent-approach-to-life",
@@ -252,7 +459,13 @@
         "life",
         "philosophy",
         "wisdom"
-      ]
+      ],
+      "created": "2025-11-10T06:10:19+00:00",
+      "derived": {
+        "kind": "note",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "grigori-perelman",
@@ -262,7 +475,16 @@
       "tags": [
         "life",
         "philosophy"
-      ]
+      ],
+      "created": "2025-12-11T06:55:02+00:00",
+      "derived": {
+        "kind": "note",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "autoTags": [
+          "wisdom"
+        ]
+      }
     },
     {
       "id": "deng-xiaoping",
@@ -272,7 +494,16 @@
       "tags": [
         "philosophy",
         "wisdom"
-      ]
+      ],
+      "created": "2026-09-15T00:28:09+05:30",
+      "derived": {
+        "kind": "note",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "autoTags": [
+          "life"
+        ]
+      }
     },
     {
       "id": "deng-xiaoping-2",
@@ -282,7 +513,16 @@
       "tags": [
         "life",
         "wisdom"
-      ]
+      ],
+      "created": "2026-09-15T00:28:09+05:30",
+      "derived": {
+        "kind": "note",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "autoTags": [
+          "philosophy"
+        ]
+      }
     },
     {
       "id": "juniper-s-5th-wall-breaking",
@@ -291,7 +531,13 @@
       "youtubeId": "k9bOW5cNMvA",
       "tags": [
         "video"
-      ]
+      ],
+      "created": "2026-09-15T00:28:09+05:30",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "goat-on-goat-wallace-on-lynch",
@@ -301,7 +547,13 @@
       "tags": [
         "video",
         "art"
-      ]
+      ],
+      "created": "2026-09-15T00:28:09+05:30",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2
+      }
     },
     {
       "id": "need-to-keep-moving",
@@ -311,7 +563,34 @@
       "tags": [
         "life",
         "photo"
-      ]
+      ],
+      "created": "2026-09-15T00:38:18+05:30",
+      "derived": {
+        "kind": "image",
+        "palette": [
+          "#1c1915",
+          "#887661",
+          "#c1bcb3",
+          "#eae6e1",
+          "#4f423a"
+        ],
+        "dims": [
+          1290,
+          1556
+        ],
+        "blur": "LoH_rcNGM{%200WXozjZWYj[aeaf",
+        "enrichedAt": "2026-12-01T11:45:29Z",
+        "enrichVersion": 2,
+        "srcset": [
+          640,
+          1280
+        ],
+        "autoTags": [
+          "art",
+          "philosophy",
+          "wisdom"
+        ]
+      }
     }
   ]
 }

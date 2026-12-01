@@ -10,6 +10,19 @@
   var $ = function (id) { return document.getElementById(id); };
   var Card = window.ClosetCard;
   var GH = window.ClosetGitHub;
+  var Vault = window.ClosetVault;
+  var Store = window.ClosetStore;
+  var Schema = window.ClosetSchema;
+
+  /* With a vault configured for this site, the console edits the
+     whole archive — private entries too — and publishes through the
+     same sync the canvas and the capture page use (lib/vault.js):
+     everything to the vault, published entries to the site. */
+  function vaultMode() {
+    if (!state.client || !Vault || !Store) return false;
+    var cfg = Vault.config();
+    return !!cfg.vault && cfg.site === state.client.slug();
+  }
 
   var FILE = 'entries.json';
   var MEDIA_DIR = 'uploads';
@@ -18,8 +31,12 @@
   var LS_DRAFT = 'closet.console.draft';
 
   /* Written in this order so the file stays readable and diffs stay
-     small. Anything not listed is preserved untouched at the end. */
-  var KEY_ORDER = ['id', 'type', 'title', 'text', 'url', 'linkText', 'src', 'alt', 'youtubeId', 'tags'];
+     small. Anything not listed (CI's `derived` block included) is
+     preserved untouched at the end. */
+  var KEY_ORDER = [
+    'id', 'type', 'title', 'text', 'url', 'linkText', 'src', 'alt', 'youtubeId',
+    'tags', 'dismissedTags', 'public', 'created', 'updated', 'source', 'derived'
+  ];
 
   var state = {
     client: null,
@@ -302,7 +319,8 @@
       $('work').hidden = false;
       $('publishBtn').hidden = false;
       $('reloadBtn').hidden = false;
-      $('barWhere').textContent = client.slug() + ' · ' + client.branch;
+      $('barWhere').textContent = client.slug() + ' · ' + client.branch +
+        (vaultMode() ? ' + vault ' + Vault.config().vault : '');
 
       if (!info.canPush) {
         toast('That token can read this repo but not write to it.', 'bad', 6000);
@@ -346,7 +364,23 @@
   async function loadEntries() {
     var text, sha = null;
     try {
-      if (state.client) {
+      if (vaultMode()) {
+        /* The vault holds everything; anything only the site has
+           (written before the vault existed) is added at the end. */
+        var both = await Promise.all([
+          Vault.clientFor(Vault.config().vault).readFile(FILE),
+          state.client.readFile(FILE)
+        ]);
+        var rowsOf = function (f) {
+          if (!f) return [];
+          var j = JSON.parse(f.text);
+          return Array.isArray(j) ? j : (j.root || []);
+        };
+        var vRows = rowsOf(both[0]);
+        var have = new Set(vRows.map(function (r) { return r.id; }));
+        var merged = vRows.concat(rowsOf(both[1]).filter(function (r) { return !have.has(r.id); }));
+        text = JSON.stringify({ root: merged });
+      } else if (state.client) {
         var file = await state.client.readFile(FILE);
         if (!file) throw new Error(FILE + ' does not exist on this branch.');
         text = file.text;
@@ -401,7 +435,8 @@
 
   async function loadUploads() {
     try {
-      var files = await state.client.listDir(MEDIA_DIR);
+      var from = vaultMode() ? Vault.clientFor(Vault.config().vault) : state.client;
+      var files = await from.listDir(MEDIA_DIR);
       state.uploads = files
         .filter(function (f) { return f.type === 'file' && /\.(png|jpe?g|gif|webp|avif|jfif|svg)$/i.test(f.name); })
         .map(function (f) { return f.name; })
@@ -931,7 +966,8 @@
 
     var card = Card.createCard(entry, {
       index: state.entries.indexOf(entry) + 1,
-      lazyVideo: true
+      lazyVideo: true,
+      suggestions: true
     });
 
     /* Staged uploads live only in this tab — point the preview at the
@@ -1047,8 +1083,10 @@
     /* Offline the sheet is still worth opening — you get to see what
        you changed before exporting the file. */
     var online = !!state.client;
-    $('commitField').hidden = !online;
-    $('modeField').hidden = !online;
+    var viaVault = vaultMode();
+    $('commitField').hidden = !online || viaVault;
+    $('modeField').hidden = !online || viaVault;
+    if (viaVault) state.mode = 'direct';
     $('confirmPublish').textContent = online ? 'publish' : 'download entries.json';
 
     renderDiff();
@@ -1060,8 +1098,12 @@
     $('publishLog').hidden = true;
     $('publishLog').innerHTML = '';
     $('confirmPublish').disabled = false;
-    if (online) paintMode();
+    if (online && !viaVault) paintMode();
     else $('prBranchField').hidden = true;
+    if (viaVault) {
+      logLine('Goes through sync: everything to ' + Vault.config().vault +
+        ', published entries to ' + state.client.slug() + '.');
+    }
     openModal('publishModal');
   }
 
@@ -1093,6 +1135,22 @@
       state.entries.forEach(function (e) {
         if (!e.id) e.id = uniqueId(Card.entryTitle(e), e.__key);
       });
+
+      /* Stamp what changed, so capture's sync can tell this edit is
+         newer than the vault's copy of the same entry. */
+      var before = new Map(state.baseline.map(function (b) {
+        return [b.__key, JSON.stringify(clean(b))];
+      }));
+      var stamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      state.entries.forEach(function (e) {
+        if (before.get(e.__key) !== JSON.stringify(clean(e))) e.updated = stamp;
+      });
+
+      if (vaultMode()) {
+        await publishViaVault(before);
+        btn.disabled = false;
+        return;
+      }
 
       /* Someone else may have pushed since we loaded. */
       logLine('checking ' + FILE + ' is unchanged…');
@@ -1183,6 +1241,64 @@
     }
 
     btn.disabled = false;
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    var comma = dataUrl.indexOf(',');
+    var type = (dataUrl.slice(5, comma).split(';')[0]) || 'application/octet-stream';
+    var bin = atob(dataUrl.slice(comma + 1));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: type });
+  }
+
+  /* Hand the changed entries to lib/vault.js as this browser's
+     unpushed work, then push. Per entry, like every other surface:
+     nothing someone else changed meanwhile is overwritten. */
+  async function publishViaVault(before) {
+    var baseByKey = new Map(state.baseline.map(function (b) { return [b.__key, b]; }));
+    var curKeys = new Set(state.entries.map(function (e) { return e.__key; }));
+    var writes = [];
+
+    /* Deleted here, or renamed (the old id goes). */
+    state.baseline.forEach(function (b) {
+      var cur = state.entries.find(function (e) { return e.__key === b.__key; });
+      if (!curKeys.has(b.__key) || (cur && cur.id !== b.id)) {
+        writes.push(Object.assign(clean(b), { __deleted: true, __dirty: true, updated: Schema.nowIso() }));
+      }
+    });
+    state.entries.forEach(function (e) {
+      var b = baseByKey.get(e.__key);
+      if (b && b.id === e.id && before.get(e.__key) === JSON.stringify(clean(e))) return;
+      writes.push(Object.assign(Schema.normalise(clean(e)), { __dirty: true }));
+    });
+
+    logLine('staging ' + writes.length + (writes.length === 1 ? ' entry' : ' entries') +
+      (state.pending.size ? ' and ' + state.pending.size + ' file' + (state.pending.size === 1 ? '' : 's') : '') + '…');
+    await Store.entries.bulkPut(writes);
+    var files = Array.from(state.pending.entries());
+    for (var i = 0; i < files.length; i++) {
+      await Store.blobs.put({ path: files[i][0].replace(/^\//, ''), blob: dataUrlToBlob(files[i][1].dataUrl) });
+    }
+
+    logLine('pushing — vault first, then the site…');
+    var res = await Vault.push({ order: state.entries.map(function (e) { return e.id; }) });
+    var r = res.results || {};
+    ['vault', 'site'].forEach(function (name) {
+      if (!r[name]) return;
+      logLine(name + ': ' + (r[name].commit
+        ? r[name].entries + ' change' + (r[name].entries === 1 ? '' : 's') + ', commit ' + r[name].commit.slice(0, 7)
+        : 'already up to date'), 'ok');
+    });
+
+    state.pending.clear();
+    state.baseline = deepClone(state.entries);
+    state.baseText = serialize(state.entries);
+    clearDraft();
+    await loadUploads();
+    renderList();
+    paintDirty();
+    toast('published', 'ok', 5000);
   }
 
   /* ==============================================================

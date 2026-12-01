@@ -1,51 +1,94 @@
 /* ------------------------------------------------------------------
    closet · card.js
    The shared entry model + renderer. Loaded as a classic script by
-   both the canvas (index.html) and the console (admin/index.html) so
-   the CMS preview is the real card, not an approximation.
+   the canvas (index.html), the console (admin/index.html) and the
+   capture surface (capture/), so every preview is the real card, not
+   an approximation.
+
+   `type` selects the renderer; `derived.kind` (lib/schema.js) can
+   refine the sigil of a link.
    ------------------------------------------------------------------ */
 (function (global) {
   'use strict';
 
-  /* Every entry type, its three-letter sigil, and the fields it uses.
-     The console builds its forms straight off this table. */
+  var Schema = global.ClosetSchema || null;
+
+  /* Every renderer, its three-letter fallback sigil, and the fields
+     the console offers for it. Unknown field names fall through to a
+     plain text input, so this table is safe to extend. */
   var TYPES = {
-    image:     { sigil: 'IMG', label: 'image',       fields: ['title', 'src', 'alt'] },
     text:      { sigil: 'TXT', label: 'text',        fields: ['title', 'text'] },
+    image:     { sigil: 'IMG', label: 'image',       fields: ['title', 'src', 'alt'] },
     link:      { sigil: 'LNK', label: 'link',        fields: ['title', 'url', 'linkText'] },
     text_link: { sigil: 'REF', label: 'text + link', fields: ['title', 'text', 'url', 'linkText'] },
-    youtube:   { sigil: 'VID', label: 'youtube',     fields: ['title', 'youtubeId'] }
+    youtube:   { sigil: 'VID', label: 'youtube',     fields: ['title', 'youtubeId'] },
+    article:   { sigil: 'ART', label: 'article',     fields: ['title', 'url', 'linkText'] },
+    quote:     { sigil: 'QUO', label: 'quote',       fields: ['title', 'text', 'url', 'linkText'] },
+    pdf:       { sigil: 'PDF', label: 'pdf',         fields: ['title', 'src', 'url'] },
+    video:     { sigil: 'MOV', label: 'video file',  fields: ['title', 'src'] }
   };
 
-  var TYPE_ORDER = ['text', 'image', 'link', 'text_link', 'youtube'];
+  var TYPE_ORDER = [
+    'text', 'image', 'link', 'text_link', 'youtube',
+    'article', 'quote', 'pdf', 'video'
+  ];
 
   function typeInfo(type) {
     return TYPES[type] || { sigil: '???', label: type || 'unknown', fields: ['title'] };
   }
 
-  /* A human label for an entry, falling back through whatever it has. */
+  /* Which renderer draws this entry: its type, or failing that the
+     renderer its kind asks for. */
+  function renderType(entry) {
+    if (entry && TYPES[entry.type]) return entry.type;
+    var k = Schema && entry && entry.derived && Schema.KINDS[entry.derived.kind];
+    return k ? k.render : 'text';
+  }
+
+  /* The type's sigil, except that a link CI identified as a repo, a
+     book, a product… says so. */
+  function sigilFor(entry) {
+    var type = entry && entry.type;
+    var k = entry && entry.derived && entry.derived.kind;
+    if (Schema && (type === 'link' || type === 'article') && Schema.LINK_KINDS[k]) {
+      return Schema.KINDS[k].sigil;
+    }
+    /* …and a picture CI recognised as a screenshot, a meme… */
+    if (Schema && type === 'image' && Schema.IMAGE_KINDS[k] && Schema.KINDS[k]) {
+      return Schema.KINDS[k].sigil;
+    }
+    return typeInfo(type).sigil;
+  }
+
+  /* Point `img` at `path`: directly when the site serves it, through
+     lib/private-media.js when it is private or not pushed yet. */
+  function setImage(img, entry, path, variant) {
+    var M = global.ClosetMedia;
+    if (M && M.handles(entry, path)) {
+      M.attach(img, entry, path, { variant: variant });
+      return;
+    }
+    img.src = resolveSrc(path);
+    applySrcset(img, entry, path);
+  }
+
   function entryTitle(entry) {
+    if (Schema) return Schema.entryTitle(entry);
     if (!entry) return '';
-    return (
-      entry.title ||
-      entry.linkText ||
-      entry.alt ||
+    return entry.title || entry.linkText || entry.alt ||
       (entry.text ? entry.text.split('\n')[0].slice(0, 64) : '') ||
-      entry.url ||
-      entry.id ||
-      'untitled'
-    );
+      entry.url || entry.id || 'untitled';
   }
 
   /* Everything searchable about an entry, lowercased once. */
   function searchText(entry) {
+    if (Schema) return Schema.searchDoc(entry);
     return [
       entry.title, entry.text, entry.alt, entry.linkText, entry.url,
       entry.id, entry.type, (entry.tags || []).join(' ')
     ].filter(Boolean).join(' ').toLowerCase();
   }
 
-  /* Stable slug used when an entry arrives without an id. */
   function slugify(str) {
     return String(str || '')
       .toLowerCase()
@@ -54,7 +97,6 @@
       .slice(0, 48);
   }
 
-  /* Pull a YouTube id out of anything a person is likely to paste. */
   function parseYouTubeId(input) {
     var s = String(input || '').trim();
     if (!s) return '';
@@ -67,7 +109,7 @@
   }
 
   /* Resolve an upload path against wherever the page is served from, so
-     /uploads/x.jpg works from both / and /admin/. */
+     /uploads/x.jpg works from /, /admin/ and /capture/ alike. */
   function resolveSrc(src) {
     var s = String(src || '');
     if (!s) return '';
@@ -83,6 +125,64 @@
     return node;
   }
 
+  function derivedOf(entry) {
+    return (entry && entry.derived) || {};
+  }
+
+  /* A frame that already has the right colour before the image loads:
+     the blurhash if CI has written one, the dominant colour if not.
+     Kills the white-flash-then-reflow the canvas does today. */
+  function paintPlaceholder(frame, entry) {
+    var d = derivedOf(entry);
+    if (d.blur && global.ClosetBlur) {
+      try {
+        frame.style.backgroundImage = 'url(' + global.ClosetBlur.toDataURL(d.blur) + ')';
+        frame.style.backgroundSize = 'cover';
+        frame.style.backgroundPosition = 'center';
+        return;
+      } catch (e) { /* fall through to the flat colour */ }
+    }
+    if (d.palette && d.palette.length) frame.style.background = d.palette[0];
+  }
+
+  /* Reserve the right box before the bytes arrive, so masonry does not
+     jump when images settle. */
+  function reserveRatio(frame, entry) {
+    var d = derivedOf(entry);
+    if (d.dims && d.dims[0] && d.dims[1]) {
+      frame.style.aspectRatio = d.dims[0] + ' / ' + d.dims[1];
+    }
+  }
+
+  /* The canvas draws a card around 320px wide and the archive holds
+     full-size photographs. CI writes @640 and @1280 webp next to
+     every original; this points the browser at them and lets it
+     choose. Entries with no derivatives are unaffected. */
+  function applySrcset(img, entry, path) {
+    var d = derivedOf(entry);
+    var widths = d.srcset || [];
+    if (!widths.length || !path || /^(https?:|data:|blob:)/i.test(path)) return;
+
+    var base = String(path).replace(/\.[^.]+$/, '');
+    img.srcset = widths.map(function (w) {
+      return resolveSrc(base + '@' + w + '.webp') + ' ' + w + 'w';
+    }).join(', ');
+    /* Cards are one of three widths depending on the view; 640px is
+       the widest a card's image is ever laid out at. */
+    img.sizes = '(max-width: 720px) 90vw, 400px';
+  }
+
+  function hostOf(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ''); }
+    catch (e) { return ''; }
+  }
+
+  function readingTime(words) {
+    if (!words) return '';
+    var mins = Math.max(1, Math.round(words / 220));
+    return mins + ' min';
+  }
+
   /* ---------------- the renderer ----------------
      opts:
        index        number shown in the corner (1-based); omit to hide
@@ -94,11 +194,14 @@
   */
   function createCard(entry, opts) {
     opts = opts || {};
-    var info = typeInfo(entry.type);
+    var rt = renderType(entry);
+    var d = derivedOf(entry);
 
-    var card = el('article', 'card card--' + (entry.type || 'unknown'));
-    card.dataset.type = entry.type || '';
+    var card = el('article', 'card card--' + rt);
+    card.dataset.type = rt;
+    if (d.kind) card.dataset.kind = d.kind;
     if (entry.id) card.dataset.id = entry.id;
+    if (entry.public === false) card.classList.add('card--private');
     if (opts.compact) card.classList.add('card--compact');
 
     /* head: index · sigil · title */
@@ -107,23 +210,96 @@
     if (opts.index != null) {
       meta.appendChild(el('span', 'card__idx', String(opts.index).padStart(3, '0')));
     }
-    meta.appendChild(el('span', 'card__sigil', info.sigil));
+    meta.appendChild(el('span', 'card__sigil', sigilFor(entry)));
+    if (entry.public === false) {
+      meta.appendChild(el('span', 'card__lock', '·private'));
+    }
+    if (d.dead) {
+      card.classList.add('card--dead');
+      var dead = el('span', 'card__dead', '·dead');
+      dead.title = 'the link no longer answers';
+      meta.appendChild(dead);
+    }
+    if (entry.__dirty) {
+      var dot = el('span', 'card__unsynced');
+      dot.title = 'not synced yet';
+      meta.appendChild(dot);
+    }
     head.appendChild(meta);
 
     var titleText = entry.title || (opts.compact ? entryTitle(entry) : '');
     if (titleText) head.appendChild(el('h3', 'card__title', titleText));
+
+    /* Small actions in the head: more like this, edit, read… */
+    if (opts.actions && opts.actions.length) {
+      var acts = el('div', 'card__acts');
+      opts.actions.forEach(function (a) {
+        var b = el('button', 'card__act card__act--' + a.key, a.label);
+        b.type = 'button';
+        b.title = a.title || a.key;
+        b.setAttribute('aria-label', a.title || a.key);
+        b.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (opts.isDragging && opts.isDragging()) return;
+          a.onClick(entry, card);
+        });
+        acts.appendChild(b);
+      });
+      head.appendChild(acts);
+    }
     card.appendChild(head);
 
     /* body */
     var body = el('div', 'card__body');
-    var content = buildContent(entry, opts);
+    var content = buildContent(entry, rt, opts);
     if (content) body.appendChild(content);
     card.appendChild(body);
 
-    /* tags */
-    if (entry.tags && entry.tags.length) {
+    /* Your tags, then — only where asked for, never on the public
+       canvas — the ones CI suggested. */
+    var yours = entry.tags || [];
+    var auto = !opts.suggestions ? [] : (Schema ? Schema.suggestedTags(entry) :
+      (d.autoTags || []).filter(function (t) { return yours.indexOf(t) === -1; }));
+    if (yours.length || auto.length) {
       var tags = el('footer', 'card__tags');
-      entry.tags.forEach(function (t) { tags.appendChild(el('span', 'card__tag', t)); });
+      yours.forEach(function (t) {
+        if (!opts.onTagClick) { tags.appendChild(el('span', 'card__tag', t)); return; }
+        var b = el('button', 'card__tag card__tag--link', t);
+        b.type = 'button';
+        b.title = 'show everything tagged ' + t;
+        b.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (opts.isDragging && opts.isDragging()) return;
+          opts.onTagClick(t);
+        });
+        tags.appendChild(b);
+      });
+      auto.forEach(function (t) {
+        /* Read-only (the console's preview), or accept / dismiss. */
+        if (!opts.onSuggestion) {
+          var chip = el('span', 'card__tag card__tag--auto', t);
+          chip.title = 'suggested';
+          tags.appendChild(chip);
+          return;
+        }
+        var wrap = el('span', 'card__tag card__tag--auto card__tag--live');
+        var yes = el('button', 'card__tag-yes', t);
+        yes.type = 'button';
+        yes.title = 'add the suggested tag “' + t + '”';
+        var no = el('button', 'card__tag-no', '×');
+        no.type = 'button';
+        no.title = 'dismiss “' + t + '” for good';
+        no.setAttribute('aria-label', 'dismiss ' + t);
+        [[yes, true], [no, false]].forEach(function (pair) {
+          pair[0].addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            if (opts.isDragging && opts.isDragging()) return;
+            opts.onSuggestion(entry, t, pair[1]);
+          });
+        });
+        wrap.append(yes, no);
+        tags.appendChild(wrap);
+      });
       card.appendChild(tags);
     }
 
@@ -131,21 +307,32 @@
     return card;
   }
 
-  function buildContent(entry, opts) {
-    var onLoad = opts.onLoad || function () {};
+  /* ---------------- per-type content ---------------- */
 
-    if (entry.type === 'image') {
+  function buildContent(entry, rt, opts) {
+    var onLoad = opts.onLoad || function () {};
+    var d = derivedOf(entry);
+
+    if (rt === 'image') {
       var frame = el('div', 'card__frame');
+      reserveRatio(frame, entry);
+      paintPlaceholder(frame, entry);
       var img = el('img', 'card__img');
-      img.src = resolveSrc(entry.src);
+      setImage(img, entry, entry.src, 'card');
       img.alt = entry.alt || entry.title || '';
       img.loading = 'lazy';
       img.decoding = 'async';
       img.draggable = false;
-      img.addEventListener('load', onLoad);
+      img.addEventListener('load', function () {
+        frame.classList.add('is-loaded');
+        onLoad();
+      });
       img.addEventListener('error', function () {
+        if (frame.classList.contains('is-broken')) return;
         frame.classList.add('is-broken');
-        frame.appendChild(el('div', 'card__broken', 'image not found'));
+        var why = img.dataset.why === 'rate' ? 'GitHub API limit — try later'
+          : entry.public === false ? 'private image unavailable' : 'image not found';
+        frame.appendChild(el('div', 'card__broken', why));
         onLoad();
       });
       if (opts.interactive && opts.onImageClick) {
@@ -159,11 +346,28 @@
       return frame;
     }
 
-    if (entry.type === 'text') {
+    if (rt === 'text') {
       return el('div', 'card__text', entry.text || '');
     }
 
-    if (entry.type === 'link') {
+    if (rt === 'quote') {
+      var quote = el('blockquote', 'card__quote');
+      quote.appendChild(el('p', 'card__quote-body', entry.text || ''));
+      if (entry.url) {
+        var cite = el('a', 'card__link card__link--inline',
+          entry.linkText || d.author || hostOf(entry.url));
+        cite.href = entry.url;
+        cite.target = '_blank';
+        cite.rel = 'noopener noreferrer';
+        cite.appendChild(el('span', 'card__link-arrow', '↗'));
+        quote.appendChild(cite);
+      } else if (d.author) {
+        quote.appendChild(el('span', 'card__cite', d.author));
+      }
+      return quote;
+    }
+
+    if (rt === 'link') {
       var a = el('a', 'card__link', entry.linkText || entry.title || entry.url || '');
       a.href = entry.url || '#';
       a.target = '_blank';
@@ -172,7 +376,7 @@
       return a;
     }
 
-    if (entry.type === 'text_link') {
+    if (rt === 'text_link') {
       var wrap = el('div', 'card__text');
       if (entry.text) wrap.appendChild(document.createTextNode(entry.text));
       var ref = el('a', 'card__link card__link--inline', entry.linkText || entry.url || '');
@@ -185,7 +389,90 @@
       return wrap;
     }
 
-    if (entry.type === 'youtube') {
+    /* The rich link: what a bare url becomes once CI has read it. */
+    if (rt === 'article') {
+      var art = el('a', 'card__article');
+      art.href = entry.url || '#';
+      art.target = '_blank';
+      art.rel = 'noopener noreferrer';
+
+      if (d.hero) {
+        var hf = el('div', 'card__frame card__frame--hero');
+        reserveRatio(hf, entry);
+        paintPlaceholder(hf, entry);
+        var hero = el('img', 'card__img');
+        setImage(hero, entry, d.hero, 'card');
+        hero.alt = '';
+        hero.loading = 'lazy';
+        hero.decoding = 'async';
+        hero.addEventListener('load', function () {
+          hf.classList.add('is-loaded');
+          onLoad();
+        });
+        hero.addEventListener('error', function () { hf.remove(); onLoad(); });
+        hf.appendChild(hero);
+        art.appendChild(hf);
+      }
+
+      var line = el('div', 'card__source');
+      if (d.favicon) {
+        var fav = el('img', 'card__favicon');
+        setImage(fav, entry, d.favicon, 'full');
+        fav.alt = '';
+        fav.loading = 'lazy';
+        fav.addEventListener('error', function () { fav.remove(); });
+        line.appendChild(fav);
+      }
+      var bits = [d.site || hostOf(entry.url), d.author, readingTime(d.words), d.price]
+        .filter(Boolean);
+      line.appendChild(el('span', 'card__source-text', bits.join(' · ')));
+      line.appendChild(el('span', 'card__link-arrow', '↗'));
+      art.appendChild(line);
+
+      if (d.summary) art.appendChild(el('p', 'card__summary', d.summary));
+      return art;
+    }
+
+    if (rt === 'pdf') {
+      var doc = el('a', 'card__doc');
+      doc.href = resolveSrc(entry.src || entry.url || '#');
+      doc.target = '_blank';
+      doc.rel = 'noopener noreferrer';
+      doc.appendChild(el('span', 'card__doc-mark', 'PDF'));
+      var docMeta = el('div', 'card__doc-meta');
+      docMeta.appendChild(el('span', 'card__doc-name',
+        entry.linkText || entryTitle(entry)));
+      if (d.words) {
+        docMeta.appendChild(el('span', 'card__doc-size',
+          d.words.toLocaleString() + ' words'));
+      }
+      doc.appendChild(docMeta);
+      if (d.summary) doc.appendChild(el('p', 'card__summary', d.summary));
+      return doc;
+    }
+
+    /* An uploaded video file, as opposed to an embed. */
+    if (rt === 'video') {
+      var vframe = el('div', 'card__frame card__frame--video');
+      reserveRatio(vframe, entry);
+      var vid = document.createElement('video');
+      vid.className = 'card__video';
+      vid.src = resolveSrc(entry.src);
+      vid.controls = true;
+      vid.preload = 'metadata';
+      vid.playsInline = true;
+      if (d.hero) vid.poster = resolveSrc(d.hero);
+      vid.addEventListener('loadedmetadata', onLoad);
+      vid.addEventListener('error', function () {
+        vframe.classList.add('is-broken');
+        vframe.appendChild(el('div', 'card__broken', 'video not found'));
+        onLoad();
+      });
+      vframe.appendChild(vid);
+      return vframe;
+    }
+
+    if (rt === 'youtube') {
       var id = parseYouTubeId(entry.youtubeId);
       var media = el('div', 'card__frame card__frame--video');
       if (!id) {
@@ -233,11 +520,15 @@
     TYPES: TYPES,
     TYPE_ORDER: TYPE_ORDER,
     typeInfo: typeInfo,
+    renderType: renderType,
+    sigilFor: sigilFor,
     entryTitle: entryTitle,
     searchText: searchText,
     slugify: slugify,
     parseYouTubeId: parseYouTubeId,
     resolveSrc: resolveSrc,
-    createCard: createCard
+    createCard: createCard,
+    setImage: setImage,
+    hostOf: hostOf
   };
 })(typeof window !== 'undefined' ? window : this);

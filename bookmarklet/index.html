@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>save to closet · the bookmarklet</title>
+    <meta name="theme-color" content="#060608" />
+    <meta name="robots" content="noindex" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet" />
+
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+
+    <style>
+      html, body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--ink-900);
+        color: var(--fg);
+        font-family: var(--font-sans);
+        font-size: 14px;
+        line-height: 1.65;
+      }
+      .wrap { max-width: 640px; margin: 0 auto; padding: 56px 20px 100px; }
+      a { color: var(--ice); }
+
+      h1 {
+        font-family: var(--font-display);
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0 0 6px;
+      }
+      .lede { color: var(--fg-2); margin: 0 0 36px; }
+
+      h2 {
+        font-family: var(--font-mono);
+        font-size: var(--label-size);
+        letter-spacing: var(--label-track);
+        text-transform: uppercase;
+        color: var(--fg-3);
+        margin: 40px 0 12px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      h2::after {
+        content: "";
+        flex: 1;
+        border-bottom: 1px dotted var(--line-hi);
+        opacity: 0.55;
+      }
+
+      p { color: var(--fg-2); }
+      strong { color: var(--fg); font-weight: 500; }
+
+      ol { padding-left: 18px; color: var(--fg-2); }
+      ol li { margin-bottom: 7px; }
+
+      .drag {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 11px 18px;
+        border: 1px solid var(--acid-line);
+        border-radius: var(--r-sm);
+        background: var(--acid-soft);
+        color: var(--acid);
+        font-family: var(--font-mono);
+        font-size: 13px;
+        letter-spacing: 0.04em;
+        text-decoration: none;
+        cursor: grab;
+        transition: all var(--t-fast) var(--ease);
+      }
+      .drag:hover { background: rgba(185, 255, 102, 0.22); }
+      .drag:active { cursor: grabbing; }
+
+      .note {
+        margin-top: 12px;
+        font-size: 12px;
+        color: var(--fg-4);
+        font-family: var(--font-mono);
+        letter-spacing: 0.04em;
+      }
+
+      pre {
+        margin: 0;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        background: var(--ink-800);
+        color: var(--fg-2);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        line-height: 1.6;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+
+      .copy {
+        margin-top: 10px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        padding: 7px 13px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        background: transparent;
+        color: var(--fg-2);
+        cursor: pointer;
+        transition: all var(--t-fast) var(--ease);
+      }
+      .copy:hover { border-color: var(--line-hi); color: var(--fg); }
+
+      .back {
+        display: inline-block;
+        margin-bottom: 30px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        color: var(--fg-4);
+        text-decoration: none;
+      }
+      .back:hover { color: var(--acid); }
+
+      table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+      td {
+        padding: 7px 0;
+        border-bottom: 1px solid var(--line-lo);
+        font-size: 13px;
+        color: var(--fg-2);
+        vertical-align: top;
+      }
+      td:first-child {
+        width: 128px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        color: var(--fg-4);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="back" href="../capture/">← capture</a>
+
+      <h1>save to closet</h1>
+      <p class="lede">
+        One click from any page on any desktop browser. No extension, no store,
+        nothing to review — a bookmark whose address happens to be a program.
+      </p>
+
+      <h2>the bookmarklet</h2>
+      <p>
+        Drag this onto your bookmarks bar. On a page with nothing selected it saves
+        the link; with text selected it saves that passage as a quote, attributed
+        to the page.
+      </p>
+      <p>
+        <a class="drag" id="drag" href="#">⌁ save to closet</a>
+      </p>
+      <p class="note" id="target"></p>
+
+      <h2>if dragging is awkward</h2>
+      <p>
+        Make a new bookmark by hand, call it whatever you like, and paste this as
+        the address.
+      </p>
+      <pre id="code"></pre>
+      <button class="copy" id="copy" type="button">copy</button>
+
+      <h2>on a phone</h2>
+      <p>
+        <strong>Android:</strong> install closet from the browser menu
+        (“Add to home screen”). It then appears in the system share sheet, and
+        anything you share — a link, a screenshot, a passage — opens straight into
+        capture. Nothing else to set up.
+      </p>
+      <p>
+        <strong>iOS:</strong> Safari does not implement share targets, so the share
+        sheet needs a Shortcut instead. It takes about two minutes:
+      </p>
+      <ol>
+        <li>Shortcuts → <strong>+</strong> → <strong>Info</strong> → turn on
+          <em>Show in Share Sheet</em>.</li>
+        <li>Set <em>Accepted Types</em> to URLs, text and images.</li>
+        <li>Add <strong>Text</strong>, and put this in it:
+          <code>SHORTCUT_URL</code> followed by the Shortcut Input.</li>
+        <li>Add <strong>Open URLs</strong>, pointed at that text.</li>
+        <li>Name it “Add to closet”.</li>
+      </ol>
+      <p class="note" id="shortcut"></p>
+      <p>
+        Sharing anything to it opens capture with the link filled in. The same
+        token the console uses is already in that browser, so saving is one tap.
+      </p>
+
+      <h2>what each one sends</h2>
+      <table>
+        <tr><td>bookmarklet</td><td>the page url, its title, and your selection if there is one</td></tr>
+        <tr><td>share sheet</td><td>whatever the sharing app offers — url, text, image or pdf files</td></tr>
+        <tr><td>paste / drop</td><td>clipboard images, files, urls, plain text</td></tr>
+      </table>
+      <p class="note">
+        All of it lands in the browser first and is pushed afterwards, so none of
+        these need a connection at the moment you use them.
+      </p>
+    </div>
+
+    <script>
+      (function () {
+        /* Built from wherever this page is served, so it works the
+           same against localhost and the live domain. */
+        var base = location.origin + location.pathname.replace(/bookmarklet\/.*$/, '') + 'capture/';
+
+        var source =
+          "(function(){" +
+            "var s=window.getSelection?String(window.getSelection()).trim():'';" +
+            "var q='?url='+encodeURIComponent(location.href)" +
+              "+'&title='+encodeURIComponent(document.title||'')" +
+              "+(s?'&text='+encodeURIComponent(s.slice(0,2000)):'');" +
+            "var w=window.open(" + JSON.stringify(base) + "+q,'closet'," +
+              "'width=560,height=760,noopener');" +
+            "if(w&&w.focus)w.focus();" +
+          "})()";
+
+        var href = 'javascript:' + encodeURIComponent(source);
+
+        var drag = document.getElementById('drag');
+        drag.setAttribute('href', href);
+        drag.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          alert('Drag this onto your bookmarks bar rather than clicking it — ' +
+                'it only does anything on a page you want to save.');
+        });
+
+        document.getElementById('code').textContent = href;
+        document.getElementById('target').textContent = 'it opens ' + base;
+        document.getElementById('shortcut').textContent =
+          'the url for step 3 is ' + base + '?url=';
+
+        document.getElementById('copy').addEventListener('click', function () {
+          navigator.clipboard.writeText(href).then(function () {
+            var b = document.getElementById('copy');
+            b.textContent = 'copied';
+            setTimeout(function () { b.textContent = 'copy'; }, 1600);
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

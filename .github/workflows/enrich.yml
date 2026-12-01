@@ -1,0 +1,142 @@
+name: enrich
+
+# Runs tools/enrich against this repository's entries.json and commits
+# what it finds: kinds, titles, summaries, tags, palettes, OCR, webp
+# sizes, the search index.
+#
+# Image understanding (CLIP: photo / screenshot / meme / diagram, and
+# tag candidates) is opt-in: set the repository variable CLOSET_VISION
+# to "true", or tick "vision" when running this by hand. The input can
+# only turn it on for a run, never off.
+#
+# A private vault repository runs the same job by calling this file
+# (see tools/enrich/vault-workflow.yml); the code is then checked out
+# from this repo next to the vault's data.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'entries.json'
+      - 'lib/schema.js'
+      - 'tools/enrich/**'
+      - '.github/workflows/enrich.yml'
+  workflow_dispatch:
+    inputs:
+      all:
+        description: 'Re-enrich every entry, not just the stale ones'
+        type: boolean
+        default: false
+      vision:
+        description: 'Look at images with CLIP (~150 MB model) this run'
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      all:
+        type: boolean
+        default: false
+      vision:
+        type: boolean
+        default: false
+      code-repo:
+        description: 'Where the closet code lives'
+        type: string
+        default: 'sudotman/closet'
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+  schedule:
+    # Weekly: re-checks links for rot and retries anything unreachable.
+    - cron: '17 4 * * 0'
+
+concurrency:
+  group: enrich-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  enrich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Pushes made with GITHUB_TOKEN do not trigger workflows, so this
+    # cannot loop; the guard covers someone swapping in a PAT.
+    if: github.actor != 'github-actions[bot]'
+    env:
+      CLOSET_VISION: ${{ (inputs.vision || vars.CLOSET_VISION == 'true') && 'true' || 'false' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the code (vault runs only)
+        if: hashFiles('tools/enrich/index.mjs') == ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.code-repo || 'sudotman/closet' }}
+          path: _closet
+
+      - name: Locate code and data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f tools/enrich/index.mjs ]; then code="$PWD"; else code="$PWD/_closet"; fi
+          private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
+          {
+            echo "CODE=$code"
+            echo "CLOSET_ROOT=$PWD"
+            echo "CLOSET_ARCHIVE_TEXT=$private"
+            echo "TRANSFORMERS_CACHE=$code/.cache/transformers"
+            echo "CLOSET_TESS_CACHE=$code/.cache/tesseract"
+          } >> "$GITHUB_ENV"
+          echo "private repository: $private"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: '**/tools/enrich/package-lock.json'
+
+      # The embedding model (~25 MB), OCR language data (~5 MB) and,
+      # with vision on, CLIP (~150 MB). Keyed on vision so turning it on
+      # saves a cache that has CLIP in it, instead of forever restoring
+      # the one saved without.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.CODE }}/.cache
+          key: closet-models-v3-${{ runner.os }}-vision-${{ env.CLOSET_VISION }}
+          restore-keys: |
+            closet-models-v3-${{ runner.os }}-
+
+      - name: Install
+        working-directory: ${{ env.CODE }}/tools/enrich
+        run: npm ci --no-audit --no-fund
+
+      # Enrich, commit, push. If the branch moved meanwhile (a capture,
+      # the console), start again from the new head rather than fail:
+      # only stale entries are redone, so a retry is cheap.
+      - name: Enrich and commit
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ALL: ${{ inputs.all && '--all' || '' }}
+        run: |
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            node "$CODE/tools/enrich/index.mjs" $ALL
+            paths="entries.json index uploads"
+            [ -d content ] && paths="$paths content"
+            git add -A -- $paths
+            if git diff --cached --quiet; then
+              echo "nothing to commit"
+              exit 0
+            fi
+            git commit -q -m "closet: enrich" -m "Written by tools/enrich."
+            if git push; then exit 0; fi
+            echo "branch moved; redoing on the new head"
+            git fetch -q origin "$GITHUB_REF_NAME"
+            git reset -q --hard "origin/$GITHUB_REF_NAME"
+            ALL=''
+          done
+          exit 1

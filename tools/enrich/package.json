@@ -1,0 +1,30 @@
+{
+  "name": "closet-enrich",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The half of closet's enrichment that needs a network and a filesystem. Runs in GitHub Actions, never in the browser.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "enrich": "node index.mjs",
+    "dry": "node index.mjs --dry",
+    "eval-tags": "node eval-tags.mjs",
+    "eval-vision": "node eval-tags.mjs --vision"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.5.0",
+    "jsdom": "24.1.3",
+    "sharp": "0.33.5"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
+    "@xenova/transformers": "2.17.2",
+    "pdfjs-dist": "4.6.82",
+    "tesseract.js": "5.1.1"
+  },
+  "overrides": {
+    "sharp": "$sharp"
+  }
+}

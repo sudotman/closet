@@ -464,3 +464,293 @@
   /* A narrow column needs a line more before a note reads as cut off. */
   .card--link:not(.card--compact) .card__title { -webkit-line-clamp: 3; }
 }
+
+/* ==================================================================
+   kinds added in the mymind parity work
+   Everything below draws a card the enrichment pipeline produced:
+   an article that was pasted as a bare url, a quote with a source,
+   a document, a palette. See lib/schema.js for the vocabulary.
+   ================================================================== */
+
+/* ---------- private ----------
+   A card that lives in the vault and is not published. The canvas
+   only ever sees these when you are signed in. */
+
+.card__lock {
+  color: var(--warn);
+  letter-spacing: 0.1em;
+}
+
+.card--private {
+  border-color: rgba(255, 178, 107, 0.22);
+}
+.card--private:hover { border-color: rgba(255, 178, 107, 0.38); }
+
+/* ---------- placeholders ----------
+   The frame is painted with the blurhash (or the dominant colour)
+   before a byte of the image arrives, and the image fades over it. */
+
+.card__frame .card__img { transition: opacity var(--t-med) var(--ease); }
+.card__frame:not(.is-loaded):not(.is-broken) .card__img { opacity: 0; }
+.card__frame.is-loaded .card__img { opacity: 1; }
+
+/* ---------- article: the rich link ---------- */
+
+.card__article {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.card__frame--hero {
+  aspect-ratio: 16 / 9;
+  margin-bottom: 11px;
+}
+.card__frame--hero .card__img { height: 100%; object-fit: cover; }
+
+.card__source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--fg-3);
+  margin-bottom: 7px;
+}
+
+.card__favicon {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  flex: none;
+  object-fit: contain;
+}
+
+.card__source-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card__article:hover .card__source { color: var(--acid); }
+.card__article:hover .card__link-arrow { opacity: 1; transform: translate(1px, -2px); }
+
+/* Held to four lines so a long summary cannot turn a card into a column. */
+.card__summary {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--fg-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- quote ---------- */
+
+.card__quote {
+  margin: 0;
+  padding-left: 13px;
+  border-left: 1px solid var(--line-hi);
+}
+
+.card__quote-body {
+  margin: 0 0 9px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+
+.card__cite {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--fg-3);
+}
+.card__cite::before { content: "— "; }
+
+/* ---------- document ---------- */
+
+.card__doc {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.card__doc-mark {
+  display: inline-block;
+  padding: 3px 6px;
+  margin-bottom: 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--bad);
+  line-height: 1;
+}
+
+.card__doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 9px;
+}
+
+.card__doc-name { font-size: 14px; color: var(--fg); overflow-wrap: anywhere; }
+
+.card__doc-size {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--fg-4);
+}
+
+/* ---------- suggested tags ----------
+   Dotted and dimmer, so a guess never reads as something you chose. */
+
+.card__tag--auto {
+  border-style: dashed;
+  border-color: var(--line-lo);
+  color: var(--fg-4);
+  opacity: 0.72;
+}
+.card__tag--auto::before { content: "+"; opacity: 0.5; margin-right: 2px; }
+.card:hover .card__tag--auto { opacity: 1; }
+
+/* ---------- video file ---------- */
+
+.card__frame--video video.card__video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  border: 0;
+}
+
+/* ==================================================================
+   signed-in canvas: actions, suggestions, state marks
+   ================================================================== */
+
+/* ---------- actions in the corner ----------
+   More like this, edit, read. Out of the way until the card is
+   pointed at, held, or focused; always faintly there on touch. */
+
+.card__acts {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: rgba(10, 10, 13, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: none;
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+.card:hover .card__acts,
+.card:focus-within .card__acts,
+.card.is-active .card__acts {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+@media (pointer: coarse) {
+  .card__acts { opacity: 0.7; transform: none; pointer-events: auto; }
+}
+
+.card__act {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-3);
+  font: 400 11px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+.card__act:hover { color: var(--acid); background: var(--surface); }
+@media (pointer: coarse) { .card__act { min-width: 30px; height: 30px; } }
+
+.card--compact .card__acts { top: 50%; transform: translateY(-50%); }
+.card--compact:hover .card__acts { transform: translateY(-50%); }
+
+/* ---------- tags you can act on ---------- */
+
+button.card__tag {
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;   /* above a link card's whole-row hit area */
+}
+button.card__tag--link:hover { color: var(--acid); border-color: var(--acid-line); }
+
+.card__tag--live {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 0;
+  opacity: 0.85;
+  position: relative;
+  z-index: 1;
+}
+.card__tag--live::before { display: none; }
+.card__tag-yes,
+.card__tag-no {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.card__tag-yes { padding: 2px 4px 2px 6px; }
+.card__tag-yes::before { content: "+"; opacity: 0.55; margin-right: 2px; }
+.card__tag-no {
+  padding: 2px 6px 2px 3px;
+  border-left: 1px dashed var(--line-lo);
+  opacity: 0.6;
+}
+.card__tag-yes:hover { color: var(--acid); }
+.card__tag-no:hover { color: var(--bad); opacity: 1; }
+.card__tag--live:hover { border-color: var(--line-hi); opacity: 1; }
+
+/* ---------- dead links ----------
+   The page behind it stopped answering. The card stays — it may be
+   the only copy of why you saved it — but says so. */
+
+.card__dead {
+  color: var(--bad);
+  letter-spacing: 0.1em;
+}
+.card--dead .card__link,
+.card--dead .card__article .card__source-text {
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 122, 107, 0.55);
+}
+
+/* ---------- not synced yet ---------- */
+
+.card__unsynced {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 8px rgba(255, 178, 107, 0.6);
+}

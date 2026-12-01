@@ -1,0 +1,182 @@
+/* ------------------------------------------------------------------
+   closet · tools/enrich/lib/media.mjs
+   Pictures: fetched, shrunk, measured, read. Palette and blurhash
+   come from ../../lib/, the same code the browser runs at capture.
+   ------------------------------------------------------------------ */
+
+import { createRequire } from 'node:module';
+import { writeFile, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { dirname, join, extname } from 'node:path';
+import { optional, fetchWithLimit, slugify, CODE_ROOT } from './util.mjs';
+
+const require = createRequire(import.meta.url);
+
+/* Order matters: enrich-local reads ClosetBlur off the global. */
+const Blur = require('../../../lib/blurhash.js');
+const Local = require('../../../lib/enrich-local.js');
+
+const EXT_FOR = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif',
+  'image/webp': 'webp', 'image/avif': 'avif', 'image/svg+xml': 'svg',
+  'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico'
+};
+
+export async function download(url, destDir, stem) {
+  let fetched;
+  try {
+    fetched = await fetchWithLimit(url, { accept: 'image/*,*/*;q=0.8' });
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+
+  const { res, buffer, tooBig } = fetched;
+  if (!res.ok || tooBig || !buffer || !buffer.length) {
+    return { ok: false, error: tooBig ? 'too big' : `HTTP ${res.status}` };
+  }
+
+  const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+  const ext = EXT_FOR[type] || extname(new URL(url).pathname).replace('.', '') || 'jpg';
+  const name = `${slugify(stem) || 'file'}.${ext}`;
+  const path = join(destDir, name);
+
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, buffer);
+  return { ok: true, path, buffer, type, bytes: buffer.length };
+}
+
+/* ---------------- measurement ----------------
+   sharp's raw RGBA is the same shape as the browser's getImageData,
+   so the shared functions take it unmodified. */
+
+export async function describe(buffer) {
+  const out = { dims: null, palette: [], blur: '' };
+  const sharpMod = await optional('sharp');
+  if (!sharpMod) return out;
+  const sharp = sharpMod.default || sharpMod;
+
+  try {
+    const image = sharp(buffer, { failOn: 'none' });
+    const meta = await image.metadata();
+    out.dims = meta.width && meta.height ? [meta.width, meta.height] : null;
+
+    const small = await sharp(buffer, { failOn: 'none' })
+      .resize(48, 48, { fit: 'inside' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    out.palette = Local.palette(
+      { data: new Uint8ClampedArray(small.data) },
+      5
+    );
+
+    const tiny = await sharp(buffer, { failOn: 'none' })
+      .resize(32, 32, { fit: 'inside' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+
+    out.blur = Blur.encode(
+      new Uint8ClampedArray(tiny.data),
+      tiny.info.width,
+      tiny.info.height,
+      4, 3
+    );
+  } catch (err) {
+    console.warn('  ~ could not describe image:', err.message);
+  }
+  return out;
+}
+
+/* ---------------- derivatives ----------------
+   webp at 640 and 1280 wide next to the original (never upscaled).
+   Returns every width that exists afterwards, including ones an
+   earlier run made; the card builds its srcset from that list. */
+export async function derivatives(buffer, path) {
+  const sharpMod = await optional('sharp');
+  if (!sharpMod) return [];
+  const sharp = sharpMod.default || sharpMod;
+
+  const base = path.replace(/\.[^.]+$/, '');
+  const have = [];
+
+  let sourceWidth = 0;
+  try {
+    const meta = await sharp(buffer, { failOn: 'none' }).metadata();
+    sourceWidth = meta.width || 0;
+  } catch { return []; }
+
+  for (const width of [640, 1280]) {
+    const dest = `${base}@${width}.webp`;
+    if (existsSync(dest)) { have.push(width); continue; }
+    if (sourceWidth && sourceWidth <= width) continue;   /* never upscale */
+    try {
+      await sharp(buffer, { failOn: 'none' })
+        .resize(width, null, { withoutEnlargement: true })
+        .webp({ quality: 78 })
+        .toFile(dest);
+      have.push(width);
+    } catch (err) {
+      console.warn('  ~ derivative failed:', err.message);
+    }
+  }
+  return have;
+}
+
+/* ---------------- OCR ----------------
+   Text inside screenshots and scans, so search can find it. */
+
+let worker = null;
+
+export async function ocr(buffer) {
+  const tess = await optional('tesseract.js');
+  if (!tess) return '';
+
+  try {
+    if (!worker) {
+      /* ~5 MB of language data, fetched once into a cached dir. */
+      const cachePath = process.env.CLOSET_TESS_CACHE || join(CODE_ROOT, '.cache', 'tesseract');
+      await mkdir(cachePath, { recursive: true });
+      worker = await tess.createWorker('eng', 1, { logger: () => {}, cachePath });
+    }
+    /* Upscale small images; tesseract is much better above ~300dpi. */
+    const sharpMod = await optional('sharp');
+    let input = buffer;
+    if (sharpMod) {
+      const sharp = sharpMod.default || sharpMod;
+      const meta = await sharp(buffer, { failOn: 'none' }).metadata();
+      if (meta.width && meta.width < 1000) {
+        input = await sharp(buffer, { failOn: 'none' })
+          .resize(Math.round(meta.width * 2), null)
+          .grayscale()
+          .toBuffer();
+      }
+    }
+
+    const { data } = await worker.recognize(input);
+    const text = String(data.text || '').replace(/\s+/g, ' ').trim();
+
+    /* Tesseract on a photograph returns confident nonsense. Low mean
+       confidence or a soup of one-character "words" means there was
+       no text there, and a bad OCR string poisons search. */
+    if (!text || text.length < 6) return '';
+    if (typeof data.confidence === 'number' && data.confidence < 60) return '';
+    const words = text.split(' ');
+    const junk = words.filter((w) => w.length <= 2).length / words.length;
+    if (junk > 0.5) return '';
+
+    return text.slice(0, 2000);
+  } catch (err) {
+    console.warn('  ~ ocr failed:', err.message);
+    return '';
+  }
+}
+
+export async function closeOcr() {
+  if (worker) {
+    try { await worker.terminate(); } catch { /* nothing to do */ }
+    worker = null;
+  }
+}
+

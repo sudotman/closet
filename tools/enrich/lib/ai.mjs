@@ -1,0 +1,135 @@
+/* ------------------------------------------------------------------
+   closet · tools/enrich/lib/ai.mjs
+   Optional: tags and one-paragraph summaries from Claude, used only
+   when ANTHROPIC_API_KEY is set (a repo secret). Without it, tags
+   come from lib/tags.mjs and summaries from the page's own
+   description; nothing else in the pipeline needs a key.
+
+   The model is handed the tags you already use and may add at most
+   one new one per item, so the vocabulary does not sprawl. Tags an
+   item already has, or that its owner dismissed, are named per item
+   and dropped from whatever comes back.
+   ------------------------------------------------------------------ */
+
+import { optional, clean, excludedTags } from './util.mjs';
+
+const MODEL = process.env.CLOSET_MODEL || 'claude-opus-5-5';
+const BATCH = 8;
+
+let client = null;
+
+async function getClient() {
+  if (client !== null) return client;
+  const sdk = process.env.ANTHROPIC_API_KEY ? await optional('@anthropic-ai/sdk') : null;
+  client = sdk ? new (sdk.default || sdk.Anthropic)() : false;
+  return client;
+}
+
+export function available() {
+  return !!process.env.ANTHROPIC_API_KEY;
+}
+
+export const model = MODEL;
+
+const SYSTEM = `You tag items for a personal archive. You get the owner's existing tag vocabulary and a batch of items.
+
+For each item:
+- tags: 1 to 4 lowercase tags. Use the vocabulary. Add at most one tag that is not in it, and only when nothing there fits. No generic filler ("interesting", "misc", "web", "content", "article", "link").
+  Never return a tag listed in the item's "has" (it already carries it) or "dismissed" (the owner rejected it for this item).
+- summary: 25 to 50 words saying what the thing actually says or shows, plainly. No preamble ("this article discusses"). Empty string if the excerpt is too thin to summarise honestly.
+
+Return one result per item, with its id.`;
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    results: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          tags: { type: 'array', items: { type: 'string' } },
+          summary: { type: 'string' }
+        },
+        required: ['id', 'tags', 'summary'],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ['results'],
+  additionalProperties: false
+};
+
+function itemFor(entry, page) {
+  const d = entry.derived || {};
+  const item = {
+    id: entry.id,
+    kind: d.kind || '',
+    title: entry.title || (page && page.title) || '',
+    site: d.site || '',
+    excerpt: clean((page && page.text) || entry.text || d.ocr || d.summary || '', 1200)
+  };
+  if ((entry.tags || []).length) item.has = entry.tags;
+  if ((entry.dismissedTags || []).length) item.dismissed = entry.dismissedTags;
+  return item;
+}
+
+async function describeBatch(items, vocabulary) {
+  const api = await getClient();
+  if (!api) return null;
+  try {
+    const res = await api.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      output_config: {
+        effort: 'low',
+        format: { type: 'json_schema', schema: SCHEMA }
+      },
+      system: SYSTEM,
+      messages: [{ role: 'user', content: JSON.stringify({ vocabulary, items }) }]
+    });
+    if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') {
+      console.warn(`  ~ model stopped: ${res.stop_reason}`);
+      return null;
+    }
+    const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    return JSON.parse(text).results;
+  } catch (err) {
+    console.warn('  ~ model call failed:', err.message);
+    return null;
+  }
+}
+
+/* Writes autoTags and summary onto each job's entry. Returns the ids
+   the model handled; the caller falls back for the rest. */
+export async function describeAll(jobs, vocabulary) {
+  const handled = new Set();
+  if (!available() || !jobs.length) return handled;
+  const vocab = [...vocabulary];
+
+  for (let i = 0; i < jobs.length; i += BATCH) {
+    const slice = jobs.slice(i, i + BATCH);
+    const results = await describeBatch(slice.map(({ entry, page }) => itemFor(entry, page)), vocab.slice(0, 150));
+    if (!results) continue;
+
+    const byId = new Map(results.map((r) => [r.id, r]));
+    for (const { entry } of slice) {
+      const r = byId.get(entry.id);
+      if (!r) continue;
+      /* Its own tags and dismissed ones, before the new-tag budget, so
+         a dismissed new tag does not use up the slot. */
+      const no = excludedTags(entry);
+      const tags = r.tags
+        .map((t) => String(t).toLowerCase().replace(/^#/, '').trim())
+        .filter((t) => t && !no.has(t));
+      /* Hold the model to its one-new-tag budget. */
+      const fresh = tags.filter((t) => !vocab.includes(t));
+      entry.derived.autoTags = tags.filter((t) => vocab.includes(t) || t === fresh[0]).slice(0, 4);
+      if (r.summary) entry.derived.summary = clean(r.summary, 600);
+      entry.derived.autoTags.forEach((t) => { if (!vocab.includes(t)) vocab.push(t); });
+      handled.add(entry.id);
+    }
+  }
+  return handled;
+}

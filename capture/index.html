@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>capture · closet</title>
+    <meta name="description" content="Save something to the closet." />
+    <meta name="theme-color" content="#060608" />
+    <meta name="robots" content="noindex" />
+
+    <link rel="manifest" href="../manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet" />
+
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../card.css" />
+    <link rel="stylesheet" href="capture.css" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <!-- uploads are written as /uploads/x.jpg; tell the card renderer
+         what "/" means from in here -->
+    <script>window.CLOSET_BASE = '..';</script>
+
+    <header class="bar">
+      <a class="bar__mark" href="../" title="the canvas">closet</a>
+      <span class="bar__sep" aria-hidden="true"></span>
+      <span class="u-label">capture</span>
+
+      <div class="bar__spacer"></div>
+
+      <button type="button" class="chip chip--state" id="stateBtn" title="vault status">
+        <span class="chip__dot" id="stateDot" aria-hidden="true"></span>
+        <span id="stateText">local</span>
+      </button>
+      <button type="button" class="ghost-btn" id="syncBtn" title="pull, then push (⌘S)">sync</button>
+    </header>
+
+    <main class="cap">
+      <!-- ---------- the one input ---------- -->
+      <section class="cap__col">
+        <div class="drop" id="drop">
+          <textarea
+            id="field"
+            class="drop__field"
+            rows="5"
+            placeholder="paste a link · write a note · drop a file"
+            autocomplete="off"
+            spellcheck="true"
+            aria-label="what to save"
+          ></textarea>
+
+          <div class="drop__hint" id="dropHint" aria-hidden="true">
+            <span class="u-mono">release to stage</span>
+          </div>
+
+          <div class="drop__foot">
+            <label class="file-btn">
+              <input type="file" id="file" multiple hidden
+                     accept="image/*,video/*,application/pdf" />
+              <span class="u-mono">+ file</span>
+            </label>
+            <span class="u-leader" aria-hidden="true"></span>
+            <span class="u-mono drop__kind" id="kindTag">note</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="u-label">tags</span>
+          <div class="chips" id="chips"></div>
+          <input
+            id="tagInput"
+            class="chips__input"
+            type="text"
+            placeholder="add a tag, enter to commit"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <div class="chips chips--known" id="knownTags"></div>
+        </div>
+
+        <div class="cap__actions">
+          <label class="toggle">
+            <input type="checkbox" id="pub" />
+            <span class="toggle__box" aria-hidden="true"></span>
+            <span class="toggle__text">
+              publish to the canvas
+              <em class="toggle__note">otherwise private</em>
+            </span>
+          </label>
+
+          <div class="cap__buttons">
+            <button type="button" class="ghost-btn" id="clearBtn">clear</button>
+            <button type="button" class="btn btn--primary" id="saveBtn" disabled>
+              save <kbd class="u-mono">⌘⏎</kbd>
+            </button>
+          </div>
+        </div>
+
+        <!-- ---------- connect ---------- -->
+        <details class="panel" id="connectPanel">
+          <summary class="panel__head">
+            <span class="u-label">vault</span>
+            <span class="u-leader" aria-hidden="true"></span>
+            <span class="u-mono panel__sub" id="repoLabel">—</span>
+          </summary>
+          <div class="panel__body">
+            <p class="hint" id="vaultNote"></p>
+
+            <label class="field">
+              <span class="u-label">site · public</span>
+              <input id="cfgSite" type="text" spellcheck="false" autocomplete="off"
+                     placeholder="owner/closet" />
+            </label>
+            <label class="field">
+              <span class="u-label">vault · private, optional</span>
+              <input id="cfgVault" type="text" spellcheck="false" autocomplete="off"
+                     placeholder="owner/closet-vault" />
+            </label>
+            <label class="field">
+              <span class="u-label">branch</span>
+              <input id="cfgBranch" type="text" spellcheck="false" autocomplete="off" />
+            </label>
+
+            <label class="field">
+              <span class="u-label">token</span>
+              <input id="cfgToken" type="password" placeholder="github_pat_…"
+                     spellcheck="false" autocomplete="off" />
+              <p class="hint">
+                A fine-grained token with <strong>Contents: read and write</strong> on both
+                repositories. Shared with <a href="../admin/">the console</a>. Kept in this
+                browser and sent only to api.github.com.
+              </p>
+            </label>
+
+            <label class="check">
+              <input type="checkbox" id="cfgRemember" checked />
+              <span>keep me signed in</span>
+            </label>
+
+            <div class="panel__actions">
+              <button type="button" class="ghost-btn" id="forgetBtn">sign out</button>
+              <button type="button" class="btn" id="connectBtn">connect</button>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- ---------- what it will look like ---------- -->
+      <section class="cap__col cap__col--side">
+        <div class="side__head">
+          <span class="u-label">preview</span>
+          <span class="u-leader" aria-hidden="true"></span>
+          <span class="u-mono side__count" id="previewCount"></span>
+        </div>
+        <div class="preview" id="preview">
+          <p class="preview__empty u-mono">nothing staged</p>
+        </div>
+
+        <div class="side__head">
+          <span class="u-label">recent</span>
+          <span class="u-leader" aria-hidden="true"></span>
+          <a class="u-mono side__count" href="../" id="totalCount"></a>
+        </div>
+        <ul class="recent" id="recent"></ul>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="../lib/schema.js"></script>
+    <script src="../lib/blurhash.js"></script>
+    <script src="../lib/store.js"></script>
+    <script src="../admin/github.js"></script>
+    <script src="../lib/vault.js"></script>
+    <script src="../lib/enrich-local.js"></script>
+    <script src="../card.js"></script>
+    <script src="../lib/capture.js"></script>
+    <script src="capture.js"></script>
+  </body>
+</html>

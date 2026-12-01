@@ -1,0 +1,209 @@
+/* ------------------------------------------------------------------
+   closet · sw.js
+   The service worker. Two jobs, and they are unrelated to each other:
+
+   1. Offline. The canvas, the capture surface and everything they
+      need are precached, so the closet opens on a train. Images are
+      cached as they are seen.
+
+   2. The share target. Android POSTs the shared payload to
+      /capture/share, which does not exist on a static host; the
+      worker catches it, parks it in IndexedDB and redirects to the
+      capture page with a key to pick it up.
+   ------------------------------------------------------------------ */
+
+importScripts('./lib/store.js');
+
+var VERSION = 'closet-v3';
+var SHELL = VERSION + '-shell';
+var MEDIA = VERSION + '-media';
+/* Private images fetched through the GitHub API by the page itself
+   (lib/private-media.js). Not this worker's to clear on upgrade. */
+var PRIVATE = 'closet-private-v1';
+
+var Store = self.ClosetStore;
+
+/* Everything resolved against the registration scope, so this works
+   from a custom domain root and a project subpath alike. */
+var SCOPE = new URL(self.registration.scope).pathname.replace(/\/$/, '');
+function at(path) { return SCOPE + '/' + String(path).replace(/^\//, ''); }
+
+var PRECACHE = [
+  at(''),
+  at('index.html'),
+  at('capture/'),
+  at('capture/index.html'),
+  at('capture/capture.css'),
+  at('capture/capture.js'),
+  at('tokens.css'),
+  at('card.css'),
+  at('styles.css'),
+  at('card.js'),
+  at('script.js'),
+  at('lib/schema.js'),
+  at('lib/store.js'),
+  at('lib/blurhash.js'),
+  at('lib/enrich-local.js'),
+  at('lib/capture.js'),
+  at('lib/vault.js'),
+  at('lib/query.js'),
+  at('lib/similar.js'),
+  at('lib/private-media.js'),
+  at('panels.js'),
+  at('admin/github.js'),
+  at('entries.json'),
+  at('favicon.svg'),
+  at('manifest.webmanifest'),
+  at('icons/icon-192.png'),
+  at('icons/icon-512.png')
+];
+
+/* ---------------- lifecycle ---------------- */
+
+self.addEventListener('install', function (event) {
+  event.waitUntil(
+    caches.open(SHELL).then(function (cache) {
+      /* One missing file must not fail the whole install, or a typo
+         in this list silently turns the worker off. */
+      return Promise.all(PRECACHE.map(function (url) {
+        return cache.add(new Request(url, { cache: 'reload' })).catch(function (err) {
+          console.warn('[sw] skipped', url, err && err.message);
+        });
+      }));
+    }).then(function () { return self.skipWaiting(); })
+  );
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.map(function (k) {
+        if (k !== SHELL && k !== MEDIA && k !== PRIVATE) return caches.delete(k);
+      }));
+    }).then(function () { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener('message', function (event) {
+  if (event.data === 'skipWaiting') self.skipWaiting();
+});
+
+/* ---------------- the share target ---------------- */
+
+function shareKey() {
+  return 'share-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+}
+
+async function handleShare(request) {
+  var key = shareKey();
+  try {
+    var form = await request.formData();
+    var files = form.getAll('files').filter(function (f) {
+      return f && typeof f !== 'string' && f.size > 0;
+    });
+
+    /* File objects survive structured clone, so the blob goes into
+       IndexedDB as-is and the page reads it back a moment later. */
+    await Store.inbox.put({
+      key: key,
+      title: String(form.get('title') || ''),
+      text: String(form.get('text') || ''),
+      url: String(form.get('url') || ''),
+      files: files,
+      at: new Date().toISOString()
+    });
+  } catch (err) {
+    console.error('[sw] share failed', err);
+    return Response.redirect(at('capture/?share=failed'), 303);
+  }
+
+  /* 303 so the browser follows with a GET and the page is not stuck
+     replaying a POST on reload. */
+  return Response.redirect(at('capture/?share=' + encodeURIComponent(key)), 303);
+}
+
+/* ---------------- fetch strategies ---------------- */
+
+function isMedia(url) {
+  return /\/(uploads|icons)\//.test(url.pathname) ||
+    /\.(png|jpe?g|gif|webp|avif|svg|mp4|webm|woff2?)$/i.test(url.pathname);
+}
+
+async function cacheFirst(request, cacheName) {
+  var cache = await caches.open(cacheName);
+  var hit = await cache.match(request);
+  if (hit) return hit;
+  var res = await fetch(request);
+  if (res && res.ok && res.type === 'basic') cache.put(request, res.clone());
+  return res;
+}
+
+/* entries.json must be fresh when the network is there — a stale one
+   would hide whatever CI enriched since. */
+async function networkFirst(request, cacheName) {
+  var cache = await caches.open(cacheName);
+  try {
+    var res = await fetch(request, { cache: 'no-store' });
+    if (res && res.ok) cache.put(request, res.clone());
+    return res;
+  } catch (err) {
+    var hit = await cache.match(request);
+    if (hit) return hit;
+    throw err;
+  }
+}
+
+self.addEventListener('fetch', function (event) {
+  var request = event.request;
+  var url;
+  try { url = new URL(request.url); } catch (e) { return; }
+
+  /* The share sheet. Must be checked before anything else, and it is
+     the only POST this worker ever handles. */
+  if (request.method === 'POST' && url.pathname === at('capture/share')) {
+    event.respondWith(handleShare(request));
+    return;
+  }
+
+  if (request.method !== 'GET') return;
+  if (url.origin !== self.location.origin) return;
+
+  /* Never cache the GitHub API, obviously, but also never cache a
+     navigation to it going wrong. */
+  if (url.pathname.indexOf('/api/') === 0) return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      networkFirst(request, SHELL).catch(function () {
+        return caches.match(at('capture/index.html'))
+          .then(function (hit) { return hit || caches.match(at('index.html')); })
+          .then(function (hit) {
+            return hit || new Response(
+              '<!doctype html><meta charset=utf-8><title>closet · offline</title>' +
+              '<body style="background:#060608;color:#9d9da5;font:14px/1.6 ui-monospace,monospace;' +
+              'display:grid;place-items:center;height:100vh;margin:0">' +
+              'the closet is offline, and this page was never cached',
+              { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+            );
+          });
+      })
+    );
+    return;
+  }
+
+  /* Media is content-addressed in practice — an upload keeps its
+     bytes for as long as it keeps its name — so it can come from
+     cache without asking. */
+  if (isMedia(url)) {
+    event.respondWith(cacheFirst(request, MEDIA));
+    return;
+  }
+
+  /* Everything else is this site's own code and data, served from
+     filenames with no version in them. Stale-while-revalidate would
+     mean every visitor runs the previous deploy's JavaScript for one
+     load after each push — and a capture surface running against the
+     wrong schema is a bad way to find that out. Network first, cache
+     only as the offline fallback. */
+  event.respondWith(networkFirst(request, SHELL));
+});

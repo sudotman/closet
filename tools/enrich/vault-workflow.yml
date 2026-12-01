@@ -1,0 +1,27 @@
+# Copy to .github/workflows/enrich.yml in your PRIVATE vault repository.
+# It runs closet's enrichment against the vault's own entries.json.
+# Add ANTHROPIC_API_KEY to the vault's secrets if you want model tags
+# and summaries; without it, tags come from the local tagger.
+# Set the vault's repository variable CLOSET_VISION to "true" to have
+# CI look at images with CLIP (kind and tag candidates).
+
+name: enrich
+
+on:
+  push:
+    branches: [main]
+    paths: ['entries.json']
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * 0'
+
+permissions:
+  contents: write
+
+jobs:
+  enrich:
+    uses: sudotman/closet/.github/workflows/enrich.yml@main
+    with:
+      code-repo: sudotman/closet
+      vision: ${{ vars.CLOSET_VISION == 'true' }}
+    secrets: inherit

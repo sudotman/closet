@@ -21,6 +21,11 @@
     <link rel="stylesheet" href="card.css" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   </head>
   <body>
     <a class="skip-link" href="#consolePanel">skip to index</a>
@@ -44,6 +49,10 @@
     <aside id="console" class="console" data-open="true">
       <div class="console__bar">
         <a class="wordmark" href="admin/" title="open the console">closet</a>
+        <a class="console__capture u-mono" href="capture/" title="save something">+</a>
+        <button type="button" class="sync-chip u-mono" id="syncChip" hidden>
+          <span class="sync-chip__dot" aria-hidden="true"></span><span id="syncText"></span>
+        </button>
         <span class="console__count u-mono" id="count" aria-live="polite"></span>
         <button
           type="button"
@@ -61,7 +70,7 @@
             id="q"
             class="search__input"
             type="search"
-            placeholder="search"
+            placeholder="search  ·  is:image  tag:work"
             autocomplete="off"
             spellcheck="false"
             aria-label="search entries"
@@ -70,6 +79,20 @@
           <kbd class="search__kbd u-mono">⌘K</kbd>
         </div>
         <ul id="results" class="results" aria-label="search results"></ul>
+
+        <section class="drawer" id="spacesDrawer" hidden>
+          <div class="drawer__head">
+            <span class="u-label">spaces</span>
+            <button type="button" class="drawer__clear u-mono" id="spaceSave" hidden>save search</button>
+          </div>
+          <form class="space-form" id="spaceForm" hidden>
+            <input id="spaceName" class="space-form__input" type="text" maxlength="40"
+                   placeholder="name this space" autocomplete="off" spellcheck="false" aria-label="space name" />
+            <button type="submit" class="drawer__clear u-mono">save</button>
+          </form>
+          <ul id="spaceList" class="tag-index space-list" aria-label="saved searches"></ul>
+          <p class="drawer__note" id="spacesNote" hidden></p>
+        </section>
 
         <section class="drawer">
           <div class="drawer__head">
@@ -83,6 +106,7 @@
           <div class="drawer__head"><span class="u-label">order</span></div>
           <div class="seg" id="sortSeg" role="group" aria-label="sort order">
             <button type="button" data-sort="original">entered</button>
+            <button type="button" data-sort="newest">newest</button>
             <button type="button" data-sort="title">a–z</button>
             <button type="button" data-sort="type">type</button>
           </div>
@@ -100,6 +124,7 @@
       <span class="dock__rule" aria-hidden="true"></span>
       <button type="button" class="ghost-btn" id="shuffleBtn" title="re-deal the layout">shuffle</button>
       <button type="button" class="ghost-btn" id="fitBtn" title="fit everything on screen (0)">fit</button>
+      <button type="button" class="ghost-btn" id="resurfaceBtn" title="old things, one at a time">resurface</button>
     </div>
 
     <!-- bottom-right: where you are -->
@@ -129,6 +154,18 @@
         <div><dt><kbd>+</kbd><kbd>−</kbd></dt><dd>zoom</dd></div>
         <div><dt><kbd>\</kbd></dt><dd>collapse the index</dd></div>
         <div><dt><kbd>esc</kbd></dt><dd>back out of anything</dd></div>
+        <div><dt><kbd>≈</kbd> <span class="sheet__or">on a card</span></dt><dd>more like this</dd></div>
+      </dl>
+      <div class="sheet__head sheet__head--sub"><span class="u-label">search</span></div>
+      <dl class="sheet__list sheet__list--syntax">
+        <div><dt><code>"two words"</code></dt><dd>exact phrase · <code>-word</code> to exclude</dd></div>
+        <div><dt><code>is:book</code></dt><dd>image photo screenshot meme video article repo pdf note quote · private dead</dd></div>
+        <div><dt><code>tag:work</code></dt><dd><code>-tag:work</code> · <code>tag:cyb*</code></dd></div>
+        <div><dt><code>site:youtube.com</code></dt><dd>where it links</dd></div>
+        <div><dt><code>after:2024-06</code></dt><dd><code>before:2025</code> · <code>on:2025-03</code> · <code>after:30d</code></dd></div>
+        <div><dt><code>has:ocr</code></dt><dd>summary text url image tags suggestions content</dd></div>
+        <div><dt><code>color:#c04</code></dt><dd>or a name: red, teal, brown…</dd></div>
+        <div><dt><code>like:id</code></dt><dd>what <kbd>≈</kbd> does</dd></div>
       </dl>
     </div>
 
@@ -140,7 +177,54 @@
       </figure>
     </div>
 
+    <!-- the inspector: edit one entry (signed in) -->
+    <aside id="inspector" class="overlay inspector" aria-label="edit entry" hidden></aside>
+
+    <!-- reading mode: an article's archived text, full screen -->
+    <div id="reader" class="overlay reader" role="dialog" aria-modal="true" aria-label="reader" hidden>
+      <button type="button" class="lightbox__close" id="readerClose" aria-label="close">×</button>
+      <article class="reader__page" id="readerPage"></article>
+    </div>
+
+    <!-- resurface: one old card at a time -->
+    <div id="resurface" class="overlay resurface" role="dialog" aria-modal="true" aria-label="resurface" hidden>
+      <div class="resurface__top">
+        <span class="u-label">resurface</span>
+        <span class="resurface__count u-mono" id="resurfaceCount"></span>
+        <button type="button" class="sheet__close" id="resurfaceClose" aria-label="close">×</button>
+      </div>
+      <div class="resurface__stage" id="resurfaceStage"></div>
+      <p class="resurface__when u-mono" id="resurfaceWhen"></p>
+      <div class="resurface__acts" id="resurfaceActs">
+        <button type="button" class="ghost-btn" id="resurfaceDelete" title="delete it (⌫)">delete</button>
+        <button type="button" class="ghost-btn" id="resurfaceShow" title="show it on the canvas">on canvas</button>
+        <button type="button" class="ghost-btn ghost-btn--primary" id="resurfaceKeep" title="keep it, next (→)">keep →</button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast u-mono" role="status" aria-live="polite" hidden></div>
+
+    <script src="lib/schema.js"></script>
+    <script src="lib/blurhash.js"></script>
+    <script src="lib/store.js"></script>
+    <script src="admin/github.js"></script>
+    <script src="lib/vault.js"></script>
+    <script src="lib/query.js"></script>
+    <script src="lib/similar.js"></script>
+    <script src="lib/private-media.js"></script>
     <script src="card.js"></script>
     <script src="script.js"></script>
+    <script src="panels.js"></script>
+    <script>
+      /* Offline, installable, and the target of the system share
+         sheet. Registered late so it never blocks the first paint. */
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('sw.js').catch(function (err) {
+            console.warn('[closet] service worker failed', err);
+          });
+        });
+      }
+    </script>
   </body>
 </html>

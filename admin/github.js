@@ -72,6 +72,7 @@
       headers: headers,
       body: options.body ? JSON.stringify(options.body) : undefined
     });
+    noteRate(res);
 
     var text = await res.text();
     var data = null;
@@ -112,6 +113,65 @@
     }
   };
 
+  /* A file's bytes as base64, or null if it does not exist. The
+     contents API stops inlining at 1 MB, so go through the blob. */
+  Client.prototype.readBase64 = async function (path, ref) {
+    var meta;
+    try {
+      meta = await this.request(contentsPath(this, path, ref));
+    } catch (e) {
+      if (e.status === 404) return null;
+      throw e;
+    }
+    if (meta.content && meta.encoding === 'base64') return meta.content.replace(/\s/g, '');
+    var blob = await this.request(
+      '/repos/' + this.owner + '/' + this.repo + '/git/blobs/' + meta.sha
+    );
+    return String(blob.content || '').replace(/\s/g, '');
+  };
+
+  /* What the last response said about the hourly API allowance. */
+  Client.rate = { remaining: null, reset: null };
+
+  function noteRate(res) {
+    var left = res.headers.get('x-ratelimit-remaining');
+    if (left != null) {
+      Client.rate.remaining = Number(left);
+      Client.rate.reset = Number(res.headers.get('x-ratelimit-reset')) * 1000 || null;
+    }
+  }
+
+  /* A file's raw bytes as a Blob in one request, any size up to
+     100 MB — or null if it does not exist. Used for private images,
+     the search vectors and archived article text. */
+  Client.prototype.readRaw = async function (path, ref) {
+    var res = await fetch(API + contentsPath(this, path, ref), {
+      headers: {
+        Accept: 'application/vnd.github.raw',
+        'X-GitHub-Api-Version': '2022-11-28',
+        Authorization: 'Bearer ' + this.token
+      }
+    });
+    noteRate(res);
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      var body = null;
+      try { body = await res.json(); } catch (e) {}
+      throw ApiError(res.status, explain(res.status, body), body);
+    }
+    return res.blob();
+  };
+
+  Client.prototype.exists = async function (path, ref) {
+    try {
+      await this.request(contentsPath(this, path, ref));
+      return true;
+    } catch (e) {
+      if (e.status === 404) return false;
+      throw e;
+    }
+  };
+
   Client.prototype.listDir = async function (path, ref) {
     try {
       var data = await this.request(contentsPath(this, path, ref));
@@ -136,6 +196,74 @@
         opts.path.split('/').map(encodeURIComponent).join('/'),
       { method: 'PUT', body: body }
     );
+  };
+
+  /* Several files in ONE commit, via the git data API.
+
+     `writeFile` above is the contents API: one file, one commit. That
+     is fine for the console, which publishes deliberately. Capture
+     needs an entry and the image it points at to land together, or a
+     reader gets a card whose picture 404s for however long the second
+     request takes. So: blobs, a tree on top of the current one, a
+     commit, and a ref move.
+
+     opts:
+       message
+       branch         defaults to the client's
+       files          [{ path, text } | { path, base64 } | { path, remove: true }]
+       expectHeadSha  refuse if the branch moved since you looked
+  */
+  Client.prototype.commitFiles = async function (opts) {
+    var branch = opts.branch || this.branch;
+    var base = '/repos/' + this.owner + '/' + this.repo;
+    var files = (opts.files || []).filter(Boolean);
+    if (!files.length) throw new Error('commitFiles: nothing to commit');
+
+    var ref = await this.request(base + '/git/ref/heads/' + encodeURIComponent(branch));
+    var headSha = ref.object.sha;
+
+    if (opts.expectHeadSha && opts.expectHeadSha !== headSha) {
+      throw ApiError(409,
+        'The branch moved since this was loaded. Pull before pushing.', null);
+    }
+
+    var headCommit = await this.request(base + '/git/commits/' + headSha);
+
+    var tree = [];
+    for (var i = 0; i < files.length; i++) {
+      var file = files[i];
+
+      /* A null sha in a tree entry is how the git API spells "delete". */
+      if (file.remove) {
+        tree.push({ path: file.path, mode: '100644', type: 'blob', sha: null });
+        continue;
+      }
+
+      var blob = await this.request(base + '/git/blobs', {
+        method: 'POST',
+        body: file.base64 != null
+          ? { content: file.base64, encoding: 'base64' }
+          : { content: file.text, encoding: 'utf-8' }
+      });
+      tree.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
+    }
+
+    var newTree = await this.request(base + '/git/trees', {
+      method: 'POST',
+      body: { base_tree: headCommit.tree.sha, tree: tree }
+    });
+
+    var commit = await this.request(base + '/git/commits', {
+      method: 'POST',
+      body: { message: opts.message, tree: newTree.sha, parents: [headSha] }
+    });
+
+    await this.request(base + '/git/refs/heads/' + encodeURIComponent(branch), {
+      method: 'PATCH',
+      body: { sha: commit.sha }
+    });
+
+    return commit;
   };
 
   Client.prototype.headSha = async function (branch) {
