@@ -709,21 +709,26 @@
         "author": "satyam kashyap",
         "lang": "en",
         "words": 2883,
-        "hero": "/uploads/hero/ai-shoemakers-and-the-present-satyam-kashyap-axz.png",
+        "hero": "/uploads/hero/ai-shoemakers-and-the-present-satyam-kashyap-axz.jpg",
         "dims": [
-          676,
-          919
+          800,
+          800
         ],
         "palette": [
-          "#203833"
+          "#918378",
+          "#726660",
+          "#48504c",
+          "#b79e82",
+          "#bcbab5"
         ],
-        "blur": "L026$jyX-TxtUw%}t,V[R5XltkjF",
-        "srcset": [
-          640
-        ],
+        "blur": "LCGk:x0|JA={?wITWAtRF}wJxaOF",
         "favicon": "/uploads/favicons/satyam-lol.png",
         "enrichedAt": "2026-12-01T19:02:43Z",
-        "enrichVersion": 3
+        "enrichVersion": 3,
+        "heroFrom": "https://www.sahapedia.org/sites/default/files/styles/sp_page_banner_800x800/public/Banner%20Image_18.jpg?itok=iAHJOnXB",
+        "srcset": [
+          640
+        ]
       }
     },
     {
