@@ -684,7 +684,12 @@
       "source": "extension",
       "derived": {
         "kind": "quote",
-        "site": "satyam.lol"
+        "site": "satyam.lol",
+        "autoTags": [
+          "cyber"
+        ],
+        "enrichedAt": "2026-12-01T19:02:09Z",
+        "enrichVersion": 3
       }
     },
     {
@@ -700,7 +705,12 @@
       "source": "extension",
       "derived": {
         "kind": "quote",
-        "site": "satyam.lol"
+        "site": "satyam.lol",
+        "autoTags": [
+          "cyber"
+        ],
+        "enrichedAt": "2026-12-01T19:02:09Z",
+        "enrichVersion": 3
       }
     }
   ]
