@@ -746,6 +746,22 @@
         "enrichedAt": "2026-12-01T19:02:43Z",
         "enrichVersion": 3
       }
+    },
+    {
+      "id": "closet-satyam-k-a35ir",
+      "type": "link",
+      "title": "closet · satyam k",
+      "url": "https://closet.satyam.lol/#ai-shoemakers-and-the-present-satyam-kashyap-axz0x",
+      "linkText": "closet.satyam.lol",
+      "tags": [],
+      "created": "2026-12-01T19:02:36Z",
+      "updated": "2026-12-01T19:02:36Z",
+      "source": "extension",
+      "derived": {
+        "kind": "link",
+        "site": "closet.satyam.lol",
+        "summary": "A drifting canvas of things by Satyam Kashyap."
+      }
     }
   ]
 }
