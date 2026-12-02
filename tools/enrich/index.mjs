@@ -80,6 +80,9 @@ const LIMIT = (() => {
 const ARCHIVE_TEXT = process.env.CLOSET_ARCHIVE_TEXT === 'true';
 const VISION = vision.enabled();
 
+/* Sources whose posts arrive whole (extension/social.js). */
+const SOCIAL = { x: 1, instagram: 1 };
+
 /* Every tag in use: what the taggers may suggest from. Set in main. */
 let vocabulary = [];
 
@@ -466,7 +469,10 @@ async function main() {
     const visionOnly = !ALL && !Schema.needsEnrichment(entry);
     try {
       if (entry.type === 'youtube' && entry.youtubeId) page = await enrichVideo(entry);
-      else if (entry.url && entry.type !== 'image') page = await enrichLink(entry);
+      /* An X or Instagram post brought in by the extension already
+         carries its words and media; both sites answer a fetch from
+         here with a login wall. */
+      else if (entry.url && entry.type !== 'image' && !SOCIAL[entry.source]) page = await enrichLink(entry);
       if (entry.type === 'image') seen = await enrichImage(entry);
       if (entry.type === 'pdf') page = (await enrichPdf(entry)) || page;
     } catch (err) {
@@ -548,6 +554,8 @@ async function main() {
     entry.derived.enrichVersion = Schema.ENRICH_VERSION;
   }
   if (deferred) console.log(`deferred  ${deferred} unreachable`);
+  /* CI keeps this run's inputs open for a retry when links failed. */
+  if (process.env.CLOSET_DEFERRED_FILE && !DRY) await writeFile(process.env.CLOSET_DEFERRED_FILE, String(deferred));
 
   await media.closeOcr();
 

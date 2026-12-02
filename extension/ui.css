@@ -161,3 +161,10 @@ kbd {
 
 /* The token: masked without being a password field (see options.html). */
 .secret:not(:placeholder-shown) { -webkit-text-security: disc; text-security: disc; }
+
+/* The import page (import.html). */
+.source { display: grid; gap: 4px; margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line-lo); }
+.source__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.source .foot { margin-top: 6px; }
+.source__state { margin: 4px 0 0; min-height: 1.4em; overflow-wrap: anywhere; }
+.import__foot { margin-top: 30px; }

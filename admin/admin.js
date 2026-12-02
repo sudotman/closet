@@ -1181,7 +1181,10 @@
       }) : null;
 
       var doneLink = null;
-      if (toPr) {
+      /* Nothing differed from the branch: there is nothing to review. */
+      if (toPr && !written) {
+        logLine('nothing changed, so no pull request');
+      } else if (toPr) {
         logLine('opening the pull request…');
         var pr = await client.openPullRequest({
           title: message,

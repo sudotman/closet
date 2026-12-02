@@ -17,6 +17,10 @@
    see it, logged in and rendered: vendor/readability.js and
    vendor/article.js run in the tab, and the text is committed as
    content/<id>.md, to the vault only, in the same push as the entry.
+
+   X bookmarks and Instagram saved posts come in through social.js:
+   all at once from import.html, then the new ones once a day from
+   the alarm below.
    ------------------------------------------------------------------ */
 'use strict';
 
@@ -25,7 +29,8 @@
 if (typeof importScripts === 'function' && typeof self.ClosetCapture === 'undefined') {
   importScripts(
     'boot.js', 'vendor/schema.js', 'vendor/blurhash.js', 'vendor/enrich-local.js', 'vendor/card.js',
-    'vendor/store.js', 'vendor/archive.js', 'vendor/github.js', 'settings.js', 'vendor/vault.js', 'vendor/notes.js', 'vendor/capture.js'
+    'vendor/store.js', 'vendor/archive.js', 'vendor/github.js', 'settings.js', 'vendor/vault.js', 'vendor/notes.js', 'vendor/capture.js',
+    'social.js'
   );
 }
 
@@ -35,6 +40,7 @@ var Store = self.ClosetStore;
 var Vault = self.ClosetVault;
 var Capture = self.ClosetCapture;
 var Settings = self.ClosetSettings;
+var Social = self.ClosetSocial;
 
 var PULL_EVERY = 6 * 3600 * 1000;
 /* Opening the popup pulls a copy older than this, so tags added
@@ -378,6 +384,55 @@ ext.commands.onCommand.addListener(function (command, tab) {
   withTab.then(function (t) { if (t) quietSave('page', t, {}); });
 });
 
+/* ---------------- x and instagram, daily ----------------
+   Opens each source you turned on in a background tab, brings in
+   what is new since last time, and closes the tab again. */
+
+var SOCIAL_ALARM = 'closet-social';
+var SOCIAL_EVERY = 24 * 60;   /* minutes */
+
+function pushOrThrow() {
+  return runPush().then(function () {
+    pageIndex = null;
+    if (sync.error) throw new Error(sync.error);
+  });
+}
+
+function syncSocialAlarm() {
+  if (!ext.alarms || !Social) return Promise.resolve();
+  return Social.settings().then(function (s) {
+    var on = s.x.daily || s.instagram.daily;
+    return Promise.resolve(ext.alarms.get(SOCIAL_ALARM)).then(function (have) {
+      if (on && !have) return ext.alarms.create(SOCIAL_ALARM, { delayInMinutes: 5, periodInMinutes: SOCIAL_EVERY });
+      if (!on && have) return ext.alarms.clear(SOCIAL_ALARM);
+    });
+  }).catch(function (err) { console.warn('[closet] social alarm', err); });
+}
+
+function dailySocial() {
+  return Promise.all([Social.settings(), Settings.apply()]).then(function (r) {
+    var s = r[0];
+    if (!r[1].token) return;
+    var chain = Promise.resolve();
+    ['x', 'instagram'].forEach(function (name) {
+      if (!s[name].daily) return;
+      chain = chain.then(function () {
+        return Social.run(name, { mode: 'new', videos: s.videos, active: false, push: pushOrThrow })
+          .then(function (st) { console.log('[closet] ' + name + ': ' + st.saved + ' new'); })
+          .catch(function (err) { console.warn('[closet] ' + name + ' sync failed', err); });
+      });
+    });
+    return chain;
+  });
+}
+
+if (ext.alarms) {
+  ext.alarms.onAlarm.addListener(function (alarm) {
+    if (alarm.name === SOCIAL_ALARM) dailySocial();
+  });
+  syncSocialAlarm();
+}
+
 /* ---------------- the popup and the options page ---------------- */
 
 /* Read-modify-writes of one entry, one at a time: the popup's edits
@@ -544,6 +599,13 @@ var HANDLERS = {
   },
   marker: function () { return syncMarker(); },
   sync: function () { return runPush().then(function () { return maybePull(true); }).then(status); },
+  /* The import page: send what it saved, and say if that failed. */
+  push: function () {
+    return pushOrThrow().then(status, function (err) {
+      return status().then(function (st) { st.pushError = err.message; return st; });
+    });
+  },
+  'social-alarm': function () { return syncSocialAlarm().then(function () { return {}; }); },
   verify: function () { return verify(); }
 };
 

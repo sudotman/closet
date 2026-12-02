@@ -64,6 +64,12 @@ on:
         required: false
       CLOSET_BILLING_TOKEN:
         required: false
+  schedule:
+    # Weekly: retries links that were unreachable and re-checks for
+    # rot. It bypasses the "already enriched" check below only when
+    # the last run left something deferred.
+    - cron: '17 4 * * 0'
+
 concurrency:
   group: enrich-${{ github.repository }}
   cancel-in-progress: false
@@ -81,6 +87,15 @@ jobs:
     env:
       CLOSET_VISION: ${{ (inputs.vision || vars.CLOSET_VISION == 'true') && 'true' || 'false' }}
       CLOSET_IMAGES: ${{ vars.CLOSET_IMAGES || 'all' }}
+      # Part of the "already enriched" key: adding the key later should
+      # bring summaries to entries enriched without it.
+      CLOSET_AI: ${{ secrets.ANTHROPIC_API_KEY != '' && 'true' || 'false' }}
+      CODE_REPO: ${{ inputs.code-repo || 'sudotman/closet' }}
+      # Everything that decides what enrichment writes. The code ref
+      # matters for a vault, whose own tree holds no lib/ or tools/.
+      ARCHIVE_KEY: |
+        { printf '%s\n' "$CLOSET_VISION" "$CLOSET_IMAGES" "$CLOSET_AI" "$CODE_REF";
+          git ls-tree HEAD -- entries.json entries inbox notes uploads content glossary.json lib tools/enrich .github/workflows/enrich.yml; } | git hash-object --stdin
 
     steps:
       - name: Check private vault Actions budget
@@ -131,13 +146,27 @@ jobs:
       - name: Identify archive inputs
         id: work
         if: steps.budget.outputs.skip != 'true' && github.event_name != 'workflow_dispatch'
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
-          if [ "$(git log -1 --format=%ae)" = '41898282+github-actions[bot]@users.noreply.github.com' ] &&
+          # The weekly retry run goes on even right after an enrichment:
+          # the key check below decides whether anything was deferred.
+          weekly=false
+          if [ "$EVENT" = schedule ] && [ "$SCHEDULE" != '7,22,37,52 * * * *' ]; then weekly=true; fi
+          if [ "$weekly" != true ] &&
+             [ "$(git log -1 --format=%ae)" = '41898282+github-actions[bot]@users.noreply.github.com' ] &&
              [ "$(git log -1 --format=%s)" = 'closet: enrich' ]; then
             echo 'skip=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          key=$({ printf '%s\n' "$CLOSET_VISION" "$CLOSET_IMAGES"; git ls-tree HEAD -- entries.json entries inbox notes uploads content glossary.json lib tools/enrich .github/workflows/enrich.yml; } | git hash-object --stdin)
+          if [ -f tools/enrich/index.mjs ]; then
+            CODE_REF=local
+          else
+            CODE_REF=$(git ls-remote "https://github.com/$CODE_REPO.git" HEAD | cut -f1)
+          fi
+          echo "CODE_REF=$CODE_REF" >> "$GITHUB_ENV"
+          key=$(eval "$ARCHIVE_KEY")
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
       - name: Check whether these inputs were already processed
@@ -153,7 +182,8 @@ jobs:
         if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && steps.processed.outputs.cache-hit != 'true' && hashFiles('tools/enrich/index.mjs') == ''
         uses: actions/checkout@v4
         with:
-          repository: ${{ inputs.code-repo || 'sudotman/closet' }}
+          repository: ${{ env.CODE_REPO }}
+          ref: ${{ env.CODE_REF != 'local' && env.CODE_REF || '' }}
           path: _closet
 
       - name: Locate code and data
@@ -209,14 +239,22 @@ jobs:
         run: |
           git config user.name  'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          export CLOSET_DEFERRED_FILE="$RUNNER_TEMP/enrich-deferred"
           mark_processed() {
             if [ "$EVENT" = workflow_dispatch ]; then return; fi
+            # Unreachable links keep their old version for a retry: an
+            # input set that left some behind is not finished.
+            if [ "$(cat "$CLOSET_DEFERRED_FILE" 2>/dev/null || echo 0)" != 0 ]; then
+              echo "some links were unreachable; leaving these inputs open for a retry"
+              return
+            fi
             mkdir -p .cache
-            key=$({ printf '%s\n' "$CLOSET_VISION" "$CLOSET_IMAGES"; git ls-tree HEAD -- entries.json entries inbox notes uploads content glossary.json lib tools/enrich .github/workflows/enrich.yml; } | git hash-object --stdin)
+            key=$(eval "$ARCHIVE_KEY")
             printf '%s\n' "$key" > .cache/enrich-done
             echo "key=$key" >> "$GITHUB_OUTPUT"
           }
           for attempt in 1 2 3; do
+            rm -f "$CLOSET_DEFERRED_FILE"
             node "$CODE/tools/enrich/index.mjs" $ALL
             # Only what exists: a new vault has no uploads/ yet, and
             # git add fails on a pathspec that matches nothing.

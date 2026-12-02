@@ -59,7 +59,7 @@ no package.json at the root. Only `tools/enrich/` has dependencies.
 
 | area | files | notes |
 |---|---|---|
-| save | `capture/`, `lib/capture.js`, `lib/enrich-local.js`, `bookmarklet/`, `extension/`, `sw.js` (share target) | every capture point builds entries through `lib/capture.js`. The extension also archives the article in the tab (`lib/article.js` + `lib/vendor/readability.js`) and marks highlights on saved pages (`extension/highlights.js`, optional permission) |
+| save | `capture/`, `lib/capture.js`, `lib/enrich-local.js`, `bookmarklet/`, `extension/`, `sw.js` (share target) | every capture point builds entries through `lib/capture.js`. The extension also archives the article in the tab (`lib/article.js` + `lib/vendor/readability.js`) and marks highlights on saved pages (`extension/highlights.js`, optional permission). X bookmarks and Instagram saved posts come in through `extension/social.js` (reader: `social-page.js`, page: `import.html`) |
 | sync | `lib/store.js` (IndexedDB), `lib/vault.js` (two-repo push/pull), `admin/github.js` (API client) | shared by canvas, console, capture page and extension |
 | understand | `tools/enrich/` (`index.mjs`, `lib/{page,video,media,embed,tags,vision,ai}.mjs`), `.github/workflows/enrich.yml`, `glossary.json` | Node ESM, CI only, never in a browser |
 | find / revisit | `index.html`, `script.js`, `panels.js`, `lib/query.js`, `lib/similar.js`, `lib/private-media.js`, `lib/offline.js` | search is a scan; "more like this" reads `index/vectors.bin`; archived text is cached on the device by `lib/offline.js` |

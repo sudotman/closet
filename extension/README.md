@@ -45,6 +45,18 @@ leaves the browser. Untick it to give the permission back.
 The popup pulls a fresh copy of the archive when the one it has is more
 than an hour old, so tags you added elsewhere are suggested.
 
+**X and Instagram** (`import.html`, from the options). *Bring in all* reads
+every X bookmark or Instagram saved post in a tab you're logged in to and
+saves it privately, pictures and (optionally) videos included, pushing every
+ten posts. *Only new* stops at the first posts it already has. *Check every
+day* does that from an alarm, in a background tab that closes when it's
+done. Each site asks for its own permission the first time (x.com and
+`*.twimg.com`; instagram.com and its two picture hosts). Leave the X tab in
+front while it scrolls: browsers slow down tabs you can't see. Which posts
+came in, and which collection tags each one got, is remembered in this
+browser, so a deleted post or a removed tag doesn't come back. A second
+browser doesn't know that and starts its own list.
+
 ## Setup (every browser)
 
 1. Make a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
@@ -148,6 +160,7 @@ node scripts/extension.mjs --check  # exits 1 if vendor/ is stale
 | `manifest.json` | Manifest V3; a service worker in Chrome and Safari, background scripts in Firefox |
 | `background.js` | reads the page and its article, builds the entry, saves, pushes; the menus and shortcuts; registers the marker |
 | `highlights.js` · `highlights.css` | the marker: your highlights on pages you saved, and the highlight button |
+| `social.js` · `social-page.js` · `import.*` | X bookmarks and Instagram saved posts: the importer, the reader injected into the site's tab, and the import page |
 | `settings.js` | settings in extension storage, handed to `lib/vault.js` |
 | `popup.*` · `options.*` · `ui.css` | the two pages |
 | `vendor/` | copies of the site's shared code, Readability included — don't edit here |

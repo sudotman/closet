@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>closet · import</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <!-- closet extension · import.html
+       Bring in your X bookmarks and Instagram saved posts (social.js),
+       and turn on the daily check for new ones. Runs here rather than
+       in the background so a long first import is not cut short. -->
+  <body class="options">
+    <main class="sheet">
+      <header class="bar">
+        <span class="wordmark">closet</span>
+        <span class="label">import</span>
+      </header>
+
+      <p class="lede">
+        Everything you saved on x and instagram, brought in privately, with the pictures
+        and videos kept (links to them expire). Log in to the site in this browser first;
+        closet reads what you saved in a tab, the way you would scroll it yourself.
+      </p>
+
+      <label class="check">
+        <input id="videos" type="checkbox" />
+        <span>keep videos, not just their posters</span>
+      </label>
+      <p class="hint">
+        Videos are most of the size: a few MB each, so a thousand reels is several GB in
+        your vault. GitHub works best with repositories under a few GB.
+      </p>
+
+      <section class="source" data-source="x">
+        <div class="source__head">
+          <span class="label">x bookmarks</span>
+          <span class="result" data-role="count"></span>
+        </div>
+        <div class="foot">
+          <button type="button" class="btn btn--primary" data-role="all">bring in all</button>
+          <button type="button" class="btn" data-role="new">only new</button>
+          <button type="button" class="btn btn--quiet" data-role="stop" hidden>stop</button>
+        </div>
+        <label class="check">
+          <input type="checkbox" data-role="daily" />
+          <span>check for new bookmarks every day</span>
+        </label>
+        <p class="result source__state" data-role="state"></p>
+        <p class="hint">
+          Opens x.com/i/bookmarks and scrolls it to the end, so keep that tab open until
+          this says done. Bookmark folders are not read.
+        </p>
+      </section>
+
+      <section class="source" data-source="instagram">
+        <div class="source__head">
+          <span class="label">instagram saved</span>
+          <span class="result" data-role="count"></span>
+        </div>
+        <div class="foot">
+          <button type="button" class="btn btn--primary" data-role="all">bring in all</button>
+          <button type="button" class="btn" data-role="new">only new</button>
+          <button type="button" class="btn btn--quiet" data-role="stop" hidden>stop</button>
+        </div>
+        <label class="check">
+          <input type="checkbox" data-role="daily" />
+          <span>check for new saves every day</span>
+        </label>
+        <p class="result source__state" data-role="state"></p>
+        <p class="hint">
+          Each collection you made becomes a tag. Posts you add to a collection later get
+          its tag on the next check.
+        </p>
+      </section>
+
+      <p class="hint import__foot">
+        Saves are private and go to your vault in small pushes. A post you delete in closet
+        is not brought back. CI then suggests tags and writes summaries as for anything else.
+      </p>
+    </main>
+    <script src="vendor/schema.js"></script>
+    <script src="vendor/blurhash.js"></script>
+    <script src="vendor/enrich-local.js"></script>
+    <script src="vendor/card.js"></script>
+    <script src="vendor/store.js"></script>
+    <script src="vendor/notes.js"></script>
+    <script src="vendor/capture.js"></script>
+    <script src="social.js"></script>
+    <script src="import.js"></script>
+  </body>
+</html>

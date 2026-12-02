@@ -119,6 +119,20 @@ options and your highlights show where they stand when you come back to a
 page, with a **highlight** button for adding more. Tracking parameters (`utm_*`,
 `fbclid`…) are stripped from urls.
 
+**X bookmarks and Instagram saved posts come in too.** The extension's
+*import* page (linked from its options) brings in everything you saved on
+either site, then checks for new saves once a day. It reads them in a tab
+you're logged in to, the way you'd scroll it yourself, and keeps the
+pictures and, if you like, the videos, because both sites' media links
+expire. A post becomes an image or video entry (a carousel becomes one per
+picture), or a quote if it's only words. Its id comes from the site's own
+id (`x-<tweet id>`, `ig-<media id>`), so nothing comes in twice, and a post
+you delete isn't brought back. Each Instagram collection becomes a tag, and
+posts added to a collection later get that tag on the next check. Everything
+else is left to CI. X bookmark folders aren't read. Both readers use the
+sites' own web pages, not published APIs, so a site redesign can break them:
+the file to fix is `extension/social-page.js`.
+
 **Everything is private** unless you flip "publish" (per save, or as the
 default in the extension's options).
 
