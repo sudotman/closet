@@ -381,10 +381,11 @@
       "url": "https://ww1.lookmovie.pn/",
       "linkText": "lookmovie",
       "tags": [
-        "cyber"
+        "cyber",
+        "piracy"
       ],
       "created": "2025-09-09T17:57:08+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:40:48Z",
       "derived": {
         "kind": "link",
         "summary": "A streaming site offering movies and episodes free in 1080p, with new titles added hourly. Some HD content is paywalled, while rare finds remain available.",
@@ -550,10 +551,11 @@
       "url": "https://www.1shows.ru/",
       "linkText": "1shows",
       "tags": [
-        "cyber"
+        "cyber",
+        "piracy"
       ],
       "created": "2025-09-14T01:29:15+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:40:58Z",
       "derived": {
         "kind": "link",
         "summary": "Re-visit the page to contact the owner.",
