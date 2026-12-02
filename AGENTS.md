@@ -107,9 +107,13 @@ Commits titled `closet: enrich` come from the Actions bot. `closet: 1 change`
 don't hand-format `entries.json`: key order comes from `KEY_ORDER` in
 `lib/schema.js`, and `migrate.mjs` normalises it.
 
-CI options: the `ANTHROPIC_API_KEY` secret (Claude writes tags and summaries;
-model `CLOSET_MODEL`, default `claude-haiku-5-5`) and the `CLOSET_VISION=true`
-variable (CLIP image kinds and tags).
+CI options: the `ANTHROPIC_API_KEY` secret (Claude writes summaries, looks
+at pictures, and fills tags only where the local tagger can't; model
+`CLOSET_MODEL`, default `claude-haiku-5-5`), the `CLOSET_IMAGES` variable
+(`all`, `public` or `off`: which pictures go to the API) and the
+`CLOSET_VISION=true` variable (CLIP image kinds and tags). Before changing
+the prompt or model in `tools/enrich/lib/ai.mjs`, run *Actions → eval
+model*: it scores against the local tagger and writes nothing.
 
 ## Checking your work
 

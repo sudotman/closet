@@ -150,6 +150,7 @@ by calling this workflow.
 | domain, guessed title and kind | kind: site rules, then JSON-LD / `og:type`, then word count |
 | | tag suggestions |
 | | OCR on images |
+| | with a key: what's in each picture (caption, objects, text, kind) |
 | | webp sizes at 640 and 1280 |
 | | `index/vectors.bin`: one embedding per entry, for "more like this" |
 | | full article text in `content/`, **private repos only** |
@@ -207,12 +208,35 @@ with one line per suggestion. Keep `[x]` to accept, change it to `[ ]` to
 dismiss, or delete the line to decide later. Then run
 `node review-tags.mjs --apply`.
 
-**With Claude:** put `ANTHROPIC_API_KEY` in the repo's secrets and Claude
-writes the tags and summaries instead (model: `CLOSET_MODEL`, default
-`claude-haiku-5-5`). Each item sends about 400 tokens and gets about 200
-back, which is a small fraction of a cent on Haiku: pennies a month at ten
-saves a day. One pass over everything with `node index.mjs --all` costs well
-under a dollar even at a few thousand entries.
+**With Claude:** put `ANTHROPIC_API_KEY` in the repo's secrets (the vault's,
+if you have one) and Claude joins in (model: `CLOSET_MODEL`, default
+`claude-haiku-5-5`):
+
+- **Summaries** are always Claude's: what a thing says or shows, in 25–50
+  words, for notes and quotes too.
+- **Tags** stay with the local tagger, which has learned how *you* tag
+  (85% precise against Haiku's 57%, measured with `npm run eval-model`).
+  Claude's guesses fill in only on an untagged entry the local tagger
+  can't place, and only from tags you already use.
+- **Pictures** are looked at: a one-line caption (used as alt text), the
+  things in it (`object:goat`), the text it can read in any script (kept
+  over OCR when longer), and whether it's a photo, screenshot, meme or
+  diagram. Each open picture lists what's in it, each a search. Captions
+  and objects feed search and "more like this", so pictures link to each
+  other and to notes by meaning. Claude is told never to name people from
+  their faces or guess where a photo was taken, since anything on an entry
+  may be published.
+  Pictures leave GitHub for Anthropic's API. The repository variable
+  `CLOSET_IMAGES` limits that: `all` (default), `public` (published
+  pictures only) or `off`.
+
+A text item costs about $0.0002 and a picture about $0.0004 on Haiku:
+pennies a month at ten saves a day, under a dollar to redo a few thousand
+entries. Every run's log prints what it spent. `npm run eval-model` (or
+*Actions → eval model*) scores Claude against the local tagger on your own
+entries, shows its summaries and what it saw in your pictures, and writes
+nothing. A manual enrich run with *missing* ticked fills in only entries
+with no summary yet.
 
 ### Images (optional)
 
@@ -295,7 +319,8 @@ leading `-`:
 | `tag:cyber` · `-tag:work` · `tag:cyb*` | your tags |
 | `site:youtube.com` | where it links, subdomains included |
 | `before:2025` · `after:2024-06` · `on:2025-03-14` · `after:30d` | when it was saved (`after:` includes the period named) |
-| `has:ocr` | `ocr summary text url image tags suggestions content palette author` |
+| `has:ocr` | `ocr summary text url image tags suggestions content palette author objects caption` |
+| `object:goat` · `object:chair*` | something Claude saw in a picture (plurals work) |
 | `color:#c04` · `color:teal` | near the picture's palette. Colour names cover a region of colour. |
 | `like:<id>` | more like this. **≈ more like this** in an open entry does the same. |
 

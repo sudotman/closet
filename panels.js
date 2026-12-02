@@ -1037,6 +1037,7 @@
     },
     close: close,
     isOpen: isOpen,
+    current: function () { return detail.id; },
     resurface: resurface,
     pinnedSpace: pinnedSpace,
     spaces: function () { return spaces.list; }

@@ -959,6 +959,16 @@
     };
   }
 
+  /* A #entry-id link followed from inside the page (or typed into the
+     address bar) opens that entry, as it does on load. */
+  window.addEventListener('hashchange', function () {
+    var id = decodeURIComponent(location.hash.replace(/^#/, ''));
+    var P = Panels();
+    if (!id || !P || (P.isOpen() && P.current && P.current() === id)) return;
+    var target = state.entries.find(function (e) { return e.id === id; });
+    if (target) openEntry(target, { fromHash: true });
+  });
+
   /* Back online: send whatever waited. */
   window.addEventListener('online', function () { sync.error = null; if (state.signedIn) runSync('sync'); else paintSync(); });
   window.addEventListener('offline', paintSync);

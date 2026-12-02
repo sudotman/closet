@@ -73,6 +73,7 @@ jobs:
     if: github.actor != 'github-actions[bot]'
     env:
       CLOSET_VISION: ${{ (inputs.vision || vars.CLOSET_VISION == 'true') && 'true' || 'false' }}
+      CLOSET_IMAGES: ${{ vars.CLOSET_IMAGES || 'all' }}
 
     steps:
       - uses: actions/checkout@v4
