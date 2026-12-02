@@ -16,12 +16,12 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "link",
-        "summary": "Simulation systems, films, writing and useful software.",
+        "summary": "Placeholder homepage for the satyam.lol website, greeting visitors in Hindi and Urdu while the site is still being assembled. The welcome message repeats the same notice across these languages.",
         "site": "satyam.lol",
         "words": 21,
         "lang": "en",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "originalTitle": "satyam kashyap - XR team lead & filmmaker"
       }
     },
@@ -40,15 +40,15 @@
       "updated": "2026-12-01T13:20:05Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "site": "youtube.com",
         "originalTitle": "Hanoi Hannah - GI!",
         "author": "Вахтанг Небридзе",
         "category": "People & Blogs",
         "summary": "A Hanoi Hannah broadcast aimed at American GIs, a wartime propaganda piece from the Vietnam era addressed to soldiers.",
         "autoTags": [
-          "games"
+          "work"
         ]
       }
     },
@@ -67,8 +67,8 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "site": "youtube.com",
         "originalTitle": "everest sherpas get geoguessr world record",
         "author": "RAINBOLT TWO",
@@ -91,8 +91,8 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "site": "youtube.com",
         "originalTitle": "Charli xcx - party 4 u (official video)",
         "author": "Charli xcx",
@@ -146,7 +146,7 @@
       "created": "2025-09-06T18:07:40+05:30",
       "updated": "2026-12-01T13:08:19Z",
       "derived": {
-        "kind": "image",
+        "kind": "photo",
         "palette": [
           "#453733",
           "#747878",
@@ -159,11 +159,24 @@
           1238
         ],
         "blur": "LJG*f_:4+^IqTx4:gOozXU9Z?G$g",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "srcset": [
           640
-        ]
+        ],
+        "summary": "A smiling man in red glasses and an orange robe holds up a phone showing a translation from Thai to English. The English line reads that sometimes you mix the past with the present and your happiness disappears.",
+        "caption": "A smiling man in red glasses and an orange robe holds up a phone showing a translation.",
+        "objects": [
+          "phone",
+          "glasses",
+          "robe",
+          "street",
+          "tree",
+          "wall"
+        ],
+        "ocr": "ปเปลี่ยนปัจจุบันคุณหาย ไป ความสุขคุณจะหาย ไป ด้วย sometimes you mix the past with the present and your happiness disappears.",
+        "kindFrom": "model",
+        "seenAt": "2026-12-02T11:03:17Z"
       }
     },
     {
@@ -178,8 +191,8 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "summary": "Less is always more."
       }
     },
@@ -199,12 +212,12 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "link",
-        "summary": "perpetually curious / lead xr dev. sudotman has 77 repositories available. Follow their code on GitHub.",
+        "summary": "A GitHub profile for a developer who builds open source tools, including a modular Unity extension suite, a Unreal Engine camera plugin for Meta Quest 3, and a Python adapter. Also a project preserving the Pahari language.",
         "site": "github.com",
         "words": 91,
         "lang": "en",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "originalTitle": "sudotman - Overview"
       }
     },
@@ -222,7 +235,7 @@
       "created": "2025-09-09T10:38:31+00:00",
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
-        "kind": "image",
+        "kind": "photo",
         "palette": [
           "#878259",
           "#585b35",
@@ -235,11 +248,22 @@
           960
         ],
         "blur": "LJF$LY0K9]xV0KxwMykCS|oIxat7",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "srcset": [
           640
-        ]
+        ],
+        "summary": "A long-haired goat with curved horns stands on grass among tall green plants and rocks, with a second animal lying beside it in the sunlight.",
+        "caption": "A long-haired, pale goat with curved horns standing in grass beside rocks.",
+        "objects": [
+          "goat",
+          "horn",
+          "grass",
+          "rock",
+          "plant"
+        ],
+        "kindFrom": "model",
+        "seenAt": "2026-12-02T11:03:47Z"
       }
     },
     {
@@ -263,18 +287,23 @@
           "#fcfcfc",
           "#cacaca"
         ],
-        "ocr": "Whatever its original stimulating util- ity in the late twenties or the early thir- ties, this doctrine—‘‘art is a weapon” —over the years, in day-to-day wear and tear, was converted from a pro- found analytic, historical insight into a vulgar slogan: “art should be a weapon.” This, in turn, was even more narrowly interpreted into the follow- ing: “art should be a weapon as a leaflet is a weapon.” Finally, in practice, it has been understood to mean that wusn- less art is a weapon like a leaflet, serving immediate political ends, necessities and programs, it is worthless or escapist or vicious. ) The result of this abuse and misuse of a concept upon the critic’s apparatus of approach has been, and must be, disastrous. From it flow all of the con- strictions and—we must be honest— stupidities—too often found in the earn- est but narrow thinking and practice of the literary left wing in these past years. And this has been inevitable. First of all, under the domination of this vulgarized approach, creative works are judged primarily by their formal ideology. What else can happen if art is a weapon as a leaflet is a weapon? If a work, however thin or inept as a piece of literary fabric, expresses ideas that seem to fit the correct political tac- tics of the time, it is a foregone con- clusion that it will be reviewed warmly, if not enthusiastically. But if the work, no matter how rich in human insight, character portrayal and imagination, seems to imply “wrong” political con- clusions, then it will be indicted, severe- ly mauled or beheaded—as the case may be.",
+        "ocr": "Whatever its original stimulating utility in the late twenties or the early thirties, this doctrine—“art is a weapon”—over the years, in day-to-day wear and tear, was converted from a profound analytic, historical insight into a vulgar slogan: “art should be a weapon.” This, in turn, was even more narrowly interpreted into the following: “art should be a weapon as a leaflet is a weapon.” Finally, in practice, it has been understood to mean that unless art is a weapon like a leaflet, serving immediate political ends, necessities and programs, it is worthless or escapist or vicious. The result of this abuse and misuse of a concept upon the critic’s apparatus of approach has been, and must be, disastrous. From it flow all of the constrictions and—we must be honest—stupidities—too often found in the earnest but narrow thinking and practice of the literary left wing in these past years. And this has been inevitable. First of all, under the domination of this vulgarized approach, creative works are judged primarily by their formal ideology. What else can happen if art is a weapon as a leaflet is a weapon? If a work, however thin or inept as a piece of literary fabric, expresses ideas that seem to fit the correct political tactics of the time, it is a foregone conclusion that it will be reviewed warmly, if not enthusiastically. But if the work, no matter how rich in human insight, character portrayal and imagination, seems to imply “wrong” political conclusions, then it will be indicted, severely mauled or beheaded—as the case may be.",
         "dims": [
           663,
           1560
         ],
         "blur": "LFQ0XH~q-;_3?bt7oft7ofofayay",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "srcset": [
           640
         ],
-        "summary": "Argues that the slogan 'art is a weapon' was vulgarised over time into the idea that art must serve immediate political ends, and that this distorted critics, who began judging creative works mainly by their political ideology rather than their craft."
+        "summary": "An essay argues that the slogan “art is a weapon” decayed from a historical insight into a crude rule that art must serve immediate politics. The author says this led left critics to judge works by their political conclusions rather than their human insight and craft.",
+        "caption": "A scanned page of printed essay text in a single column, with a few words in italics.",
+        "objects": [
+          "page"
+        ],
+        "seenAt": "2026-12-02T11:03:17Z"
       }
     },
     {
@@ -295,8 +324,8 @@
         "site": "strudel.cc",
         "words": 1,
         "lang": "en",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "originalTitle": "Strudel REPL"
       }
     },
@@ -311,13 +340,16 @@
       "updated": "2026-12-02T04:20:49Z",
       "derived": {
         "kind": "link",
-        "summary": "With VERT, you can quickly convert any image, video, audio, and document file. No ads, no tracking, open source, and all processing is done on your device.",
+        "summary": "A file converter that processes everything on your device, with no file size limit, no ads, and fully open source code. It converts between any two file types.",
         "site": "vert.sh",
         "words": 23,
         "lang": "en",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
-        "originalTitle": "VERT.sh — Free, fast, and awesome file converter"
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "originalTitle": "VERT.sh — Free, fast, and awesome file converter",
+        "autoTags": [
+          "cyber"
+        ]
       }
     },
     {
@@ -336,8 +368,8 @@
         "summary": "cobalt lets you save what you love without ads, tracking, paywalls or other nonsense. just paste the link and you're ready to rock!",
         "site": "cobalt.tools",
         "words": 10,
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "originalTitle": "cobalt"
       }
     },
@@ -354,11 +386,11 @@
       "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "link",
-        "summary": "Watch latest movies and episodes free in high definition 1080p. New movies and episodes are added hourly.",
+        "summary": "A streaming site offering movies and episodes free in 1080p, with new titles added hourly. Some HD content is paywalled, while rare finds remain available.",
         "site": "ww1.lookmovie.pn",
         "lang": "en-US",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "originalTitle": "Watch latest movies and shows free - ww1.lookmovie.pn"
       }
     },
@@ -389,8 +421,8 @@
       "updated": "2026-12-01T13:08:37Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "site": "youtube.com",
         "originalTitle": "Fire sale – Margin Call (2011)",
         "author": "Weyland",
@@ -424,8 +456,8 @@
       "updated": "2026-12-01T13:08:37Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "site": "youtube.com",
         "originalTitle": "Donkey Kong Country",
         "author": "videogamedunkey",
@@ -459,7 +491,7 @@
       "created": "2025-09-09T18:19:55+05:30",
       "updated": "2026-12-01T13:08:37Z",
       "derived": {
-        "kind": "image",
+        "kind": "screenshot",
         "palette": [
           "#535353",
           "#333333",
@@ -472,12 +504,24 @@
           1080
         ],
         "blur": "L69@S5-;?bM{00M{WBofWBxu9Fay",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "srcset": [
           640,
           1280
-        ]
+        ],
+        "summary": "Two men stand talking in a thatched-roof village, one with a sword at his hip. The subtitles say that feeling safe is precisely when you are most vulnerable, a warning about complacency.",
+        "caption": "Two men in traditional Japanese clothing stand talking in a thatched village, one wearing a sword.",
+        "objects": [
+          "man",
+          "sword",
+          "roof",
+          "hut",
+          "robe"
+        ],
+        "ocr": "But when you think you're safe is precisely when you're most vulnerable.",
+        "kindFrom": "model",
+        "seenAt": "2026-12-02T11:04:03Z"
       }
     },
     {
@@ -492,9 +536,9 @@
       "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
-        "summary": "Herzog calls for a holy war against the images people see every day on television, framing daily broadcast content as something to be opposed."
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "summary": "A quote from Herzog urging people to declare holy war against what they see every single day on television, treating daily broadcast imagery as something to resist."
       }
     },
     {
@@ -514,8 +558,8 @@
         "site": "1shows.ru",
         "words": 12,
         "lang": "en",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "originalTitle": "This domain is for sale"
       }
     },
@@ -531,9 +575,9 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
-        "summary": "Cites Article 51A(h) of the Indian Constitution, which sets out the fundamental duty to develop the scientific temper, humanism and the spirit of inquiry and reform."
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "summary": "Article 51A(h) of the Indian Constitution lists as a fundamental duty of every citizen the development of scientific temper, humanism and the spirit of inquiry and reform."
       }
     },
     {
@@ -549,9 +593,9 @@
       "updated": "2026-12-02T04:21:48Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
-        "summary": "Suggests that if you think carefully about everything as idempotent, meaning repeating an action changes nothing further, anxiety will cease to exist."
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "summary": "Argues that everything is idempotent if you really think about it, so anxiety would cease to exist once you adopt that view of life and apply it to every worry."
       }
     },
     {
@@ -569,9 +613,9 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
-        "summary": "Mathematician Grigori Perelman says he is not interested in money or fame, does not want to be displayed like a zoo animal, and rejects being called a hero of mathematics."
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "summary": "A quote from mathematician Grigori Perelman saying he is not interested in money or fame, does not want to be displayed like an animal in a zoo, and is not a hero of mathematics."
       }
     },
     {
@@ -586,9 +630,9 @@
       "updated": "2026-12-01T13:08:19Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
-        "summary": "A note quoting Deng Xiaoping's remark that opening a window for fresh air means accepting some flies blowing in, a metaphor for the costs of economic opening."
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "summary": "Deng Xiaoping's remark that opening a window for fresh air means expecting some flies to blow in, a warning that reform brings unwelcome side effects with its benefits."
       }
     },
     {
@@ -603,9 +647,9 @@
       "updated": "2026-12-02T04:19:49Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
-        "summary": "A note quoting Deng Xiaoping's line that poverty is not socialism and that becoming rich is glorious, a statement of his market-reform stance."
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "summary": "Deng Xiaoping's maxim that poverty is not socialism and that getting rich is glorious, a line that framed China's push for economic growth after 1978."
       }
     },
     {
@@ -620,8 +664,8 @@
       "updated": "2026-12-01T13:08:37Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "site": "youtube.com",
         "originalTitle": "When Games Break The 5th Wall",
         "author": "Juniper Dev",
@@ -641,8 +685,8 @@
       "updated": "2026-12-01T13:08:37Z",
       "derived": {
         "kind": "video",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "site": "youtube.com",
         "originalTitle": "David Foster Wallace on David Lynch",
         "author": "James Whale Bake Sale",
@@ -661,7 +705,7 @@
       "created": "2026-09-15T00:38:18+05:30",
       "updated": "2026-12-01T13:08:19Z",
       "derived": {
-        "kind": "image",
+        "kind": "screenshot",
         "palette": [
           "#1c1915",
           "#887661",
@@ -674,12 +718,24 @@
           1556
         ],
         "blur": "LoH_rcNGM{%200WXozjZWYj[aeaf",
-        "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "srcset": [
           640,
           1280
-        ]
+        ],
+        "summary": "A young man in a suit and tie sits in a car, looking to the side. A comment thread jokes he was kicked out and has a bed in the back, and a reply says he still gets on with his family but must keep moving.",
+        "caption": "A young man in a suit and tie sits in a car, looking to the side.",
+        "objects": [
+          "man",
+          "car",
+          "suit",
+          "tie",
+          "seatbelt"
+        ],
+        "ocr": "Xbox 21 hours ago Guys he got kicked out of his house look there's a bed in the back Reply 9 Hide replies TheReportOfTheWeek 20 hours ago I still have good relations with my folks, I just have to keep moving. Reply 11 TheReportOfTheWeek 12 hours ago I just have to keep moving.",
+        "kindFrom": "model",
+        "seenAt": "2026-12-02T11:04:03Z"
       }
     },
     {
@@ -699,9 +755,9 @@
         "autoTags": [
           "cyber"
         ],
-        "enrichedAt": "2026-12-01T19:02:09Z",
-        "enrichVersion": 3,
-        "summary": "Satyam Kashyap argues that the internet's free sharing of information breaks down whatever people hold sacred, using Clipping's song 'Nothing Is Safe' as a starting point. He points to Napster's effect on music as an example."
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "summary": "The author argues the internet consumes every medium and each thing people hold sacred, through the free sharing of information it enables. Music was an early example, with Napster, and the author reflects on immutability and what remains unbroken."
       }
     },
     {
@@ -717,7 +773,7 @@
       "derived": {
         "kind": "article",
         "site": "satyam.lol",
-        "summary": "engineers and shoemakers are more common than most think",
+        "summary": "Old village sign painters and specialised shoemakers were once essential and highly skilled, but have largely disappeared. The author uses their decline to reflect on the present and on the role of AI.",
         "author": "satyam kashyap",
         "lang": "en",
         "words": 2883,
@@ -735,11 +791,14 @@
         ],
         "blur": "LCGk:x0|JA={?wITWAtRF}wJxaOF",
         "favicon": "/uploads/favicons/satyam-lol.png",
-        "enrichedAt": "2026-12-01T19:02:43Z",
-        "enrichVersion": 3,
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
         "heroFrom": "https://www.sahapedia.org/sites/default/files/styles/sp_page_banner_800x800/public/Banner%20Image_18.jpg?itok=iAHJOnXB",
         "srcset": [
           640
+        ],
+        "autoTags": [
+          "philosophy"
         ]
       }
     },
@@ -756,7 +815,7 @@
       "derived": {
         "kind": "article",
         "site": "thehindu.com",
-        "summary": "DMK diverges from its own Justice Kurian Joseph Committee’s delimitation recommendations, citing changing political realities and census timing.",
+        "summary": "The DMK backs the Delimitation (Second) Bill, 2026, which raises Lok Sabha seats by 50% while keeping states' relative shares until 2051. That departs from the Justice Kurian Joseph committee's recommendations on Union-State relations, which Stalin had earlier championed.",
         "author": "D. Suresh Kumar",
         "lang": "en",
         "words": 175,
@@ -781,8 +840,8 @@
         "autoTags": [
           "philosophy"
         ],
-        "enrichedAt": "2026-12-02T08:10:08Z",
-        "enrichVersion": 3
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4
       }
     }
   ]
