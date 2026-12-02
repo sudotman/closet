@@ -489,8 +489,7 @@
         /* Sent here by the iOS Shortcut: the picture is the share,
            so it is saved, not just staged. */
         if (state.awaitingPaste) {
-          hidePastePrompt();
-          stageFiles(files).then(saveArrival);
+          saveSharedPictures(files);
           return;
         }
         stageFiles(files).then(function () { toast('staged ' + files.length); });
@@ -773,11 +772,18 @@
   }
 
   /* Every picture on the clipboard, as files capture can stage. */
+  /* Every picture on the clipboard, as files capture can stage, and
+     every type the clipboard offered (to say what it held when it
+     held no picture). Safari's web clipboard only exposes PNG: a
+     HEIC or JPEG copied by a Shortcut is there, but not to us, which
+     is why the Shortcut converts to PNG first. */
   function clipboardPictures() {
     if (!navigator.clipboard || !navigator.clipboard.read) return Promise.reject(new Error('no clipboard access'));
     return navigator.clipboard.read().then(function (items) {
       var jobs = [];
+      var seen = [];
       items.forEach(function (item, i) {
+        seen = seen.concat(item.types);
         var type = item.types.filter(function (t) { return /^image\//.test(t); })[0];
         if (!type) return;
         jobs.push(item.getType(type).then(function (blob) {
@@ -786,24 +792,50 @@
           return new File([blob], 'shared-' + stamp + (i ? '-' + i : '') + '.' + ext, { type: type });
         }));
       });
-      return Promise.all(jobs);
+      return Promise.all(jobs).then(function (files) { return { files: files, types: seen }; });
     });
   }
 
+  /* A photo pasted as PNG can be 10 MB or more. Anything over 1.5 MB
+     goes to JPEG at 2560px on the long edge, so the push stays sane;
+     small pictures (most screenshots) keep their own format. */
+  function shrink(file) {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size < 1.5e6 || !window.createImageBitmap) {
+      return Promise.resolve(file);
+    }
+    return createImageBitmap(file).then(function (bmp) {
+      var scale = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale);
+      c.height = Math.round(bmp.height * scale);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.88); });
+    }).then(function (blob) {
+      if (!blob || blob.size >= file.size) return file;
+      return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    }).catch(function () { return file; });
+  }
+
+  function saveSharedPictures(files) {
+    hidePastePrompt();
+    return Promise.all(files.map(shrink)).then(stageFiles).then(saveArrival);
+  }
+
+  /* The read did not give us a picture: a plain paste often still
+     does, and the paste handler saves it. */
+  function askForPlainPaste(note) {
+    $('pasteHint').textContent = (note ? note + ' ' : '') + 'tap the box below, then Paste.';
+    el.field.focus();
+  }
+
   function pasteFromClipboard() {
-    clipboardPictures().then(function (files) {
-      if (!files.length) {
-        toast('no picture on the clipboard. Share it to the Shortcut again.', 'bad', 5000);
-        return;
-      }
-      hidePastePrompt();
-      return stageFiles(files).then(saveArrival);
-    }).catch(function () {
-      /* Clipboard reading refused or unsupported: a plain paste into
-         the field still works, and the paste handler saves it. */
-      $('pasteHint').textContent = 'tap the box below, then Paste.';
-      el.field.focus();
-    });
+    clipboardPictures().then(function (r) {
+      if (r.files.length) return saveSharedPictures(r.files);
+      var held = r.types.filter(function (t, i) { return r.types.indexOf(t) === i; });
+      askForPlainPaste(held.length
+        ? 'the clipboard holds ' + held.join(', ') + ', no picture Safari can read.'
+        : 'the clipboard looks empty to Safari.');
+    }).catch(function () { askForPlainPaste(''); });
   }
 
   /* ==============================================================

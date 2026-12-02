@@ -189,10 +189,16 @@
         <li>Shortcuts → <strong>+</strong> → <strong>Info</strong> → turn on
           <em>Show in Share Sheet</em>. Set <em>Accepted Types</em> to URLs,
           Safari web pages, text and images.</li>
-        <li>Add <strong>Get Images from Input</strong> (the Shortcut Input).</li>
-        <li>Add <strong>If</strong>: <em>Images</em> · <em>has any value</em>.</li>
-        <li>Inside the If: <strong>Copy to Clipboard</strong> (the Images), then
-          <strong>Open URLs</strong> with the paste address below.</li>
+        <li>Add <strong>Get Type</strong> of the Shortcut Input.</li>
+        <li>Add <strong>If</strong>: <em>Type</em> · <em>is</em> · <code>Image</code>.
+          (Not "Get Images from Input": given a web page, that copies the
+          page's pictures instead of saving the link.)</li>
+        <li>Inside the If: <strong>Resize Image</strong> (the Shortcut Input) to
+          width 2048, <strong>Convert Image</strong> (the Resized Image) to PNG,
+          <strong>Copy to Clipboard</strong> (the Converted Image), then
+          <strong>Open URLs</strong> with the paste address below. Safari only
+          lets a web page read PNG off the clipboard, and a photo is usually
+          HEIC or JPEG.</li>
         <li>Under <em>Otherwise</em>: <strong>URL Encode</strong> the Shortcut
           Input, then <strong>Text</strong> with the link address below followed
           by the URL Encoded Text, then <strong>Open URLs</strong> with that Text.</li>
