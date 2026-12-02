@@ -54,6 +54,23 @@ and open the `.xpi` it writes. If saving fails with a permissions error,
 allow it in `about:addons` → closet → Permissions → "Access your data for
 api.github.com".
 
+## Zen (and other Firefox forks that don't force signing)
+
+Zen is built without `MOZ_REQUIRE_SIGNING`, so it can keep an unsigned
+extension permanently, loaded straight from this folder:
+
+1. Quit Zen. Find your profile folder at `about:support` → *Profile Folder*,
+   e.g. `%APPDATA%\zen\Profiles\xxxx.Default (release)`.
+2. Add a `user.js` there (or append to it):
+   `user_pref("xpinstall.signatures.required", false);`
+3. In the profile's `extensions` folder, create a file named exactly
+   `closet@satyam.lol` (no extension) whose only content is the absolute path
+   to this `extension/` folder, ending with a separator.
+4. Start Zen and enable closet when asked (or in `about:addons`).
+
+After `git pull`, restart Zen to pick up the changes. To remove it, delete
+the `closet@satyam.lol` file and the `user.js` line.
+
 ## Safari on your Mac
 
 Needs Xcode (free, from the App Store) and your normal Apple ID. No paid
