@@ -54,6 +54,7 @@ import * as embed from './lib/embed.mjs';
 import * as tags from './lib/tags.mjs';
 import * as vision from './lib/vision.mjs';
 import { ingestInbox, syncNotes, writeIndexes } from './lib/vaultfiles.mjs';
+import { Archive, readArchive, writeArchive } from './lib/archive.mjs';
 
 const require = createRequire(import.meta.url);
 const Schema = require(join(CODE_ROOT, 'lib', 'schema.js'));
@@ -62,7 +63,6 @@ const Local = require(join(CODE_ROOT, 'lib', 'enrich-local.js'));
 const Article = require(join(CODE_ROOT, 'lib', 'article.js'));
 
 const ROOT = dataRoot();
-const ENTRIES = join(ROOT, 'entries.json');
 const UPLOADS = join(ROOT, 'uploads');
 const CONTENT = join(ROOT, 'content');
 const INDEX = join(ROOT, 'index');
@@ -355,7 +355,7 @@ async function enrichImage(entry) {
     }
   } else if (entry.src) {
     localPath = join(ROOT, entry.src.replace(/^\//, ''));
-    if (existsSync(localPath)) buffer = await readFile(localPath);
+    buffer = await media.readUpload(entry, ROOT);
   }
   if (!buffer) return null;
 
@@ -385,14 +385,14 @@ async function enrichImage(entry) {
 
 async function enrichPdf(entry) {
   const d = entry.derived;
-  const path = entry.src ? join(ROOT, entry.src.replace(/^\//, '')) : null;
-  if (!path || !existsSync(path)) return null;
+  const buffer = await media.readUpload(entry, ROOT);
+  if (!buffer) return null;
 
   const pdfjs = await optional('pdfjs-dist/legacy/build/pdf.mjs');
   if (!pdfjs) return null;
 
   try {
-    const doc = await pdfjs.getDocument({ data: new Uint8Array(await readFile(path)), useSystemFonts: true }).promise;
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(buffer), useSystemFonts: true }).promise;
     let text = '';
     for (let i = 1; i <= Math.min(doc.numPages, 40); i++) {
       const content = await (await doc.getPage(i)).getTextContent();
@@ -412,14 +412,14 @@ async function enrichPdf(entry) {
    ================================================================ */
 
 async function main() {
-  const raw = await readFile(ENTRIES, 'utf8');
-  const parsed = JSON.parse(raw);
-  const entries = Array.isArray(parsed) ? parsed : parsed.root || [];
+  const snapshot = await readArchive(ROOT);
+  if (!snapshot.files.size) throw new Error('entries.json is missing');
+  const entries = snapshot.rows;
   entries.forEach((e, i) => Schema.normalise(e, i));
 
   /* The vault's other files first, so what they add is enriched in
      this same run. ARCHIVE_TEXT is set only for private repos. */
-  const fromInbox = await ingestInbox(entries, { root: ROOT, dry: DRY });
+  const fromInbox = ARCHIVE_TEXT ? await ingestInbox(entries, { root: ROOT, dry: DRY }) : 0;
   const notes = await syncNotes(entries, { root: ROOT, dry: DRY, makeEntries: ARCHIVE_TEXT });
   if (fromInbox) console.log(`inbox     ${fromInbox} new`);
 
@@ -451,7 +451,7 @@ async function main() {
 
   if (!todo.length) {
     console.log('nothing to enrich');
-    await finish(entries, parsed, raw, notes);
+    await finish(entries, snapshot, notes);
     return;
   }
 
@@ -561,22 +561,21 @@ async function main() {
     console.log(`vectors   ${vec.count} × ${vec.dim} (${Math.round(vec.bytes / 1024)} KB)`);
   }
 
-  await finish(entries, parsed, raw, notes, jobs.length);
+  await finish(entries, snapshot, notes, jobs.length);
 }
 
 /* The word and note indexes, then entries.json if anything changed. */
-async function finish(entries, parsed, raw, notes, enriched = 0) {
+async function finish(entries, snapshot, notes, enriched = 0) {
   const idx = await writeIndexes(entries, notes, { root: ROOT, dry: DRY, privateRepo: ARCHIVE_TEXT });
-  idx.wrote.forEach((w) => console.log(`index     ${w}`));
+  idx.wrote.forEach((w) => console.log('index     ' + w));
   if (DRY) return;
-  const rows = entries.map(Schema.compact);
-  const text = JSON.stringify(Array.isArray(parsed) ? rows : { ...parsed, root: rows }, null, 2) + '\n';
-  if (text === raw) {
-    console.log('\nentries.json unchanged');
+  const changes = Archive.plan(snapshot, entries.map(Schema.compact));
+  if (!changes.length) {
+    console.log('\narchive unchanged');
     return;
   }
-  await writeFile(ENTRIES, text);
-  console.log(`\nwrote entries.json (${enriched} enriched)`);
+  await writeArchive(ROOT, changes);
+  console.log('\nwrote ' + changes.length + ' archive file(s) (' + enriched + ' enriched)');
 }
 
 /* onnxruntime and tesseract keep native threads alive after their

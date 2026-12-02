@@ -5,7 +5,7 @@
    ------------------------------------------------------------------ */
 
 import { createRequire } from 'node:module';
-import { writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, extname } from 'node:path';
 import { optional, fetchWithLimit, slugify, CODE_ROOT } from './util.mjs';
@@ -13,6 +13,7 @@ import { optional, fetchWithLimit, slugify, CODE_ROOT } from './util.mjs';
 const require = createRequire(import.meta.url);
 
 /* Order matters: enrich-local reads ClosetBlur off the global. */
+const Schema = require('../../../lib/schema.js');
 const Blur = require('../../../lib/blurhash.js');
 const Local = require('../../../lib/enrich-local.js');
 
@@ -21,6 +22,17 @@ const EXT_FOR = {
   'image/webp': 'webp', 'image/avif': 'avif', 'image/svg+xml': 'svg',
   'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico'
 };
+
+export async function readUpload(entry, root) {
+  const names = Schema.mediaPaths(entry);
+  if (!names.length) return null;
+  const paths = names.map((name) => join(root, name));
+  if (!paths.every(existsSync)) return null;
+  if (paths.length === 1) return readFile(paths[0]);
+  const bytes = Buffer.concat(await Promise.all(paths.map((path) => readFile(path))));
+  if (bytes.length !== entry.size) throw new Error('incomplete upload ' + entry.src);
+  return bytes;
+}
 
 export async function download(url, destDir, stem) {
   let fetched;

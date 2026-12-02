@@ -6,6 +6,7 @@
   var ext = window.browser || window.chrome;
   var $ = function (id) { return document.getElementById(id); };
   var entry = null;
+  var previous = null;
   var status = null;
 
   /* Promise form: the only one Firefox's browser.* takes, and what
@@ -121,8 +122,8 @@
       });
     });
     $('undoBtn').addEventListener('click', function () {
-      send({ type: 'remove', id: entry.id }).then(function () {
-        setState('ok', 'removed');
+      send({ type: 'remove', id: entry.id, previous: previous }).then(function () {
+        setState('ok', previous ? 'saved position restored' : 'removed');
         $('saved').hidden = true;
         setTimeout(function () { window.close(); }, 700);
       }).catch(function (err) { showError(err.message); });
@@ -147,11 +148,12 @@
       return send({ type: 'save', tab: { id: tab.id, url: tab.url, title: tab.title } });
     }).then(function (r) {
       entry = r.entry;
+      previous = r.previous || null;
       $('saved').hidden = false;
       $('title').value = entry.title || '';
       $('tags').value = (entry.tags || []).join(', ');
       $('note').textContent = r.existing
-        ? 'Already in your closet — saved ' + ago(entry.created) + '.'
+        ? 'Saved again. First saved ' + ago(entry.created) + '.'
         : entry.type === 'quote'
           ? (r.page ? 'Saved the selection, and the page with it (private).'
             : entry.of ? 'Saved the selection, filed under the page.' : 'Saved the selection as a quote.')
@@ -159,7 +161,7 @@
       $('note').hidden = !$('note').textContent;
       $('openBtn').href = s.canvas + '#' + encodeURIComponent(entry.id);
       paintVisibility();
-      setState(r.existing ? 'ok' : 'busy', r.existing ? 'already saved' : 'saved · syncing…');
+      setState('busy', r.existing ? 'saved again' : 'saved');
       return send({ type: 'tags' }).then(function (t) {
         wire(t.tags);
         paintChips(t.tags);

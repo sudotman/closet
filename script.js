@@ -193,7 +193,8 @@
         })
         : Card.createRow(entry, { snippet: snip });
       node.dataset.uid = entry.__uid;
-      node.tabIndex = -1;
+      node.tabIndex = 0;
+      node.addEventListener('focus', function () { setActive(entry.__uid, false); });
       node.setAttribute('role', 'button');
       held[which] = node;
     }
@@ -362,7 +363,9 @@
           dir * (a.__index - b.__index);
       };
     };
-    if (state.sort === 'newest') return list.slice().sort(byCreated(-1));
+    if (state.sort === 'newest') return list.slice().sort(function (a, b) {
+      return Schema.savedTime(b) - Schema.savedTime(a) || b.__index - a.__index;
+    });
     if (state.sort === 'oldest') return list.slice().sort(byCreated(1));
     if (state.sort === 'title') {
       return list.slice().sort(function (a, b) {
@@ -723,7 +726,8 @@
     Store.persist().then(paintSync);
     return Capture.save(entries, res.blobs || []).then(function (saved) {
       saved.forEach(function (e) { state.fresh.add(e.id); });
-      setEntries(state.entries.concat(saved));
+      var savedIds = new Set(saved.map(function (e) { return e.id; }));
+      setEntries(state.entries.filter(function (e) { return !savedIds.has(e.id); }).concat(saved));
       countFacets();
       /* A new thing should be in view: newest first, nothing hiding it. */
       if (state.sort !== 'newest' || state.query || state.tags.length) {
@@ -753,8 +757,8 @@
 
   function undoSave(saved) {
     var ids = new Set(saved.map(function (e) { return e.id; }));
-    Promise.all(saved.map(function (e) { return Vault.remove(storable(e)); })).then(function () {
-      setEntries(state.entries.filter(function (e) { return !ids.has(e.id); }));
+    Promise.all(saved.map(Capture.undo)).then(function (restored) {
+      setEntries(state.entries.filter(function (e) { return !ids.has(e.id); }).concat(restored.filter(Boolean)));
       countFacets();
       refresh({ keepScroll: true });
       schedulePush();
@@ -771,6 +775,9 @@
 
   function saveFiles(files) {
     var list = Array.prototype.slice.call(files || []);
+    if (list.some(function (f) { return f.size > Schema.LARGE_MEDIA_BYTES; })) {
+      notify('over 300 mb: this file takes a large share of the vault', '', 7000);
+    }
     if (!list.length) return Promise.resolve([]);
     return Promise.all(list.map(function (f) {
       return Capture.fromFile(f, { source: 'capture' }).catch(function () { return null; });
@@ -1545,7 +1552,8 @@
       case 'ArrowDown':  e.preventDefault(); stepFocus('down');  return;
       case 'Enter': case ' ': {
         var held = state.activeUid && byUid(state.activeUid);
-        if (held) { e.preventDefault(); openEntry(held); }
+        var node = e.target.closest && e.target.closest('.tile, .row');
+        if (held && (node || e.target === document.body)) { e.preventDefault(); openEntry(held); }
         return;
       }
       case '/': e.preventDefault(); focusSearch(); return;
@@ -1572,11 +1580,8 @@
      ============================================================== */
 
   function fetchSite() {
-    return fetch('entries.json', { cache: 'no-store' }).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    }).then(function (json) {
-      var rows = Array.isArray(json) ? json : (json.root || []);
+    return window.ClosetArchive.fetch('./').then(function (snapshot) {
+      var rows = snapshot.rows;
       rows.forEach(function (e, i) { Schema.normalise(e, i); });
       return rows;
     });

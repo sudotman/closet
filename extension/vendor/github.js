@@ -61,7 +61,7 @@
   Client.prototype.request = async function (path, options) {
     options = options || {};
     var headers = {
-      Accept: 'application/vnd.github+json',
+      Accept: options.accept || 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28'
     };
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
@@ -111,12 +111,20 @@
   /* Returns { text, sha } \u2014 or null when the file does not exist yet. */
   Client.prototype.readFile = async function (path, ref) {
     try {
-      var data = await this.request(contentsPath(this, path, ref));
-      return { text: decodeText(data.content), sha: data.sha, path: data.path };
+      var data = await this.request(contentsPath(this, path, ref), { accept: 'application/vnd.github.object+json' });
+      var text = typeof data.content === 'string' && data.encoding === 'base64'
+        ? decodeText(data.content) : await (await this.readRaw(path, ref)).text();
+      return { text: text, sha: data.sha, path: data.path };
     } catch (e) {
       if (e.status === 404) return null;
       throw e;
     }
+  };
+
+  Client.prototype.readArchive = async function (ref) {
+    var self = this;
+    var head = ref || await self.headSha();
+    return global.ClosetArchive.load(function (path) { return self.readFile(path, head); });
   };
 
   /* A file's bytes as base64, or null if it does not exist. The
@@ -170,7 +178,7 @@
 
   Client.prototype.exists = async function (path, ref) {
     try {
-      await this.request(contentsPath(this, path, ref));
+      await this.request(contentsPath(this, path, ref), { accept: 'application/vnd.github.object+json' });
       return true;
     } catch (e) {
       if (e.status === 404) return false;
@@ -244,7 +252,7 @@
      opts:
        message
        branch         defaults to the client's
-       files          [{ path, text } | { path, base64 } | { path, remove: true }]
+       files          [{ path, text } | { path, base64 } | { path, loadBase64 } | { path, remove: true }]
        expectHeadSha  refuse if the branch moved since you looked
   */
   Client.prototype.commitFiles = async function (opts) {
@@ -273,10 +281,17 @@
         continue;
       }
 
+      /* Large files load one part at a time so the commit never holds
+         every encoded part in memory. */
+      var base64 = file.loadBase64 ? await file.loadBase64() : file.base64;
+      if (file.loadBase64 && base64 == null) {
+        if (file.optional) continue;
+        throw new Error('could not read ' + file.path);
+      }
       var blob = await this.request(base + '/git/blobs', {
         method: 'POST',
-        body: file.base64 != null
-          ? { content: file.base64, encoding: 'base64' }
+        body: base64 != null
+          ? { content: base64, encoding: 'base64' }
           : { content: file.text, encoding: 'utf-8' }
       });
       tree.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
@@ -308,8 +323,9 @@
     return ref.object.sha;
   };
 
-  Client.prototype.createBranch = async function (name, fromBranch) {
+  Client.prototype.createBranch = async function (name, fromBranch, expectedHead) {
     var sha = await this.headSha(fromBranch || this.branch);
+    if (expectedHead && sha !== expectedHead) throw new Error('the base branch changed; reload before publishing');
     return this.request('/repos/' + this.owner + '/' + this.repo + '/git/refs', {
       method: 'POST',
       body: { ref: 'refs/heads/' + name, sha: sha }

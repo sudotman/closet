@@ -14,19 +14,18 @@
    CLOSET_VISION says. Phase 7's rule: keep vision only if "both"
    beats "text" here.                                                 */
 
-import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readUpload } from './lib/media.mjs';
 import { embed, textFor } from './lib/embed.mjs';
 import { rank, PARAMS, loadGlossary } from './lib/tags.mjs';
 import { dataRoot } from './lib/util.mjs';
+import { readArchive } from './lib/archive.mjs';
 
 const ROOT = dataRoot();
 const SWEEP = process.argv.includes('--sweep');
 const VISION = process.argv.includes('--vision');
 
-const parsed = JSON.parse(await readFile(join(ROOT, 'entries.json'), 'utf8'));
-const entries = Array.isArray(parsed) ? parsed : parsed.root;
+const snapshot = await readArchive(ROOT);
+const entries = snapshot.rows;
 
 const full = await embed(entries.map((e) => textFor(e)));
 const blind = await embed(entries.map((e) => textFor(e, { tags: false })));
@@ -80,8 +79,8 @@ async function runVision() {
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     if (e.type !== 'image' || !(e.tags || []).length || !e.src || /^https?:/i.test(e.src)) continue;
-    const path = join(ROOT, e.src.replace(/^\//, ''));
-    if (existsSync(path)) images.push({ i, e, buffer: await readFile(path) });
+    const buffer = await readUpload(e, ROOT);
+    if (buffer) images.push({ i, e, buffer });
   }
   if (!images.length) { console.error('no hand-tagged image entries with a local file'); process.exit(1); }
 

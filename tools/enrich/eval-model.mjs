@@ -17,11 +17,11 @@
    the page's article text, so on links this understates it a little.
    ------------------------------------------------------------------ */
 
-import { readFile, appendFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { appendFile } from 'node:fs/promises';
 import { embed, textFor } from './lib/embed.mjs';
 import { rank, PARAMS, loadGlossary } from './lib/tags.mjs';
 import { dataRoot } from './lib/util.mjs';
+import { readArchive } from './lib/archive.mjs';
 import * as ai from './lib/ai.mjs';
 
 if (!ai.available()) {
@@ -30,8 +30,8 @@ if (!ai.available()) {
 }
 
 const ROOT = dataRoot();
-const parsed = JSON.parse(await readFile(join(ROOT, 'entries.json'), 'utf8'));
-const entries = Array.isArray(parsed) ? parsed : parsed.root;
+const snapshot = await readArchive(ROOT);
+const entries = snapshot.rows;
 const tagged = entries.filter((e) => (e.tags || []).length);
 if (!tagged.length) { console.error('no hand-tagged entries to score against'); process.exit(1); }
 

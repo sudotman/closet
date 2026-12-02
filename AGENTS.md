@@ -33,7 +33,7 @@ as a design change to raise with the user, not an implementation detail.
 4. **People's words win over machines'.** CI writes only `derived`. It never
    changes `type`, a human-written title, or `tags`, and never re-suggests a
    tag in `dismissedTags`.
-5. **Sync merges and never overwrites.** Pushes re-read `entries.json` at the
+5. **Sync merges and never overwrites.** Pushes read the archive at the
    branch head and apply only changed entries, retrying if the branch moved.
    Deletes are tombstones (`__deleted`) until pushed. Unpublishing copies
    files to the vault *before* the site drops them. Keep all of this intact
@@ -42,8 +42,9 @@ as a design change to raise with the user, not an implementation detail.
    exactly as it is on disk. Don't add a bundler, a framework, a CDN script
    or a backend. The GitHub token lives in the page, so any third-party
    script could read it.
-7. **The data stays plain.** `entries.json` plus files in `uploads/` stays
-   human-readable and diffable. Cloning the repo is the export.
+7. **The data stays plain.** Archive metadata is JSON in `entries.json` or
+   year shards, notes are markdown, and media files live in `uploads/`.
+   Cloning the repo is the export.
 
 ## Run it
 
@@ -64,7 +65,7 @@ no package.json at the root. Only `tools/enrich/` has dependencies.
 | find / revisit | `index.html`, `script.js`, `panels.js`, `lib/query.js`, `lib/similar.js`, `lib/private-media.js`, `lib/offline.js` | search is a scan; "more like this" reads `index/vectors.bin`; archived text is cached on the device by `lib/offline.js` |
 | render | `card.js`, `card.css`, `tokens.css`, `styles.css` | `card.js` is the **only** entry renderer: change cards there |
 | edit / publish | `admin/` | the console |
-| schema | `lib/schema.js` | kinds, field order, `ENRICH_VERSION`; shared by browser, scripts and CI |
+| schema | `lib/schema.js`, `lib/archive.js` | entry fields and archive layout shared by browser, scripts and CI |
 | data | `entries.json`, `uploads/`, `index/`, `glossary.json` | `content/` and `spaces.json` exist only in the vault |
 | docs | `docs/parity-plan.md`, `docs/tbd.md`, `docs/tagging.md` | roadmap, next changes, tagger measurements |
 

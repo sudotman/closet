@@ -21,15 +21,14 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { CODE_ROOT, dataRoot, nowIso } from './lib/util.mjs';
+import { Archive, readArchive, writeArchive } from './lib/archive.mjs';
 
 const Schema = createRequire(import.meta.url)(join(CODE_ROOT, 'lib', 'schema.js'));
 const ROOT = dataRoot();
-const ENTRIES = join(ROOT, 'entries.json');
 const REVIEW = join(ROOT, 'tag-review.txt');
 
-const raw = await readFile(ENTRIES, 'utf8');
-const parsed = JSON.parse(raw);
-const entries = Array.isArray(parsed) ? parsed : parsed.root || [];
+const snapshot = await readArchive(ROOT);
+const entries = snapshot.rows;
 const byId = new Map(entries.map((e) => [e.id, e]));
 
 if (!process.argv.includes('--apply')) {
@@ -86,7 +85,7 @@ for (const line of (await readFile(REVIEW, 'utf8')).split(/\r?\n/)) {
 }
 
 const rows = entries.map(Schema.compact);
-await writeFile(ENTRIES, JSON.stringify(Array.isArray(parsed) ? rows : { ...parsed, root: rows }, null, 2) + '\n');
+await writeArchive(ROOT, Archive.plan(snapshot, rows));
 await unlink(REVIEW);
 console.log(`accepted ${accepted}, dismissed ${dismissed}` + (skipped ? `, ${skipped} for entries no longer there` : ''));
-console.log('commit and push entries.json to keep it');
+console.log('commit and push the archive files to keep these changes');

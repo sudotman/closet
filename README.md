@@ -104,8 +104,9 @@ python -m http.server 4000      # http://localhost:4000 · console at /admin/
 There is no type picker. closet decides what you gave it. Selected text
 becomes a quote whose address points at the passage (a text fragment,
 `#:~:text=…`), filed under the page it came from. From the extension, a
-page you haven't saved is saved with it, privately. A page you've already
-saved is recognised and shown, not saved twice.
+page you haven't saved is saved with it, privately. Saving an item again
+keeps its entry and moves it to the top of the newest view. The canvas,
+capture page, share target, and extension use the same matching rules.
 
 **The extension keeps the article as you see it.** With a vault set, saving
 a page also runs Readability in the tab, logged in and fully rendered, and
@@ -135,6 +136,10 @@ browser to keep local storage on the first save and at sign-in. If the browser
 declines, the sync chip says when unpushed work is in unprotected storage.
 The service worker precaches the canvas and the capture page, so both open with no connection. An Android share made
 offline is parked by the worker and picked up when the page opens.
+
+Files over 90 MiB are stored in numbered parts. The reader joins them
+locally, including published videos. Capture warns over 300 MiB because a
+single file that size uses a large share of a repository.
 
 Before any network request, the browser works out what it can on its own:
 
@@ -475,7 +480,9 @@ bring the entry back. A new vault starts as a copy of the site's
 
 ### An entry
 
-`entries.json` is `{ "root": [ … ] }`. Each entry looks like this:
+Small archives use `{ "root": [...] }` in `entries.json`. Beyond 1 MB,
+`entries.json` lists the year files in `entries/` and the archive order. Sync
+commits only the shards that changed. Each entry looks like this:
 
 | field | |
 |---|---|
@@ -486,7 +493,10 @@ bring the entry back. A new vault starts as a copy of the site's
 | `of` | a highlight's page: the id of the entry it was lifted from. Older quotes are matched to their page by address instead. |
 | per type | image: `src`, `alt` · text: `text` · link/article: `url`, `linkText` · text_link/quote: `text`, `url`, `linkText` · youtube: `youtubeId` · pdf/video: `src` |
 | `public` | only ever `false`, and only in the vault. Absent means published. |
-| `created` · `updated` | when it was saved · when a person last edited it |
+| `created` / `savedAt` / `updated` | original save, most recent repeat save, and latest human edit |
+| `size` / `parts` | file size in bytes and, for a split upload, the number of numbered files |
+| `fingerprint` | content hash used to recognise repeated file or long-text captures |
+| `note` | markdown path for a file-backed note. The `text` field holds its opening. |
 | `source` | where it came from: `capture` · `share` · `bookmarklet` |
 | `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `visionAt`, … Fields appear only when they have a value. |
 
@@ -519,10 +529,24 @@ only), `spaces.json` (vault only) and `glossary.json`.
 node scripts/migrate.mjs                    # report entries not in the current shape
 node scripts/migrate.mjs --write            # fix them (idempotent)
 node scripts/migrate.mjs --dates --write    # also backfill `created` from git
+node scripts/migrate.mjs --shard --write    # split a copy into year files
+node scripts/migrate.mjs --unshard --write   # fold a copy back into one file
 node scripts/icons.mjs                      # PWA icons from favicon.svg
 node scripts/extension.mjs                  # refresh extension/vendor/ after changing lib/, card.js or admin/github.js
 node scripts/extension.mjs --check          # exit 1 if it's stale
 ```
+
+Set `CLOSET_ROOT` when running migration against a copy. Add `--vault` to
+move private note bodies longer than 2 KiB into `notes/` in a private archive.
+
+Vault enrichment keeps one run active and coalesces pending pushes. The
+vault workflow can switch to a 15-minute schedule and manual runs. Set
+`CLOSET_ENRICH_SCHEDULE_ONLY=true` to make that switch manually, or set
+`CLOSET_ACTIONS_MONTHLY_CREDIT` to your monthly Actions compute allowance in
+USD and add the `CLOSET_BILLING_TOKEN` secret. The token needs billing read
+access for the owner and Variables write access for the vault. At half the
+allowance, the workflow records the current billing month. The next UTC
+month clears the marker.
 
 Bump `ENRICH_VERSION` in `lib/schema.js` to make CI redo every entry.
 
@@ -536,7 +560,6 @@ Bump `ENRICH_VERSION` in `lib/schema.js` to make CI redo every entry.
 | **Enrichment takes a minute or two.** | The card appears at once from the device's copy. The enriched version arrives on the next sync. |
 | **The same entry edited on two devices before syncing: the last push wins.** | That's rare with one person. Edits to different entries merge fine. |
 | **Published entries are enriched twice**, once in each repo. | It costs only Actions minutes, and a run takes a few minutes at most. |
-| **One `entries.json` per repo.** | At ~600 bytes an entry, it's fine until about 5,000 entries. |
 
 What's next, and why: [docs/parity-plan.md](docs/parity-plan.md), with
 design notes in [docs/tbd.md](docs/tbd.md).

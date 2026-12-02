@@ -12,9 +12,9 @@
       capture page with a key to pick it up.
    ------------------------------------------------------------------ */
 
-importScripts('./lib/store.js');
+importScripts('./lib/store.js', './lib/archive.js');
 
-var VERSION = 'closet-v7';
+var VERSION = 'closet-v8';
 var SHELL = VERSION + '-shell';
 var MEDIA = VERSION + '-media';
 /* Private images fetched through the GitHub API by the page itself
@@ -45,6 +45,7 @@ var PRECACHE = [
   at('card.js'),
   at('script.js'),
   at('lib/schema.js'),
+  at('lib/archive.js'),
   at('lib/store.js'),
   at('lib/blurhash.js'),
   at('lib/enrich-local.js'),
@@ -74,11 +75,17 @@ self.addEventListener('install', function (event) {
     caches.open(SHELL).then(function (cache) {
       /* One missing file must not fail the whole install, or a typo
          in this list silently turns the worker off. */
-      return Promise.all(PRECACHE.map(function (url) {
+      function add(url) {
         return cache.add(new Request(url, { cache: 'reload' })).catch(function (err) {
           console.warn('[sw] skipped', url, err && err.message);
         });
-      }));
+      }
+      return Promise.all(PRECACHE.map(add)).then(async function () {
+        var manifest = await cache.match(at(ClosetArchive.FILE));
+        if (!manifest) return;
+        var paths = ClosetArchive.shards(await manifest.json()) || [];
+        await Promise.all(paths.map(function (path) { return add(at(path)); }));
+      }).catch(function (err) { console.warn('[sw] archive not warmed', err); });
     }).then(function () { return self.skipWaiting(); })
   );
 });
@@ -138,12 +145,14 @@ function isMedia(url) {
     /\.(png|jpe?g|gif|webp|avif|svg|mp4|webm|woff2?)$/i.test(url.pathname);
 }
 
-async function cacheFirst(request, cacheName) {
+async function cacheFirst(request, cacheName, event) {
   var cache = await caches.open(cacheName);
   var hit = await cache.match(request);
   if (hit) return hit;
   var res = await fetch(request);
-  if (res && res.ok && res.type === 'basic') cache.put(request, res.clone());
+  if (res && res.status === 200 && res.type === 'basic') {
+    event.waitUntil(cache.put(request, res.clone()).catch(function () {}));
+  }
   return res;
 }
 
@@ -153,7 +162,7 @@ async function networkFirst(request, cacheName) {
   var cache = await caches.open(cacheName);
   try {
     var res = await fetch(request, { cache: 'no-store' });
-    if (res && res.ok) cache.put(request, res.clone());
+    if (res && res.ok) await cache.put(request, res.clone()).catch(function () {});
     return res;
   } catch (err) {
     var hit = await cache.match(request);
@@ -208,7 +217,7 @@ self.addEventListener('fetch', function (event) {
   }
 
   if (url.pathname.indexOf(at('lib/vendor/transformers/')) === 0 || url.pathname.indexOf(at('lib/vendor/models/')) === 0) {
-    event.respondWith(cacheFirst(request, MODEL));
+    event.respondWith(cacheFirst(request, MODEL, event));
     return;
   }
 
@@ -216,7 +225,7 @@ self.addEventListener('fetch', function (event) {
      bytes for as long as it keeps its name — so it can come from
      cache without asking. */
   if (isMedia(url)) {
-    event.respondWith(cacheFirst(request, MEDIA));
+    event.respondWith(cacheFirst(request, MEDIA, event));
     return;
   }
 

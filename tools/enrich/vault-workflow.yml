@@ -12,18 +12,27 @@ on:
     branches: [main]
     # inbox/: saves from a Shortcut or a script. notes/: notes edited
     # in Obsidian or anywhere else, refreshed and indexed.
-    paths: ['entries.json', 'inbox/**', 'notes/**']
+    paths: ['entries.json', 'entries/**', 'inbox/**', 'notes/**']
   workflow_dispatch:
   schedule:
     - cron: '23 4 * * 0'
+    - cron: '7,22,37,52 * * * *'
 
 permissions:
   contents: write
 
 jobs:
   enrich:
+    # The frequent schedule is idle until the monthly budget is reached.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && vars.CLOSET_ACTIONS_PAUSE_MONTH == '' && vars.CLOSET_ENRICH_SCHEDULE_ONLY != 'true') ||
+      (github.event_name == 'schedule' &&
+        ((github.event.schedule == '7,22,37,52 * * * *') ==
+          (vars.CLOSET_ACTIONS_PAUSE_MONTH != '' || vars.CLOSET_ENRICH_SCHEDULE_ONLY == 'true')))
     uses: sudotman/closet/.github/workflows/enrich.yml@main
     with:
       code-repo: sudotman/closet
+      vault-budget: true
       vision: ${{ vars.CLOSET_VISION == 'true' }}
     secrets: inherit

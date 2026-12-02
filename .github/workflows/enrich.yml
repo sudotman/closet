@@ -19,9 +19,11 @@ on:
     branches: [main]
     paths:
       - 'entries.json'
+      - 'entries/**'
       - 'inbox/**'
       - 'notes/**'
       - 'lib/schema.js'
+      - 'lib/archive.js'
       - 'tools/enrich/**'
       - '.github/workflows/enrich.yml'
   workflow_dispatch:
@@ -49,12 +51,18 @@ on:
       vision:
         type: boolean
         default: false
+      vault-budget:
+        description: 'Apply the private vault Actions budget'
+        type: boolean
+        default: false
       code-repo:
         description: 'Where the closet code lives'
         type: string
         default: 'sudotman/closet'
     secrets:
       ANTHROPIC_API_KEY:
+        required: false
+      CLOSET_BILLING_TOKEN:
         required: false
   schedule:
     # Weekly: re-checks links for rot and retries anything unreachable.
@@ -79,16 +87,74 @@ jobs:
       CLOSET_IMAGES: ${{ vars.CLOSET_IMAGES || 'all' }}
 
     steps:
+      - name: Check private vault Actions budget
+        id: budget
+        if: inputs.vault-budget && github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.CLOSET_BILLING_TOKEN }}
+          ALLOWANCE: ${{ vars.CLOSET_ACTIONS_MONTHLY_CREDIT }}
+          PAUSED: ${{ vars.CLOSET_ACTIONS_PAUSE_MONTH }}
+          OWNER: ${{ github.repository_owner }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then exit 0; fi
+          cycle=$(date -u +%Y-%m)
+          if [ -n "$PAUSED" ] && [ "$PAUSED" != "$cycle" ]; then
+            gh variable delete CLOSET_ACTIONS_PAUSE_MONTH --repo "$GITHUB_REPOSITORY" ||
+              echo "::warning::could not resume push-based vault enrichment"
+          fi
+          if [ "$EVENT" != push ]; then exit 0; fi
+          if [ "$PAUSED" = "$cycle" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! [[ "$ALLOWANCE" =~ ^[0-9]+([.][0-9]+)?$ ]]; then exit 0; fi
+          if [ "$OWNER_TYPE" = Organization ]; then scope=organizations; else scope=users; fi
+          if ! report=$(gh api --method GET "$scope/$OWNER/settings/billing/usage/summary" \
+            -f year="${cycle%-*}" -f month="${cycle#*-}" -f product=Actions); then
+            echo "::warning::could not read Actions usage; continuing vault enrichment"
+            exit 0
+          fi
+          if jq --arg allowance "$ALLOWANCE" -e '
+            ($allowance | tonumber) as $limit |
+            ([.usageItems[]? | select(.unitType == "minutes") | .grossAmount] | add // 0)
+            as $used | $limit > 0 and $used >= ($limit / 2)
+          ' <<< "$report" > /dev/null; then
+            if gh variable set CLOSET_ACTIONS_PAUSE_MONTH --repo "$GITHUB_REPOSITORY" --body "$cycle"; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::could not switch the vault to scheduled enrichment"
+            fi
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.budget.outputs.skip != 'true'
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Skip a push already handled by the running enrichment
+        id: work
+        if: steps.budget.outputs.skip != 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          if [ "$EVENT" = push ] || [ "$SCHEDULE" = '7,22,37,52 * * * *' ]; then
+            if [ "$(git log -1 --format=%ae)" = '41898282+github-actions[bot]@users.noreply.github.com' ] &&
+               [ "$(git log -1 --format=%s)" = 'closet: enrich' ]; then
+              echo 'skip=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
 
       - name: Check out the code (vault runs only)
-        if: hashFiles('tools/enrich/index.mjs') == ''
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && hashFiles('tools/enrich/index.mjs') == ''
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.code-repo || 'sudotman/closet' }}
           path: _closet
 
       - name: Locate code and data
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -104,6 +170,7 @@ jobs:
           echo "private repository: $private"
 
       - uses: actions/setup-node@v4
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
         with:
           node-version: '22'
           cache: npm
@@ -114,6 +181,7 @@ jobs:
       # saves a cache that has CLIP in it, instead of forever restoring
       # the one saved without.
       - uses: actions/cache@v4
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
         with:
           path: ${{ env.CODE }}/.cache
           key: closet-models-v3-${{ runner.os }}-vision-${{ env.CLOSET_VISION }}
@@ -121,6 +189,7 @@ jobs:
             closet-models-v3-${{ runner.os }}-
 
       - name: Install
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
         working-directory: ${{ env.CODE }}/tools/enrich
         run: npm ci --no-audit --no-fund
 
@@ -128,6 +197,7 @@ jobs:
       # the console), start again from the new head rather than fail:
       # only stale entries are redone, so a retry is cheap.
       - name: Enrich and commit
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ALL: ${{ inputs.missing && '--missing-summaries' || inputs.all && '--all' || '' }}
@@ -139,7 +209,9 @@ jobs:
             # Only what exists: a new vault has no uploads/ yet, and
             # git add fails on a pathspec that matches nothing.
             paths="entries.json"
-            for d in index uploads content inbox; do [ -e "$d" ] && paths="$paths $d"; done
+            for d in entries index uploads content inbox notes; do
+              if [ -e "$d" ] || [ -n "$(git ls-files -- "$d")" ]; then paths="$paths $d"; fi
+            done
             git add -A -- $paths
             if git diff --cached --quiet; then
               echo "nothing to commit"

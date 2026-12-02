@@ -415,7 +415,10 @@
       vid.preload = 'metadata';
       var M = window.ClosetMedia;
       if (M && M.handles(entry, entry.src)) {
-        M.url(entry, entry.src, 'full').then(function (u) { if (u) vid.src = u; });
+        M.url(entry, entry.src, 'full').then(function (u) {
+          if (u) vid.src = u;
+          else vbox.appendChild(el('p', 'd-hint', 'video is unavailable'));
+        }).catch(function () { vbox.appendChild(el('p', 'd-hint', 'video is unavailable')); });
       } else vid.src = Card.resolveSrc(entry.src);
       vbox.appendChild(vid);
       stage.appendChild(vbox);
@@ -445,11 +448,16 @@
 
     if (rt === 'pdf') {
       var href = Card.resolveSrc(entry.src || entry.url || '');
-      var served = entry.src && entry.public !== false && !entry.__dirty;
-      if (served) {
+      var media = window.ClosetMedia;
+      var handled = media && media.handles(entry, entry.src);
+      if (handled || (entry.src && entry.public !== false && !entry.__dirty)) {
         var pdf = el('iframe', 'd-pdf');
         pdf.title = Card.entryTitle(entry);
-        pdf.src = href;
+        if (!handled) pdf.src = href;
+        else media.url(entry, entry.src, 'full').then(function (u) {
+          if (u) pdf.src = u;
+          else stage.appendChild(el('p', 'd-hint', 'pdf is unavailable'));
+        }).catch(function () { stage.appendChild(el('p', 'd-hint', 'pdf is unavailable')); });
         stage.appendChild(pdf);
       } else {
         var plate = el('div', 'd-page');
@@ -535,6 +543,7 @@
       return C().update(entry, function (x) {
         x.note = path;
         x.text = Notes.preview(body);
+        delete x.fingerprint;
         x.derived = Object.assign({}, x.derived, { links: links, noteSha: sha });
         delete x.derived.noteMissing;
         delete x.__draft;

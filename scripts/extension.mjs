@@ -21,6 +21,7 @@ const vendor = join(ext, 'vendor');
 
 const SHARED = {
   'schema.js': 'lib/schema.js',
+  'archive.js': 'lib/archive.js',
   'blurhash.js': 'lib/blurhash.js',
   'enrich-local.js': 'lib/enrich-local.js',
   'card.js': 'card.js',
@@ -28,6 +29,7 @@ const SHARED = {
   'github.js': 'admin/github.js',
   'vault.js': 'lib/vault.js',
   'capture.js': 'lib/capture.js',
+  'notes.js': 'lib/notes.js',
   /* Not loaded by the background: injected into the tab you save,
      to read its article (background.js, pageArticle). */
   'readability.js': 'lib/vendor/readability.js',

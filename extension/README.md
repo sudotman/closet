@@ -7,14 +7,14 @@ Nothing is published to any store.
 | | |
 |---|---|
 | toolbar button · <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> | saves the page, then lets you fix the title, add tags, publish, or undo |
-| <kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd> | saves quietly; the badge shows `+` saved, `=` already there, `!` failed |
+| <kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd> | saves quietly; the badge shows `+` saved, `=` saved again, `!` failed |
 | right-click | save the page, a link, an image, or the selected text (as a quote) |
 | select text, then the button | saves the selection as a quote, filed under its page |
 | **highlight** on a page you saved | saves the selection as a quote (needs the marker, below) |
 
 Saves are **private** unless you tick "publish new saves by default" in the
-options, or flip them in the popup. A page you already saved is recognised
-and shown instead of being saved twice. Tracking parameters (`utm_*`,
+options, or flip them in the popup. Saving a page again moves its existing
+entry to the top of the newest view. Tracking parameters (`utm_*`,
 `fbclid`…) are stripped from the url.
 
 It uses the site's own code (`lib/capture.js`, `lib/vault.js`), so a save

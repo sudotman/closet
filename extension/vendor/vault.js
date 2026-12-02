@@ -37,12 +37,12 @@
   var Store = global.ClosetStore;
   var Schema = global.ClosetSchema;
   var GitHub = global.ClosetGitHub;
+  var Archive = global.ClosetArchive;
 
   var LS_TOKEN = 'closet.console.token';     /* shared with /admin/ */
   var LS_CONSOLE = 'closet.console.config';  /* shared with /admin/ */
   var LS_VAULT = 'closet.vault.config';
 
-  var FILE = 'entries.json';
   var RETRIES = 3;
 
   /* ---------------- configuration ---------------- */
@@ -140,34 +140,12 @@
 
   /* ---------------- reading ---------------- */
 
-  function parseRows(text) {
-    var json = JSON.parse(text);
-    return Array.isArray(json) ? json : json.root || [];
-  }
-
-  function serialise(rows, originalText) {
-    var compacted = rows.map(Schema.compact);
-    var wrapped = true;
-    try { wrapped = !Array.isArray(JSON.parse(originalText)); } catch (e) {}
-    return JSON.stringify(wrapped ? { root: compacted } : compacted, null, 2) + '\n';
-  }
-
-  /* One repo's entries.json, via the API when signed in, or the
-     published copy when not (site only). */
   function readRepo(slug) {
     var c = clientFor(slug);
-    if (c) {
-      return c.readFile(FILE).then(function (file) {
-        return file ? parseRows(file.text) : [];
-      });
-    }
+    if (c) return c.readArchive().then(function (snapshot) { return snapshot.rows; });
     if (slug !== config().site) return Promise.resolve([]);
-    return fetch((global.CLOSET_BASE || '') + '/' + FILE, { cache: 'no-store' })
-      .then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.text();
-      })
-      .then(parseRows);
+    var base = String(global.CLOSET_BASE || '.').replace(/\/$/, '') + '/';
+    return Archive.fetch(base).then(function (snapshot) { return snapshot.rows; });
   }
 
   /* ---------------- pull ----------------
@@ -261,7 +239,8 @@
     [entry.src, d.hero].forEach(function (p) {
       if (!p || !/^\/?uploads\//.test(p)) return;
       p = String(p).replace(/^\//, '');
-      out.push(p);
+      if (p === String(entry.src || '').replace(/^\//, '')) out = out.concat(Schema.mediaPaths(entry));
+      else out.push(p);
       (d.srcset || []).forEach(function (w) { out.push(p.replace(/\.[^.]+$/, '') + '@' + w + '.webp'); });
     });
     if (d.favicon && /^\/?uploads\//.test(d.favicon)) out.push(d.favicon.replace(/^\//, ''));
@@ -299,36 +278,37 @@
                      existed). The vault is pushed first, so this
                      happens before an unpublish takes the file off
                      the site. */
-  function gatherFiles(target, accepted, staged, vaultClient, siteClient) {
-    var paths = [];
-    accepted.forEach(function (e) {
-      filesOf(e).forEach(function (p) { if (paths.indexOf(p) < 0) paths.push(p); });
+  function gatherFiles(target, accepted, staged, vaultClient, siteClient, head) {
+    var paths = new Set();
+    var parts = new Map();
+    var required = new Set();
+    accepted.forEach(function (entry) {
+      filesOf(entry).forEach(function (p) { paths.add(p); });
+      var p = String(entry.src || '').replace(/^\//, '');
+      var local = staged.get(p);
+      var names = Schema.mediaPaths(entry);
+      if (names.length > 1) names.forEach(function (name) { required.add(name); });
+      if (local && names.length > 1) names.forEach(function (name, i) {
+        var start = i * Schema.MEDIA_PART_BYTES;
+        parts.set(name, local.blob.slice(start, start + Schema.MEDIA_PART_BYTES));
+      });
+      if (target.name === 'vault') vaultFilesOf(entry).forEach(function (name) {
+        if (staged.has(name)) paths.add(name);
+      });
     });
-    var own = [];
-    if (target.name === 'vault') {
-      accepted.forEach(function (e) {
-        vaultFilesOf(e).forEach(function (p) { if (staged.has(p) && own.indexOf(p) < 0) own.push(p); });
-      });
-    }
 
-    var mine = Promise.all(own.map(function (path) {
-      return blobToBase64(staged.get(path).blob).then(function (b64) { return { path: path, base64: b64 }; });
-    }));
-
-    return Promise.all([mine, Promise.all(paths.map(function (path) {
-      var local = staged.get(path);
-      if (local) {
-        return blobToBase64(local.blob).then(function (b64) { return { path: path, base64: b64 }; });
-      }
-      var from = target.name === 'site' ? vaultClient : siteClient;
+    var from = target.name === 'site' ? vaultClient : siteClient;
+    return Promise.all(Array.from(paths, function (path) {
+      var blob = parts.get(path) || (staged.get(path) || {}).blob;
+      if (blob) return { path: path, loadBase64: function () { return blobToBase64(blob); } };
       if (!from || from === target.client) return null;
-      return target.client.exists(path).then(function (have) {
+      return target.client.exists(path, head).then(function (have) {
         if (have) return null;
-        return from.readBase64(path).then(function (b64) {
-          return b64 ? { path: path, base64: b64 } : null;
-        });
+        return { path: path, optional: !required.has(path), loadBase64: function () {
+          return from.readRaw(path).then(function (held) { return held ? blobToBase64(held) : null; });
+        } };
       });
-    }))]).then(function (r) { return r[0].concat(r[1].filter(Boolean)); });
+    })).then(function (files) { return files.filter(Boolean); });
   }
 
   /* Apply `changed` onto one repo's entries.json and commit, retrying
@@ -345,18 +325,15 @@
 
     function attempt(n) {
       return (opts.head ? Promise.resolve(opts.head) : c.headSha(branch)).then(function (head) {
-        return c.readFile(FILE, head).then(function (file) {
-          /* A new vault starts as a copy of the site, so it holds
-             everything from its first push. (Their images stay on the
-             site, where they are already public.) */
-          if (file || target.name !== 'vault') return { file: file, seed: null };
-          return readRepo(config().site).then(function (seed) { return { file: null, seed: seed }; });
-        }).then(function (got) {
-          var file = got.file;
-          var original = file ? file.text : '{"root":[]}';
-          var rows = got.seed
-            ? got.seed.map(function (r, i) { return Schema.compact(Schema.normalise(r, i)); })
-            : parseRows(original);
+        return c.readArchive(head).then(function (snapshot) {
+          /* A new vault starts as a copy of the public archive. */
+          if (snapshot.files.size || target.name !== 'vault') return snapshot;
+          return readRepo(config().site).then(function (seed) {
+            snapshot.rows = seed.map(function (row, i) { return Schema.normalise(row, i); });
+            return snapshot;
+          });
+        }).then(function (snapshot) {
+          var rows = snapshot.rows.map(Schema.normalise);
           var index = new Map(rows.map(function (r, i) { return [r.id, i]; }));
 
           accepted.forEach(function (e) {
@@ -384,11 +361,12 @@
             });
           }
 
-          var text = serialise(rows, original);
+          var archiveChanges = Archive.plan(snapshot, rows.map(Schema.compact));
           var fileEdits = accepted.some(function (e) {
-            return filesOf(e).concat(vaultFilesOf(e)).some(function (p) { return staged.has(p); });
+            return staged.has(String(e.src || '').replace(/^\//, '')) ||
+              filesOf(e).concat(vaultFilesOf(e)).some(function (p) { return staged.has(p); });
           });
-          if (text === original && !extra.length && !fileEdits) return { commit: null, entries: 0, files: 0 };
+          if (!archiveChanges.length && !extra.length && !fileEdits) return { commit: null, entries: 0, files: 0 };
 
           /* Unpublishing takes the entry's files off the public site
              too, unless something still published uses them. */
@@ -408,16 +386,16 @@
             return blobToBase64(f.blob).then(function (b64) { return { path: f.path, base64: b64 }; });
           }));
 
-          return Promise.all([gatherFiles(target, accepted, staged, vaultClient, opts.siteClient), removals, adds]).then(function (r) {
+          return Promise.all([gatherFiles(target, accepted, staged, vaultClient, opts.siteClient, head), removals, adds]).then(function (r) {
             var files = r[0].concat(r[1].filter(Boolean), r[2]);
-            if (!files.length && text === original) return { commit: null, entries: 0, files: 0 };
+            if (!files.length && !archiveChanges.length) return { commit: null, entries: 0, files: 0 };
             var n = accepted.length + withdrawn.length;
             return c.commitFiles({
               message: 'closet: ' + (n ? n + (n === 1 ? ' change' : ' changes') : 'notes') +
                 (files.length ? ', ' + files.length + (files.length === 1 ? ' file' : ' files') : ''),
               branch: branch,
               expectHeadSha: head,
-              files: files.concat(text === original ? [] : [{ path: FILE, text: text }])
+              files: files.concat(archiveChanges)
             }).then(function (commit) {
               return { commit: commit.sha, entries: n, files: files.length };
             });
@@ -499,6 +477,7 @@
       var sentFiles = new Set();
       sendable.filter(function (e) { return !e.__deleted; }).forEach(function (e) {
         filesOf(e).concat(vault ? vaultFilesOf(e) : []).forEach(function (p) { sentFiles.add(p); });
+        if (Schema.mediaPaths(e).length > 1) sentFiles.add(String(e.src).replace(/^\//, ''));
       });
       extra.forEach(function (f) { if (!f.remove) sentFiles.add(f.path); });
       var sentBlobs = Array.from(sentFiles).filter(function (p) { return staged.has(p); });

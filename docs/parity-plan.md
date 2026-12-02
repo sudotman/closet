@@ -113,7 +113,7 @@ bookmark. This phase makes the ground safe before anything is written on it.
    - saving a Space
    - private picture tiles
    - delete from the detail view
-   - a real Android share POST
+   - basic share-target POST in Chromium (Android handset testing deferred)
    - an offline launch of the installed app
    - the iPhone picture Shortcut (pushed in `7661507`, not yet tried)
 7. **Accessibility.** Tiles reachable with Tab, a visible focus ring, and
@@ -121,8 +121,8 @@ bookmark. This phase makes the ground safe before anything is written on it.
 8. **Housekeeping.** ~~Refresh `extension/vendor/`~~: done; `--check`
    passes.
 
-**Done when:** a 150 MB video saves, plays and survives a sync; the phone
-paths above have each been tried once; and `migrate.mjs` can shard and
+**Done when:** a 150 MB video saves, plays and survives a sync; the
+remaining real-device paths above have each been tried once; and `migrate.mjs` can shard and
 un-shard a copy of the archive with no diff.
 
 ---

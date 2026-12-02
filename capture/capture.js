@@ -230,7 +230,7 @@
       /* Most recently touched first — captures, then whatever CI
          enriched while you were away. */
       all.sort(function (a, b) {
-        return String(b.updated || '').localeCompare(String(a.updated || ''));
+        return Schema.savedTime(b) - Schema.savedTime(a) || String(b.updated || '').localeCompare(String(a.updated || ''));
       });
 
       el.totalCount.textContent = all.length + ' in the closet';
@@ -319,9 +319,12 @@
     }));
 
     return linked.then(function () { return Capture.save(entries, blobs); })
-      .then(function () {
+      .then(function (saved) {
         clearDraft();
-        showSaved(entries, urls, opts);
+        showSaved(saved, saved.map(function (row) {
+          var at = entries.findIndex(function (entry) { return entry.src === row.src; });
+          return at >= 0 ? urls[at] : null;
+        }), opts);
         return paintRecent();
       })
       .then(function () { return paintStatus(); })
@@ -414,7 +417,7 @@
     var gone = state.saved;
     if (!gone.length) return;
     state.saved = [];
-    Promise.all(gone.map(function (e) { return Vault.remove(e); }))
+    Promise.all(gone.map(Capture.undo))
       .then(function () {
         el.saved.hidden = true;
         el.compose.hidden = false;
@@ -444,9 +447,16 @@
      input
      ============================================================== */
 
+  function warnLarge(files) {
+    if (files.some(function (file) { return file.size > Schema.LARGE_MEDIA_BYTES; })) {
+      toast('over 300 mb: this file takes a large share of the vault', '', 7000);
+    }
+  }
+
   function stageFiles(fileList) {
     var files = Array.prototype.slice.call(fileList || []);
     if (!files.length) return Promise.resolve();
+    warnLarge(files);
 
     return Promise.all(files.map(function (f) {
       return Capture.fromFile(f, { source: 'capture', tags: state.tags })
@@ -716,6 +726,7 @@
       return Store.inbox.take(key).then(function (payload) {
         scrub();
         if (!payload) { toast('nothing in that share', 'bad'); return; }
+        warnLarge(payload.files || []);
         return Capture.fromShare(payload, { source: 'share' }).then(function (res) {
           res.blobs.forEach(function (b, i) {
             state.files.push({ entry: res.entries[i], blob: b, url: URL.createObjectURL(b.blob) });

@@ -19,7 +19,8 @@
    ------------------------------------------------------------------ */
 
 import { readFile, writeFile, readdir, rm, rename, mkdir, stat } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { createRequire } from 'node:module';
 import { join, dirname, relative } from 'node:path';
 import { CODE_ROOT } from './util.mjs';
@@ -39,7 +40,7 @@ export function shared() {
   const Notes = require(join(CODE_ROOT, 'lib', 'notes.js'));
   const Inbox = require(join(CODE_ROOT, 'lib', 'inbox.js'));
   const Query = require(join(CODE_ROOT, 'lib', 'query.js'));
-  return { Schema, Notes, Inbox, Query };
+  return { Schema, Notes, Inbox, Query, Capture: globalThis.ClosetCapture };
 }
 
 const posix = (p) => p.replace(/\\/g, '/');
@@ -60,8 +61,34 @@ async function walk(dir) {
    inbox/
    ================================================================ */
 
+export async function packNote(entry, { root, dry, vault }) {
+  const { Capture, Notes } = shared();
+  if (!vault && entry.public === false) return false;
+  await Capture.noteFingerprint(entry);
+  const file = Capture.externalNote(entry, vault);
+  if (!file) return false;
+  const bytes = Buffer.from(await file.blob.arrayBuffer());
+  entry.derived = entry.derived || {};
+  entry.derived.noteSha = await Notes.gitSha(bytes);
+  let path = file.path;
+  for (let n = 2; existsSync(join(root, path)); n++) {
+    if ((await readFile(join(root, path))).equals(bytes)) {
+      entry.note = path;
+      return true;
+    }
+    path = file.path.replace(/\.md$/, '-' + n + '.md');
+  }
+  entry.note = path;
+  if (!dry) {
+    const dest = join(root, path);
+    await mkdir(dirname(dest), { recursive: true });
+    await writeFile(dest, bytes);
+  }
+  return true;
+}
+
 export async function ingestInbox(entries, { root, dry }) {
-  const { Inbox } = shared();
+  const { Inbox, Schema } = shared();
   const dir = join(root, 'inbox');
   if (!existsSync(dir)) return 0;
   const ids = new Set(entries.map((e) => e.id));
@@ -71,22 +98,36 @@ export async function ingestInbox(entries, { root, dry }) {
     const kind = Inbox.kind(rel);
     if (!kind) continue;
     const size = (await stat(abs)).size;
-    if (size > Inbox.MAX_BYTES) { console.log(`  inbox: ${rel} is over 90 MB, left where it is`); continue; }
+    if (size > Inbox.MAX_BYTES) { console.log(`  inbox: ${rel} is over 100 MB, left where it is`); continue; }
     try {
       if (kind === 'text') {
         const entry = Inbox.fromText(rel, await readFile(abs, 'utf8'));
-        if (entry && !ids.has(entry.id)) { entries.push(entry); ids.add(entry.id); made++; }
+        if (entry && !ids.has(entry.id)) {
+          await packNote(entry, { root, dry, vault: true });
+          entries.push(entry);
+          ids.add(entry.id);
+          made++;
+        }
         if (!dry) await rm(abs, { force: true });
         console.log(`  inbox: ${rel} → ${entry ? entry.id : 'empty, dropped'}`);
       } else {
-        const { entry, to } = Inbox.fromMedia(rel);
-        if (!ids.has(entry.id)) { entries.push(entry); ids.add(entry.id); made++; }
+        const { entry, to } = Inbox.fromMedia(rel, { size });
         if (!dry) {
           const dest = join(root, to);
           await mkdir(dirname(dest), { recursive: true });
-          if (existsSync(dest)) await rm(abs, { force: true });
+          const paths = Schema.mediaPaths(entry);
+          if (paths.length > 1) {
+            for (let i = 0; i < paths.length; i++) {
+              const start = i * Schema.MEDIA_PART_BYTES;
+              await pipeline(createReadStream(abs, {
+                start, end: Math.min(size, start + Schema.MEDIA_PART_BYTES) - 1
+              }), createWriteStream(join(root, paths[i])));
+            }
+            await rm(abs, { force: true });
+          } else if (existsSync(dest)) await rm(abs, { force: true });
           else await rename(abs, dest);
         }
+        if (!ids.has(entry.id)) { entries.push(entry); ids.add(entry.id); made++; }
         console.log(`  inbox: ${rel} → ${entry.id} (${to})`);
       }
     } catch (err) {
@@ -140,6 +181,7 @@ export async function syncNotes(entries, { root, dry, makeEntries }) {
          is the person's words, so the preview follows it, and the
          note is understood again. */
       entry.text = Notes.preview(text);
+      if (entry.derived && entry.derived.noteSha) delete entry.fingerprint;
       entry.derived = entry.derived || {};
       entry.derived.noteSha = sha;
       entry.derived.enrichVersion = 0;

@@ -441,7 +441,22 @@
 
     if (rt === 'pdf') {
       var doc = el('a', 'card__doc');
-      doc.href = resolveSrc(entry.src || entry.url || '#');
+      var pdfMedia = global.ClosetMedia;
+      if (pdfMedia && pdfMedia.handles(entry, entry.src)) {
+        doc.href = '#';
+        doc.addEventListener('click', function (event) {
+          if (doc.getAttribute('href') !== '#') return;
+          event.preventDefault();
+          var tab = global.open('about:blank', '_blank');
+          if (tab) tab.opener = null;
+          pdfMedia.url(entry, entry.src, 'full').then(function (u) {
+            if (u) doc.href = u;
+            if (!tab) return;
+            if (u) tab.location.replace(u);
+            else tab.close();
+          }).catch(function () { if (tab) tab.close(); });
+        });
+      } else doc.href = resolveSrc(entry.src || entry.url || '#');
       doc.target = '_blank';
       doc.rel = 'noopener noreferrer';
       doc.appendChild(el('span', 'card__doc-mark', 'PDF'));
@@ -463,7 +478,9 @@
       reserveRatio(vframe, entry);
       var vid = document.createElement('video');
       vid.className = 'card__video';
-      vid.src = resolveSrc(entry.src);
+      var videoMedia = global.ClosetMedia;
+      if (videoMedia && videoMedia.handles(entry, entry.src)) videoMedia.attach(vid, entry, entry.src, { variant: 'full' });
+      else vid.src = resolveSrc(entry.src);
       vid.controls = true;
       vid.preload = 'metadata';
       vid.playsInline = true;

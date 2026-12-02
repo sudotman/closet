@@ -66,12 +66,27 @@
   /* Field order when an entry is written, so diffs stay readable. */
   var KEY_ORDER = [
     'id', 'type', 'title', 'text', 'note', 'url', 'linkText', 'src', 'alt', 'youtubeId',
-    'of', 'tags', 'dismissedTags', 'public', 'created', 'updated', 'source', 'derived'
+    'size', 'parts', 'fingerprint', 'of', 'tags', 'dismissedTags', 'public', 'created', 'savedAt', 'updated', 'source', 'derived'
   ];
+
+  var MEDIA_PART_BYTES = 90 * 1024 * 1024;
+  var LARGE_MEDIA_BYTES = 300 * 1024 * 1024;
+
+  function mediaPaths(entry) {
+    var path = String(entry.src || '').replace(/^\//, '');
+    if (!/^uploads\//.test(path)) return [];
+    var count = Math.ceil(entry.size / MEDIA_PART_BYTES);
+    if (!Number.isSafeInteger(entry.size) || count < 2 || count !== entry.parts) return [path];
+    return Array.from({ length: count }, function (_, i) {
+      return path + '.' + String(i + 1).padStart(3, '0');
+    });
+  }
 
   function nowIso() {
     return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   }
+
+  function savedTime(entry) { return Date.parse(entry.savedAt || entry.created || '') || 0; }
 
   function kindOf(entry) {
     var k = entry && entry.derived && entry.derived.kind;
@@ -257,7 +272,11 @@
     suggestedTags: suggestedTags,
     LEGACY_KIND: LEGACY_KIND,
     KEY_ORDER: KEY_ORDER,
+    MEDIA_PART_BYTES: MEDIA_PART_BYTES,
+    LARGE_MEDIA_BYTES: LARGE_MEDIA_BYTES,
+    mediaPaths: mediaPaths,
     nowIso: nowIso,
+    savedTime: savedTime,
     kindOf: kindOf,
     isPublic: isPublic,
     normalise: normalise,

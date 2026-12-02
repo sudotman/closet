@@ -231,6 +231,8 @@
     entry.id = opts.id || makeId(stem);
     entry.title = opts.title || prettify(stem);
     entry.src = '/' + path;
+    if (file.size) entry.size = file.size;
+    if (file.size > Schema.MEDIA_PART_BYTES) entry.parts = Math.ceil(file.size / Schema.MEDIA_PART_BYTES);
     if (opts.tags) entry.tags = normaliseTags(opts.tags);
 
     var isImage = /^image\//.test(mime) || Local.IMAGE_EXT.test(file.name || '');
@@ -357,18 +359,134 @@
   /* ---------------- landing it ----------------
      Local store only; the caller pushes afterwards. */
 
+  function cleanUrl(raw) {
+    try {
+      var url = new URL(raw);
+      Array.from(url.searchParams.keys()).forEach(function (key) {
+        if (/^(utm_|fbclid$|gclid$|mc_|igshid$|ref_src$)/i.test(key)) url.searchParams.delete(key);
+      });
+      url.searchParams.sort();
+      url.hash = url.hash.split(':~:')[0];
+      return url.href;
+    } catch (err) { return String(raw || ''); }
+  }
+
+  function captureKey(entry) {
+    var url = entry.url || (entry.type === 'image' && /^https?:/i.test(entry.src || '') ? entry.src : '');
+    if (entry.youtubeId) return 'youtube:' + entry.youtubeId;
+    if (entry.type === 'quote') return JSON.stringify(['quote', Schema.pageKey(url), entry.text]);
+    if (entry.fingerprint) return JSON.stringify(['file', entry.fingerprint]);
+    if (entry.note || entry.__draft) return '';
+    if (entry.type === 'text' || entry.type === 'text_link') {
+      return JSON.stringify(['text', cleanUrl(url), String(entry.text || '').trim()]);
+    }
+    return url ? 'url:' + cleanUrl(url) : '';
+  }
+
+  /* Hash bounded slices to match the same file under a different name
+     without reading an entire video into an ArrayBuffer. */
+  function fingerprint(blob) {
+    var crypto = global.crypto && global.crypto.subtle;
+    if (!crypto) return Promise.resolve('');
+    var stride = 4 * 1024 * 1024;
+    var digests = new Uint8Array(Math.max(1, Math.ceil(blob.size / stride)) * 32);
+    function hash(at) {
+      if (at >= digests.length) return crypto.digest('SHA-256', digests);
+      var offset = at / 32 * stride;
+      return blob.slice(offset, offset + stride).arrayBuffer().then(function (bytes) {
+        return crypto.digest('SHA-256', bytes);
+      }).then(function (digest) {
+        digests.set(new Uint8Array(digest), at);
+        return hash(at + 32);
+      });
+    }
+    return hash(0).then(function (digest) {
+      return Array.from(new Uint8Array(digest), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    });
+  }
+
   function save(entries, blobs) {
     entries = entries || [];
-    blobs = blobs || [];
-
-    entries.forEach(function (e, i) {
-      Schema.normalise(e, i);
-      e.__dirty = true;
+    var files = new Map((blobs || []).map(function (b) { return [b.path, b]; }));
+    var previous = new Map();
+    return Promise.all(entries.map(function (entry, i) {
+      Schema.normalise(entry, i);
+      var file = files.get(String(entry.src || '').replace(/^\//, ''));
+      if (!file) return noteFingerprint(entry);
+      if (entry.fingerprint) return;
+      return fingerprint(file.blob).then(function (key) { if (key) entry.fingerprint = key; });
+    })).then(function () {
+      return Store.capture(function (local) {
+        var byKey = new Map();
+        var byId = new Map();
+        var saved = new Map();
+        var uploads = [];
+        local.forEach(function (entry) {
+          if (entry.__deleted || entry.__draft) return;
+          var key = captureKey(entry);
+          if (key && (!byKey.has(key) || Schema.savedTime(entry) > Schema.savedTime(byKey.get(key)))) {
+            byKey.set(key, entry);
+          }
+          byId.set(entry.id, entry);
+        });
+        entries.forEach(function (entry) {
+          var key = captureKey(entry);
+          var found = byId.get(entry.id) || (key && byKey.get(key));
+          var row = Object.assign({}, found || entry);
+          if (found) {
+            if (!saved.has(row.id)) previous.set(row.id, found);
+            row.tags = Array.from(new Set((row.tags || []).concat(entry.tags || [])));
+            row.savedAt = new Date().toISOString();
+            row.updated = Schema.nowIso();
+          } else {
+            var file = files.get(String(entry.src || '').replace(/^\//, ''));
+            if (file) uploads.push(file);
+            var note = externalNote(row, global.ClosetVault && global.ClosetVault.config().vault);
+            if (note) uploads.push(note);
+          }
+          row.__dirty = true;
+          if (key) byKey.set(key, row);
+          byId.set(row.id, row);
+          saved.set(row.id, row);
+        });
+        return { entries: Array.from(saved.values()), blobs: uploads };
+      });
+    }).then(function (saved) {
+      saved.forEach(function (entry) {
+        if (previous.has(entry.id)) Object.defineProperty(entry, '__capturePrevious', { value: previous.get(entry.id) });
+      });
+      return saved;
     });
+  }
 
-    return Promise.all(blobs.map(function (b) { return Store.blobs.put(b); }))
-      .then(function () { return Store.entries.bulkPut(entries); })
-      .then(function () { return entries; });
+  /* Keep a short preview in JSON. Without a vault, an unpublished
+     note remains a single local entry until it has somewhere to go. */
+  function noteFingerprint(entry) {
+    if (entry.fingerprint || entry.note || (entry.type !== 'text' && entry.type !== 'text_link') || !entry.text) {
+      return Promise.resolve();
+    }
+    if (new Blob([entry.text]).size <= 2048) return Promise.resolve();
+    return fingerprint(new Blob([JSON.stringify([cleanUrl(entry.url), entry.text])])).then(function (key) {
+      if (key) entry.fingerprint = 'note:' + key;
+    });
+  }
+
+  function externalNote(entry, vault) {
+    var Notes = global.ClosetNotes;
+    if (!Notes || (!vault && !Schema.isPublic(entry)) || entry.note ||
+        (entry.type !== 'text' && entry.type !== 'text_link') || !entry.text) return null;
+    var blob = new Blob([entry.text], { type: 'text/markdown' });
+    if (blob.size <= 2048) return null;
+    var path = 'notes/' + (Schema.slugify(entry.id) || 'note') + '-' + Notes.hash(entry.id) + '.md';
+    entry.note = path;
+    entry.text = Notes.preview(entry.text);
+    return { path: path, blob: blob, mime: blob.type, size: blob.size };
+  }
+
+  function undo(entry) {
+    if (!entry.__capturePrevious) return global.ClosetVault.remove(entry).then(function () { return null; });
+    var before = Object.assign({}, entry.__capturePrevious, { __dirty: true, updated: Schema.nowIso() });
+    return Store.entries.put(before);
   }
 
   var api = {
@@ -386,6 +504,9 @@
     isBareUrl: isBareUrl,
     normaliseTags: normaliseTags,
     save: save,
+    undo: undo,
+    externalNote: externalNote,
+    noteFingerprint: noteFingerprint,
     URL_RE: URL_RE
   };
 

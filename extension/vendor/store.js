@@ -294,6 +294,19 @@
     });
   }
 
+  function capture(prepare) {
+    return outboxTransaction(function (entryStore, blobStore) {
+      var saved;
+      var read = entryStore.getAll();
+      read.onsuccess = function () {
+        saved = prepare(read.result);
+        saved.entries.forEach(function (entry) { putEntry(entryStore, entry); });
+        saved.blobs.forEach(function (blob) { blobStore.put(versioned(blob)); });
+      };
+      return function () { return saved.entries; };
+    });
+  }
+
   function sameWrite(row, snapshot) {
     return row && row.__revision === snapshot.__revision;
   }
@@ -365,6 +378,7 @@
     persist: persist,
     checkPersistence: checkPersistence,
     persistent: persistent,
+    capture: capture,
     finishPush: finishPush,
     keepNoteConflict: keepNoteConflict,
     entries: entries,

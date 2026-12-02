@@ -13,6 +13,7 @@
   var Vault = window.ClosetVault;
   var Store = window.ClosetStore;
   var Schema = window.ClosetSchema;
+  var Archive = window.ClosetArchive;
 
   /* With a vault configured for this site, the console edits the
      whole archive — private entries too — and publishes through the
@@ -44,7 +45,7 @@
     entries: [],        // working copy
     baseline: [],       // what GitHub had when we loaded
     baseText: '',       // exact text we loaded, for the dirty check
-    sha: null,          // blob sha of entries.json
+    sha: null,          // version of the archive files
     selected: null,     // __key of the entry being edited
     filter: '',
     typeFilter: '',
@@ -363,44 +364,25 @@
      ============================================================== */
 
   async function loadEntries() {
-    var text, sha = null;
+    var list, sha = null;
     try {
       if (vaultMode()) {
-        /* The vault holds everything; anything only the site has
-           (written before the vault existed) is added at the end. */
         var both = await Promise.all([
-          Vault.clientFor(Vault.config().vault).readFile(FILE),
-          state.client.readFile(FILE)
+          Vault.clientFor(Vault.config().vault).readArchive(), state.client.readArchive()
         ]);
-        var rowsOf = function (f) {
-          if (!f) return [];
-          var j = JSON.parse(f.text);
-          return Array.isArray(j) ? j : (j.root || []);
-        };
-        var vRows = rowsOf(both[0]);
-        var have = new Set(vRows.map(function (r) { return r.id; }));
-        var merged = vRows.concat(rowsOf(both[1]).filter(function (r) { return !have.has(r.id); }));
-        text = JSON.stringify({ root: merged });
-      } else if (state.client) {
-        var file = await state.client.readFile(FILE);
-        if (!file) throw new Error(FILE + ' does not exist on this branch.');
-        text = file.text;
-        sha = file.sha;
+        var have = new Set(both[0].rows.map(function (entry) { return entry.id; }));
+        list = both[0].rows.concat(both[1].rows.filter(function (entry) { return !have.has(entry.id); }));
       } else {
-        var res = await fetch('../' + FILE, { cache: 'no-store' });
-        if (!res.ok) throw new Error('Could not read ../' + FILE);
-        text = await res.text();
+        var snapshot = state.client ? await state.client.readArchive() : await Archive.fetch('../');
+        if (!snapshot.files.size) throw new Error('the archive does not exist on this branch');
+        list = snapshot.rows;
+        if (state.client) sha = Archive.stamp(snapshot);
       }
     } catch (err) {
       toast(err.message, 'bad', 7000);
       return;
     }
 
-    var parsed;
-    try { parsed = JSON.parse(text); }
-    catch (e) { toast(FILE + ' is not valid JSON: ' + e.message, 'bad', 8000); return; }
-
-    var list = Array.isArray(parsed) ? parsed : (parsed.root || []);
     state.keySeed = 0;
     list.forEach(function (e) { e.__key = newKey(); });
 
@@ -886,7 +868,12 @@
         img.loading = 'lazy';
         b.appendChild(img);
         b.addEventListener('click', function () {
-          entry.src = path;
+          if (entry.src !== path) {
+            entry.src = path;
+            delete entry.size;
+            delete entry.parts;
+            delete entry.fingerprint;
+          }
           renderEditor();
           touched();
         });
@@ -899,7 +886,15 @@
     path.value = entry.src || '';
     path.spellcheck = false;
     path.placeholder = '/uploads/name.jpg';
-    path.addEventListener('input', function () { entry.src = path.value.trim(); touched(); });
+    path.addEventListener('input', function () {
+      if (entry.src !== path.value.trim()) {
+        entry.src = path.value.trim();
+        delete entry.size;
+        delete entry.parts;
+        delete entry.fingerprint;
+      }
+      touched();
+    });
     wrap.appendChild(path);
 
     if (state.pending.has(entry.src)) {
@@ -934,6 +929,9 @@
         size: fileObj.size
       });
       entry.src = path;
+      entry.size = fileObj.size;
+      delete entry.parts;
+      delete entry.fingerprint;
       renderEditor();
       touched();
       toast('staged ' + name, 'ok');
@@ -1159,51 +1157,28 @@
         return;
       }
 
-      /* Someone else may have pushed since we loaded. */
-      logLine('checking ' + FILE + ' is unchanged…');
-      var live = await client.readFile(FILE);
-      if (live && state.sha && live.sha !== state.sha) {
-        throw new Error(
-          FILE + ' changed on ' + client.branch + ' since you loaded it. ' +
-          'Reload and re-apply your edits.'
-        );
+      logLine('checking the archive is unchanged\u2026');
+      var head = await client.headSha(branch);
+      var live = await client.readArchive(head);
+      if (state.sha !== Archive.stamp(live)) {
+        throw new Error('the archive changed since you loaded it. reload and re-apply your edits.');
       }
       logLine('up to date', 'ok');
 
       if (toPr) {
         branch = $('prBranch').value.trim();
         if (!/^[\w./-]+$/.test(branch)) throw new Error('That branch name has characters git will not accept.');
-        logLine('creating branch ' + branch + '…');
-        await client.createBranch(branch, client.branch);
-        logLine('branch created', 'ok');
+        logLine('creating branch ' + branch + '\u2026');
+        await client.createBranch(branch, client.branch, head);
       }
 
-      /* Images first, so entries.json never points at a file that is
-         not there yet. */
-      var uploads = Array.from(state.pending.entries());
-      for (var i = 0; i < uploads.length; i++) {
-        var path = uploads[i][0];
-        var blob = uploads[i][1];
-        var repoPath = path.replace(/^\//, '');
-        logLine('uploading ' + repoPath + '…');
-        await client.writeFile({
-          path: repoPath,
-          base64: blob.base64,
-          message: 'closet: add ' + repoPath,
-          branch: branch
-        });
-        logLine(repoPath, 'ok');
-      }
-
-      logLine('writing ' + FILE + '…');
-      var written = await client.writeFile({
-        path: FILE,
-        text: serialize(state.entries),
-        sha: live ? live.sha : undefined,
-        message: message,
-        branch: branch
+      var changes = Archive.plan(live, state.entries.map(function (e) { return Schema.compact(clean(e)); }));
+      state.pending.forEach(function (file, path) {
+        changes.push({ path: path.replace(/^\//, ''), base64: file.base64 });
       });
-      logLine(FILE + ' written', 'ok');
+      var written = changes.length ? await client.commitFiles({
+        files: changes, message: message, branch: branch, expectHeadSha: head
+      }) : null;
 
       var doneLink = null;
       if (toPr) {
@@ -1215,8 +1190,8 @@
           body: 'Opened from the closet console.'
         });
         doneLink = { url: pr.html_url, label: 'pull request #' + pr.number };
-      } else if (written && written.commit) {
-        doneLink = { url: written.commit.html_url, label: 'commit ' + written.commit.sha.slice(0, 7) };
+      } else if (written) {
+        doneLink = { url: written.html_url, label: 'commit ' + written.sha.slice(0, 7) };
       }
 
       if (doneLink) {
@@ -1233,7 +1208,7 @@
       if (!toPr) {
         state.baseline = deepClone(state.entries);
         state.baseText = serialize(state.entries);
-        state.sha = written && written.content ? written.content.sha : state.sha;
+        if (written) state.sha = Archive.stamp(await client.readArchive(written.sha));
         clearDraft();
         await loadUploads();
       }

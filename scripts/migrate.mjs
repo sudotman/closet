@@ -6,36 +6,42 @@
 
      node scripts/migrate.mjs            report what would change
      node scripts/migrate.mjs --write    write it
+     --shard | --unshard                 change layout only
+     --vault                             also migrate private note bodies
+     CLOSET_ROOT                         path to a separate archive
      --dates                             backfill `created` from the
                                          file's git history
    ------------------------------------------------------------------ */
-import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { CODE_ROOT, dataRoot } from '../tools/enrich/lib/util.mjs';
+import { Archive, readArchive, writeArchive } from '../tools/enrich/lib/archive.mjs';
+import { packNote } from '../tools/enrich/lib/vaultfiles.mjs';
 
-const require = createRequire(import.meta.url);
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '..');
-const Schema = require(join(root, 'lib', 'schema.js'));
-
-const FILE = join(root, 'entries.json');
+const root = dataRoot();
+const Schema = createRequire(import.meta.url)(join(CODE_ROOT, 'lib', 'schema.js'));
 const write = process.argv.includes('--write');
 const dates = process.argv.includes('--dates');
+const vault = process.argv.includes('--vault');
+const shard = process.argv.includes('--shard');
+const unshard = process.argv.includes('--unshard');
+if (shard && unshard) throw new Error('choose one archive layout');
+const layout = shard ? 'sharded' : unshard ? 'flat' : undefined;
 
-const raw = readFileSync(FILE, 'utf8');
-const before = JSON.parse(raw);
-const list = Array.isArray(before) ? before : before.root || [];
+const snapshot = await readArchive(root);
+if (!snapshot.files.size) throw new Error('entries.json is missing');
+const list = snapshot.rows;
+let packed = 0;
 
 /* ---------- optional: when did each id first appear? ---------- */
-function firstSeenDates() {
+async function firstSeenDates() {
   const seen = new Map();
   let log;
   try {
     log = execFileSync(
       'git',
-      ['log', '--reverse', '--format=%H %cI', '--', 'entries.json'],
+      ['log', '--reverse', '--format=%H %cI', '--', 'entries.json', 'entries'],
       { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }
     );
   } catch {
@@ -45,16 +51,15 @@ function firstSeenDates() {
 
   for (const line of log.trim().split('\n').filter(Boolean)) {
     const [sha, when] = line.split(' ');
-    let blob;
+    let old;
     try {
-      blob = execFileSync('git', ['show', `${sha}:entries.json`], {
-        cwd: root, encoding: 'utf8', maxBuffer: 1 << 26
-      });
+      old = await Archive.load((path) => ({
+        text: execFileSync('git', ['show', sha + ':' + path], {
+          cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore']
+        })
+      }));
     } catch { continue; }
-
-    let parsed;
-    try { parsed = JSON.parse(blob); } catch { continue; }
-    const rows = Array.isArray(parsed) ? parsed : parsed.root || [];
+    const rows = old.rows;
     for (const row of rows) {
       const id = row.id || Schema.slugify(Schema.entryTitle(row));
       if (id && !seen.has(id)) seen.set(id, when);
@@ -63,7 +68,7 @@ function firstSeenDates() {
   return seen;
 }
 
-const dateMap = dates ? firstSeenDates() : new Map();
+const dateMap = dates ? await firstSeenDates() : new Map();
 
 /* ---------- the walk ---------- */
 const changes = [];
@@ -74,7 +79,8 @@ const DROP_DERIVED = ['vec', 'gps'];
 /* Only the article card draws these. */
 const ARTICLE_ONLY = ['hero', 'favicon'];
 
-list.forEach((entry, i) => {
+for (let i = 0; i < list.length && (!layout || dates); i++) {
+  const entry = list[i];
   const was = JSON.stringify(entry);
   Schema.normalise(entry, i);
 
@@ -91,16 +97,17 @@ list.forEach((entry, i) => {
     delete entry.updated;
   }
 
+  if (await packNote(entry, { root, dry: !write, vault })) packed++;
   list[i] = Schema.compact(entry);
   if (JSON.stringify(list[i]) !== was) changes.push(entry.id);
-});
+}
 
-const out = Array.isArray(before) ? list : { ...before, root: list };
-const text = JSON.stringify(out, null, 2) + '\n';
+const files = Archive.plan(snapshot, list, { layout });
 
 /* ---------- report ---------- */
 console.log(`entries   ${list.length}`);
-console.log(`changed   ${changes.length}`);
+console.log('changed   ' + changes.length);
+console.log('files     ' + files.length + (packed ? ' (' + packed + ' note bodies)' : ''));
 
 const byKind = {};
 for (const e of list) {
@@ -120,10 +127,9 @@ if (!write) {
   process.exit(0);
 }
 
-if (text === raw) {
-  console.log('\nalready current — nothing written');
+if (!files.length) {
+  console.log('\nalready current');
   process.exit(0);
 }
-
-writeFileSync(FILE, text);
-console.log(`\nwrote ${FILE}`);
+await writeArchive(root, files);
+console.log('\nwrote ' + files.length + ' archive file(s)');

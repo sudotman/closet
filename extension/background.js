@@ -25,7 +25,7 @@
 if (typeof importScripts === 'function' && typeof self.ClosetCapture === 'undefined') {
   importScripts(
     'boot.js', 'vendor/schema.js', 'vendor/blurhash.js', 'vendor/enrich-local.js', 'vendor/card.js',
-    'vendor/store.js', 'vendor/github.js', 'settings.js', 'vendor/vault.js', 'vendor/capture.js'
+    'vendor/store.js', 'vendor/archive.js', 'vendor/github.js', 'settings.js', 'vendor/vault.js', 'vendor/notes.js', 'vendor/capture.js'
   );
 }
 
@@ -181,19 +181,6 @@ function visibility(entry, settings) {
   return entry;
 }
 
-/* An entry already in the closet for this url, if any. */
-function existing(url) {
-  if (!url) return Promise.resolve(null);
-  var want = cleanUrl(url).replace(/\/$/, '');
-  return Store.entries.all().then(function (all) {
-    return all.filter(function (e) {
-      if (e.__deleted) return false;
-      var have = e.url || e.src || (e.youtubeId ? 'https://www.youtube.com/watch?v=' + e.youtubeId : '');
-      return have && cleanUrl(have).replace(/\/$/, '') === want;
-    })[0] || null;
-  });
-}
-
 /* kind: page - selection - link - image */
 function build(kind, info, click, settings) {
   var opts = { source: 'extension' };
@@ -243,28 +230,21 @@ function save(kind, tab, click, given) {
   return Settings.apply().then(function (settings) {
     return (given ? Promise.resolve(Object.assign({ description: '' }, given)) : pageInfo(tab)).then(function (info) {
       if (kind === 'page' && info.selection) kind = 'selection';
-      var key = kind === 'link' ? click.linkUrl : kind === 'image' ? click.srcUrl : kind === 'page' ? info.url : null;
-      return existing(key).then(function (found) {
-        if (found) return { entry: found, existing: true };
-        var entry = build(kind, info, click || {}, settings);
-        var home = kind === 'selection' ? homeFor(entry, info, settings) : Promise.resolve(null);
-        return home.then(function (page) {
-          var batch = page ? [page, entry] : [entry];
-          return Capture.save(batch, []).then(function () {
-            pageIndex = null;
-            /* The page you are on, as an article. Not waited on: the
-               save is done. The push waits for it instead, so text
-               and entry land in one commit. A link or a picture you
-               right-clicked is not this page. */
-            var article = kind === 'page' ? entry : page;
-            if (article && settings.vault) {
-              var job = archiveArticle(article, tab && tab.id, settings);
-              reading.add(job);
-              job.then(function () { reading.delete(job); });
-            }
-            schedulePush();
-            return { entry: entry, existing: false, page: page };
-          });
+      var entry = build(kind, info, click || {}, settings);
+      var home = kind === 'selection' ? homeFor(entry, info, settings) : Promise.resolve(null);
+      return home.then(function (page) {
+        var batch = page ? [page, entry] : [entry];
+        return Capture.save(batch, []).then(function (saved) {
+          pageIndex = null;
+          var held = saved[saved.length - 1];
+          var source = kind === 'page' ? held : page && saved[0];
+          if (source && settings.vault && (source.derived || {}).contentFrom !== 'browser') {
+            var job = archiveArticle(source, tab && tab.id, settings);
+            reading.add(job);
+            job.then(function () { reading.delete(job); });
+          }
+          schedulePush();
+          return { entry: held, previous: held.__capturePrevious || null, existing: !!held.__capturePrevious, page: page && saved[0] };
         });
       });
     });
@@ -536,7 +516,8 @@ var HANDLERS = {
   remove: function (m) {
     return Store.entries.get(m.id).then(function (e) {
       if (!e) return {};
-      return Vault.remove(e).then(function () { pageIndex = null; schedulePush(200); return {}; });
+      if (m.previous && m.previous.id === e.id) e.__capturePrevious = m.previous;
+      return Capture.undo(e).then(function () { pageIndex = null; schedulePush(200); return {}; });
     });
   },
   status: function () { return status(); },
