@@ -186,7 +186,7 @@
     var d = entry.derived || {};
     return [
       entry.title, entry.text, entry.alt, entry.linkText, entry.url, entry.id,
-      entry.type, d.kind, d.summary, d.ocr, d.author, d.site, d.originalTitle,
+      entry.type, d.kind, d.summary, d.caption, (d.objects || []).join(' '), d.ocr, d.author, d.site, d.originalTitle,
       (d.keywords || []).join(' '),
       (entry.tags || []).join(' '),
       (d.autoTags || []).join(' ')

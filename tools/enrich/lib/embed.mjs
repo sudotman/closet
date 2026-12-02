@@ -68,6 +68,8 @@ export function textFor(entry, { tags = true } = {}) {
     d.category,
     (d.keywords || []).join(', '),
     d.summary,
+    d.caption,
+    (d.objects || []).join(', '),
     entry.text,
     d.ocr
   ].filter(Boolean).join('. '), 1400);

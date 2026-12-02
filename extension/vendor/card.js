@@ -325,7 +325,7 @@
       paintPlaceholder(frame, entry);
       var img = el('img', 'card__img');
       setImage(img, entry, entry.src, 'card');
-      img.alt = entry.alt || entry.title || '';
+      img.alt = entry.alt || (entry.derived && entry.derived.caption) || entry.title || '';
       img.loading = 'lazy';
       img.decoding = 'async';
       img.draggable = false;
@@ -548,7 +548,7 @@
 
   function mediaImg(entry, pic, variant, onLoad, onFail) {
     var img = el('img', 'tile__img');
-    img.alt = entry.alt || '';
+    img.alt = entry.alt || (entry.derived && entry.derived.caption) || '';
     img.loading = 'lazy';
     img.decoding = 'async';
     img.draggable = false;

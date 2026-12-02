@@ -118,7 +118,7 @@ lines.push(`| local, model fills blanks (shipped) | ${pct(both.precision)} | ${p
 lines.push('');
 lines.push('### cost');
 lines.push('');
-lines.push(`- this run: ${u.calls} calls, ${u.input} input / ${u.output} output tokens, **${money(u.cost)}**`);
+lines.push(`- this run: ${u.calls} calls, ${u.pictures} pictures, ${u.input} input / ${u.output} output tokens, **${money(u.cost)}**`);
 if (perItem != null) {
   lines.push(`- per entry: ${money(perItem)} (${Math.round(u.input / handled.size)} in / ${Math.round(u.output / handled.size)} out tokens)`);
   lines.push(`- 300 saves a month: ${money(perItem * 300)} · re-tag 3,000 entries: ${money(perItem * 3000)}`);
@@ -139,6 +139,20 @@ lines.push('|---|---|---|');
 rows.filter((r) => r.model).forEach((r) => {
   lines.push(`| ${cell(String(r.e.title || r.e.id).slice(0, 40))} | ${cell(r.summaryBefore) || '(none)'} | ${cell(r.summaryAfter) || '(left empty)'} |`);
 });
+
+/* What it saw in the pictures, for judging by eye. */
+const seen = copies.filter((c) => c.derived.seenAt);
+if (seen.length) {
+  lines.push('');
+  lines.push('### pictures');
+  lines.push('');
+  lines.push('| entry | kind | caption | objects | text it read |');
+  lines.push('|---|---|---|---|---|');
+  seen.forEach((c) => {
+    const d = c.derived;
+    lines.push(`| ${cell(String(c.title || c.id).slice(0, 36))} | ${d.kind || ''} | ${cell(d.caption)} | ${(d.objects || []).join(', ')} | ${cell(String(d.ocr || '').slice(0, 120))} |`);
+  });
+}
 
 const report = lines.join('\n') + '\n';
 console.log(report);

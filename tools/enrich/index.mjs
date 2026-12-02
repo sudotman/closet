@@ -465,7 +465,7 @@ async function main() {
   if (byModel.size) console.log(`summaries ${byModel.size} by model`);
   const spent = ai.usage();
   if (spent.calls) {
-    console.log(`model     ${spent.model}: ${spent.calls} calls, ${spent.input} in / ${spent.output} out tokens` +
+    console.log(`model     ${spent.model}: ${spent.calls} calls, ${spent.pictures} pictures, ${spent.input} in / ${spent.output} out tokens` +
       (spent.cost != null ? `, about $${spent.cost.toFixed(4)}` : ''));
   }
 

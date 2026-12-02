@@ -329,7 +329,7 @@
   function stageImage(entry, path) {
     var wrap = el('div', 'd-media');
     var img = el('img', 'd-img');
-    img.alt = entry.alt || entry.title || '';
+    img.alt = entry.alt || (entry.derived && entry.derived.caption) || entry.title || '';
     img.decoding = 'async';
     var M = window.ClosetMedia;
     Card.paintPlaceholder(wrap, entry);
@@ -753,6 +753,22 @@
       ['understood', C().signedIn() ? (d.enrichedAt ? ago(d.enrichedAt) : 'not yet, CI is on it') : '']
     ].filter(function (f) { return f[1]; });
     if (d.palette && d.palette.length) facts.push(['colours', d.palette]);
+
+    /* What CI saw in a picture: each one a search for everything else
+       that has it, which is how pictures find each other. */
+    if ((d.objects || []).length) {
+      var objs = el('div', 'd-tags');
+      d.objects.forEach(function (o) {
+        var chipEl = el('span', 'd-tag d-tag--object');
+        chipEl.appendChild(button('d-tag__name', o, 'everything with a ' + o + ' in it', function () {
+          close();
+          C().setQuery('object:' + o);
+        }));
+        objs.appendChild(chipEl);
+      });
+      side.appendChild(section('in it', objs));
+    }
+
     if (facts.length) {
       var dl2 = el('dl', 'd-facts');
       facts.forEach(function (f) {
