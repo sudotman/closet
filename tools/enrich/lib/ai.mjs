@@ -5,10 +5,10 @@
    come from lib/tags.mjs and summaries from the page's own
    description; nothing else in the pipeline needs a key.
 
-   The model is handed the tags you already use and may add at most
-   one new one per item, so the vocabulary does not sprawl. Tags an
-   item already has, or that its owner dismissed, are named per item
-   and dropped from whatever comes back.
+   The summary is always the model's. Its tags only fill in where the
+   local tagger found nothing (see describeAll), and only from the
+   tags you already use. Tags an item already has, or that its owner
+   dismissed, are named per item and dropped from whatever comes back.
    ------------------------------------------------------------------ */
 
 import { optional, clean, excludedTags } from './util.mjs';
@@ -53,7 +53,7 @@ const SYSTEM = `You tag items for a personal archive. You get the owner's existi
 For each item:
 - tags: 1 to 4 lowercase tags. Use the vocabulary. Add at most one tag that is not in it, and only when nothing there fits. No generic filler ("interesting", "misc", "web", "content", "article", "link").
   Never return a tag listed in the item's "has" (it already carries it) or "dismissed" (the owner rejected it for this item).
-- summary: 25 to 50 words saying what the thing actually says or shows, plainly. No preamble ("this article discusses"). Empty string if the excerpt is too thin to summarise honestly.
+- summary: 25 to 50 words saying what the thing actually says or shows, plainly. No preamble ("this article discusses"). Never talk about the excerpt, the item or what is missing from it ("the excerpt says little else"): say only what it says. Empty string if the excerpt is too thin to summarise honestly.
 
 Return one result per item, with its id.`;
 
@@ -122,10 +122,18 @@ async function describeBatch(items, vocabulary) {
   }
 }
 
-/* Writes autoTags and summary onto each job's entry. Returns the ids
-   the model handled; the caller falls back for the rest. */
+/* Writes the summary onto each job's entry, and returns the model's
+   tag guesses (id → tags) without applying them.
+
+   Tags are the caller's call: measured on hand-tagged entries
+   (eval-model.mjs, Dec 2026) the local tagger was far more precise,
+   85% against 57% for Haiku and 61% for Opus, because it has learned
+   how this owner tags rather than what a topic is. So the model's
+   tags only fill in where the local tagger has nothing, and only
+   with tags the owner already uses. Its summaries were plainly
+   better and are always kept. */
 export async function describeAll(jobs, vocabulary) {
-  const handled = new Set();
+  const handled = new Map();
   if (!available() || !jobs.length) return handled;
   const vocab = [...vocabulary];
 
@@ -144,12 +152,14 @@ export async function describeAll(jobs, vocabulary) {
       const tags = r.tags
         .map((t) => String(t).toLowerCase().replace(/^#/, '').trim())
         .filter((t) => t && !no.has(t));
-      /* Hold the model to its one-new-tag budget. */
-      const fresh = tags.filter((t) => !vocab.includes(t));
-      entry.derived.autoTags = tags.filter((t) => vocab.includes(t) || t === fresh[0]).slice(0, 4);
+      /* Only tags the owner already uses: the made-up ones were the
+         model's worst guesses. With no vocabulary yet (a new vault),
+         let it start one, two tags at most. */
+      const picked = vocab.length
+        ? tags.filter((t) => vocab.includes(t)).slice(0, 4)
+        : tags.slice(0, 2);
       if (r.summary) entry.derived.summary = clean(r.summary, 600);
-      entry.derived.autoTags.forEach((t) => { if (!vocab.includes(t)) vocab.push(t); });
-      handled.add(entry.id);
+      handled.set(entry.id, picked);
     }
   }
   return handled;

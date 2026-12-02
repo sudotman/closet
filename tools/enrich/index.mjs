@@ -421,16 +421,23 @@ async function main() {
      tagger learns from the entries you tagged yourself. */
   const vectors = await embed.embed(entries.map((e) => embed.textFor(e)));
 
-  /* Tags and summaries: the model when there is a key, the local
-     tagger for whatever it did not handle. For a picture vision
+  /* Summaries from the model when there is a key. Tags from the local
+     tagger, which knows how you tag; the model's guesses only fill in
+     where it found nothing (lib/ai.mjs says why). For a picture vision
      looked at, CLIP may add a tag it is clearly sure of. */
   const byModel = await ai.describeAll(jobs, vocabulary);
-  const rest = new Set(jobs.map((j) => j.entry.id).filter((id) => !byModel.has(id)));
+  const ids = new Set(jobs.map((j) => j.entry.id));
   const gloss = vectors ? await tags.loadGlossary(ROOT) : new Map();
-  const local = tags.suggest(entries, vectors, rest, tags.PARAMS, gloss);
+  const local = tags.suggest(entries, vectors, ids, tags.PARAMS, gloss);
   const seenBy = new Map(jobs.filter((j) => j.seen).map((j) => [j.entry.id, j.seen]));
   let byVision = 0;
-  local.forEach((list, id) => {
+  let filled = 0;
+  ids.forEach((id) => {
+    let list = local.get(id) || [];
+    if (!list.length && (byModel.get(id) || []).length) {
+      list = byModel.get(id);
+      filled++;
+    }
     const entry = entries.find((e) => e.id === id);
     const seen = seenBy.get(id);
     if (seen) {
@@ -444,8 +451,9 @@ async function main() {
     }
     entry.derived.autoTags = list;
   });
-  console.log(`\ntagged    ${byModel.size} by model, ${local.size} locally` +
+  console.log(`\ntagged    ${ids.size - filled} locally, ${filled} filled in by the model` +
     (VISION ? `, ${byVision} helped by vision` : ''));
+  if (byModel.size) console.log(`summaries ${byModel.size} by model`);
   const spent = ai.usage();
   if (spent.calls) {
     console.log(`model     ${spent.model}: ${spent.calls} calls, ${spent.input} in / ${spent.output} out tokens` +

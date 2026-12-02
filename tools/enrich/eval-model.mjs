@@ -82,15 +82,17 @@ const rows = tagged.map((e, k) => ({
   e,
   truth: e.tags,
   local: localGuess(e),
-  model: handled.has(e.id) ? copies[k].derived.autoTags || [] : null,
+  model: handled.has(e.id) ? handled.get(e.id) : null,
   summaryBefore: before.get(e.id),
   summaryAfter: handled.has(e.id) ? copies[k].derived.summary || '' : ''
 }));
 
 const local = score(rows.map((r) => ({ guess: r.local, truth: r.truth })));
 const model = score(rows.filter((r) => r.model).map((r) => ({ guess: r.model, truth: r.truth })));
-const both = score(rows.filter((r) => r.model).map((r) => ({
-  guess: [...new Set([...r.local, ...r.model])], truth: r.truth
+/* What index.mjs ships: local tags, the model's only where local
+   found nothing. */
+const both = score(rows.map((r) => ({
+  guess: r.local.length ? r.local : (r.model || []), truth: r.truth
 })));
 const u = ai.usage();
 
@@ -112,7 +114,7 @@ lines.push('| | precision | recall | right | wrong | missed |');
 lines.push('|---|---|---|---|---|---|');
 lines.push(`| local tagger | ${pct(local.precision)} | ${pct(local.recall)} | ${local.tp} | ${local.fp} | ${local.fn} |`);
 lines.push(`| ${u.model} | ${pct(model.precision)} | ${pct(model.recall)} | ${model.tp} | ${model.fp} | ${model.fn} |`);
-lines.push(`| both, merged | ${pct(both.precision)} | ${pct(both.recall)} | ${both.tp} | ${both.fp} | ${both.fn} |`);
+lines.push(`| local, model fills blanks (shipped) | ${pct(both.precision)} | ${pct(both.recall)} | ${both.tp} | ${both.fp} | ${both.fn} |`);
 lines.push('');
 lines.push('### cost');
 lines.push('');
