@@ -28,9 +28,16 @@
                           picked up even when otherwise current.
      CLOSET_VISION_MODEL  default Xenova/clip-vit-base-patch32
 
+   Before enriching, the vault's other files (lib/vaultfiles.mjs):
+   inbox/ files become entries, note files written outside closet
+   get entries, and changed note files refresh their entry's preview.
+
    What CI may change: `derived`, an `image` entry's remote `src`
-   (pulled into uploads/), and a title that capture guessed from the
-   url. Never `type`, never anything a person wrote.
+   (pulled into uploads/), a title that capture guessed from the
+   url, and a note's `text` preview when its file changed (the file
+   is the person's words). It adds entries only from inbox/ and from
+   note files, copying what they say. Never `type`, never anything
+   else a person wrote.
    ------------------------------------------------------------------ */
 
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
@@ -46,6 +53,7 @@ import * as ai from './lib/ai.mjs';
 import * as embed from './lib/embed.mjs';
 import * as tags from './lib/tags.mjs';
 import * as vision from './lib/vision.mjs';
+import { ingestInbox, syncNotes, writeIndexes } from './lib/vaultfiles.mjs';
 
 const require = createRequire(import.meta.url);
 const Schema = require(join(CODE_ROOT, 'lib', 'schema.js'));
@@ -409,6 +417,12 @@ async function main() {
   const entries = Array.isArray(parsed) ? parsed : parsed.root || [];
   entries.forEach((e, i) => Schema.normalise(e, i));
 
+  /* The vault's other files first, so what they add is enriched in
+     this same run. ARCHIVE_TEXT is set only for private repos. */
+  const fromInbox = await ingestInbox(entries, { root: ROOT, dry: DRY });
+  const notes = await syncNotes(entries, { root: ROOT, dry: DRY, makeEntries: ARCHIVE_TEXT });
+  if (fromInbox) console.log(`inbox     ${fromInbox} new`);
+
   /* With vision on, images it has never looked at are due too. No
      ENRICH_VERSION bump: turning vision on should not redo the rest. */
   const unseen = (e) => VISION && e.type === 'image' && !(e.derived && e.derived.visionAt);
@@ -436,7 +450,8 @@ async function main() {
   console.log('');
 
   if (!todo.length) {
-    console.log('nothing to do');
+    console.log('nothing to enrich');
+    await finish(entries, parsed, raw, notes);
     return;
   }
 
@@ -546,6 +561,14 @@ async function main() {
     console.log(`vectors   ${vec.count} × ${vec.dim} (${Math.round(vec.bytes / 1024)} KB)`);
   }
 
+  await finish(entries, parsed, raw, notes, jobs.length);
+}
+
+/* The word and note indexes, then entries.json if anything changed. */
+async function finish(entries, parsed, raw, notes, enriched = 0) {
+  const idx = await writeIndexes(entries, notes, { root: ROOT, dry: DRY, privateRepo: ARCHIVE_TEXT });
+  idx.wrote.forEach((w) => console.log(`index     ${w}`));
+  if (DRY) return;
   const rows = entries.map(Schema.compact);
   const text = JSON.stringify(Array.isArray(parsed) ? rows : { ...parsed, root: rows }, null, 2) + '\n';
   if (text === raw) {
@@ -553,7 +576,7 @@ async function main() {
     return;
   }
   await writeFile(ENTRIES, text);
-  console.log(`\nwrote entries.json (${jobs.length} enriched)`);
+  console.log(`\nwrote entries.json (${enriched} enriched)`);
 }
 
 /* onnxruntime and tesseract keep native threads alive after their

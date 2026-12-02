@@ -14,12 +14,16 @@
 
 importScripts('./lib/store.js');
 
-var VERSION = 'closet-v5';
+var VERSION = 'closet-v7';
 var SHELL = VERSION + '-shell';
 var MEDIA = VERSION + '-media';
 /* Private images fetched through the GitHub API by the page itself
    (lib/private-media.js). Not this worker's to clear on upgrade. */
 var PRIVATE = 'closet-private-v1';
+/* The search model and its runtime (lib/vendor/, ~33 MB): fetched
+   the first time search by meaning is turned on, then kept across
+   deploys. Bump this when the vendored model changes. */
+var MODEL = 'closet-model-v1';
 
 var Store = self.ClosetStore;
 
@@ -50,6 +54,10 @@ var PRECACHE = [
   at('lib/similar.js'),
   at('lib/private-media.js'),
   at('lib/offline.js'),
+  at('lib/notes.js'),
+  at('lib/inbox.js'),
+  at('lib/import.js'),
+  at('lib/meaning.js'),
   at('panels.js'),
   at('admin/github.js'),
   at('entries.json'),
@@ -79,7 +87,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) {
-        if (k !== SHELL && k !== MEDIA && k !== PRIVATE) return caches.delete(k);
+        if (k !== SHELL && k !== MEDIA && k !== PRIVATE && k !== MODEL) return caches.delete(k);
       }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -196,6 +204,11 @@ self.addEventListener('fetch', function (event) {
           });
       })
     );
+    return;
+  }
+
+  if (url.pathname.indexOf(at('lib/vendor/transformers/')) === 0 || url.pathname.indexOf(at('lib/vendor/models/')) === 0) {
+    event.respondWith(cacheFirst(request, MODEL));
     return;
   }
 

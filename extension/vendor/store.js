@@ -18,6 +18,47 @@
   var DB_NAME = 'closet';
   var DB_VERSION = 1;
   var dbPromise = null;
+  var persistence = null;
+  var persistenceRequest = null;
+
+  /* A permission prompt can outlive a save. Callers launch it separately. */
+  function persist(retry) {
+    if (persistenceRequest && (!retry || persistence === null || persistence)) return persistenceRequest;
+    var storage = global.navigator && global.navigator.storage;
+    persistenceRequest = Promise.resolve().then(function () {
+      return !!storage && typeof storage.persist === 'function' && storage.persist();
+    }).then(function (granted) {
+      persistence = !!granted;
+      return persistence;
+    }, function () {
+      persistence = false;
+      return persistence;
+    });
+    return persistenceRequest;
+  }
+
+  function checkPersistence() {
+    var storage = global.navigator && global.navigator.storage;
+    if (persistenceRequest) return persistenceRequest;
+    return Promise.resolve().then(function () {
+      return !!storage && typeof storage.persisted === 'function' && storage.persisted();
+    }).then(function (granted) {
+      if (!persistenceRequest) persistence = !!granted;
+      return persistence;
+    }, function () { return persistence; });
+  }
+
+  function persistent() { return persistence; }
+
+  /* A push holds a snapshot while it talks to GitHub. Mark each local write
+     so its acknowledgement cannot clear an edit made after that snapshot. */
+  function versioned(row) {
+    return Object.assign({}, row, { __revision: Date.now().toString(36) + Math.random().toString(36).slice(2) });
+  }
+
+  function putEntry(store, entry) {
+    return store.put(entry.__dirty ? versioned(entry) : entry);
+  }
 
   function open() {
     if (dbPromise) return dbPromise;
@@ -85,14 +126,14 @@
 
   var entries = {
     put: function (entry) {
-      return tx('entries', 'readwrite', function (s) { return s.put(entry); })
+      return tx('entries', 'readwrite', function (s) { return putEntry(s, entry); })
         .then(function () { return entry; });
     },
 
     /* Write many without one transaction per row. */
     bulkPut: function (list) {
       return tx('entries', 'readwrite', function (s) {
-        list.forEach(function (e) { s.put(e); });
+        list.forEach(function (e) { putEntry(s, e); });
       }).then(function () { return list.length; });
     },
 
@@ -122,6 +163,26 @@
       return tx('entries', 'readwrite', function (s) { return s.clear(); });
     },
 
+    /* Recheck dirty flags inside the write transaction, since a save may
+       have landed while the remote archive was being downloaded. */
+    mergeRemote: function (remote) {
+      var updated = 0;
+      var removed = 0;
+      return tx('entries', 'readwrite', function (s) {
+        var read = s.getAll();
+        read.onsuccess = function () {
+          var dirty = new Set();
+          read.result.forEach(function (entry) {
+            if (entry.__dirty) dirty.add(entry.id);
+            else if (!remote.has(entry.id)) { s.delete(entry.id); removed++; }
+          });
+          remote.forEach(function (entry) {
+            if (!dirty.has(entry.id)) { s.put(entry); updated++; }
+          });
+        };
+      }).then(function () { return { updated: updated, removed: removed }; });
+    },
+
     /* Everything not yet pushed. `__dirty` is a local-only flag; the
        sync layer strips it before anything reaches GitHub. */
     dirty: function () {
@@ -135,7 +196,7 @@
 
   var blobs = {
     put: function (record) {
-      return tx('blobs', 'readwrite', function (s) { return s.put(record); })
+      return tx('blobs', 'readwrite', function (s) { return s.put(versioned(record)); })
         .then(function () { return record; });
     },
     get: function (path) {
@@ -146,6 +207,11 @@
     all: function () {
       return open().then(function (db) {
         return req(db.transaction('blobs').objectStore('blobs').getAll());
+      });
+    },
+    paths: function () {
+      return open().then(function (db) {
+        return req(db.transaction('blobs').objectStore('blobs').getAllKeys());
       });
     },
     remove: function (path) {
@@ -204,12 +270,79 @@
       return tx('meta', 'readwrite', function (s) { return s.put({ k: k, v: v }); })
         .then(function () { return v; });
     },
+    update: function (k, change) {
+      return tx('meta', 'readwrite', function (s) {
+        var read = s.get(k);
+        read.onsuccess = function () { s.put({ k: k, v: change(read.result && read.result.v) }); };
+      });
+    },
     remove: function (k) {
       return tx('meta', 'readwrite', function (s) { return s.delete(k); });
     }
   };
 
   /* ---------------- whole-vault helpers ---------------- */
+
+  function outboxTransaction(write) {
+    return open().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var t = db.transaction(['entries', 'blobs'], 'readwrite');
+        var result = write(t.objectStore('entries'), t.objectStore('blobs'));
+        t.oncomplete = function () { resolve(result && result()); };
+        t.onabort = function () { reject(t.error || new Error('transaction aborted')); };
+      });
+    });
+  }
+
+  function sameWrite(row, snapshot) {
+    return row && row.__revision === snapshot.__revision;
+  }
+
+  function finishPush(sentEntries, sentBlobs) {
+    return outboxTransaction(function (entryStore, blobStore) {
+      sentEntries.forEach(function (entry) {
+        var read = entryStore.get(entry.id);
+        read.onsuccess = function () {
+          var current = read.result;
+          if (!sameWrite(current, entry) || !current.__dirty) return;
+          if (current.__deleted) entryStore.delete(current.id);
+          else {
+            delete current.__dirty;
+            delete current.__revision;
+            entryStore.put(current);
+          }
+        };
+      });
+      sentBlobs.forEach(function (blob) {
+        var read = blobStore.get(blob.path);
+        read.onsuccess = function () {
+          if (sameWrite(read.result, blob)) blobStore.delete(blob.path);
+        };
+      });
+    });
+  }
+
+  /* Keep the conflict copy and retire the old write in one transaction. */
+  function keepNoteConflict(baseBlob, baseEntry, copyBlob, copyEntry, original) {
+    return outboxTransaction(function (entryStore, blobStore) {
+      var kept = false;
+      var blob = blobStore.get(baseBlob.path);
+      var entry = baseEntry && entryStore.get(baseEntry.id);
+      function check() {
+        if (kept || blob.readyState !== 'done' || (entry && entry.readyState !== 'done')) return;
+        if (!sameWrite(blob.result, baseBlob) ||
+            (entry && (!sameWrite(entry.result, baseEntry) || !entry.result.__dirty))) return;
+        blobStore.put(versioned(copyBlob));
+        blobStore.delete(baseBlob.path);
+        putEntry(entryStore, copyEntry);
+        if (original) putEntry(entryStore, original);
+        kept = true;
+      }
+      blob.onsuccess = check;
+      if (entry) entry.onsuccess = check;
+      return function () { return kept; };
+    });
+  }
 
   /* Strip the local-only bookkeeping before anything is written out. */
   function clean(entry) {
@@ -229,6 +362,11 @@
 
   var api = {
     open: open,
+    persist: persist,
+    checkPersistence: checkPersistence,
+    persistent: persistent,
+    finishPush: finishPush,
+    keepNoteConflict: keepNoteConflict,
     entries: entries,
     blobs: blobs,
     inbox: inbox,

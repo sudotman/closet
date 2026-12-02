@@ -1294,3 +1294,146 @@ textarea.d-title:focus { background: var(--well); }
   .text-btn { padding: 7px 10px; }
   .d-tag__name { padding: 7px 12px; }
 }
+
+/* ==================================================================
+   notes: write, read (lib/notes.js renders), and [[ links
+   ================================================================== */
+
+.d-note { position: relative; }
+.d-note__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -20px 0 18px;
+  min-height: 30px;
+}
+.d-note__seg button { padding: 4px 12px; font-size: 12.5px; }
+.d-note__where {
+  margin-left: auto;
+  font: 12px var(--font-mono);
+  color: var(--fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.d-note__hint {
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--well);
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.d-note__hint .text-btn { padding: 0 2px; }
+.d-note__write { position: relative; }
+.d-note__text { font-family: var(--font-sans); }
+.d-note__empty { color: var(--fg-3); font-style: italic; margin: 0; }
+
+.md { font-size: 17px; line-height: 1.7; color: var(--fg); overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md-p { margin: 0 0 0.9em; }
+.md-h { margin: 1.3em 0 0.45em; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; }
+h2.md-h { font-size: 1.45em; }
+h3.md-h { font-size: 1.2em; }
+h4.md-h { font-size: 1.02em; }
+.md-list { margin: 0 0 0.9em; padding-left: 1.35em; }
+.md-list li { margin: 0.15em 0; }
+.md-task { list-style: none; margin-left: -1.35em; display: flex; gap: 9px; align-items: baseline; }
+.md-task input { flex: none; width: 15px; height: 15px; accent-color: var(--accent); transform: translateY(2px); }
+.md-task.is-done > span { color: var(--fg-3); text-decoration: line-through; text-decoration-color: var(--fg-4); }
+.md-quote { margin: 0 0 0.9em; padding: 2px 0 2px 16px; border-left: 3px solid var(--line-hi); color: var(--fg-2); }
+.md-pre { margin: 0 0 0.9em; padding: 12px 14px; border-radius: 10px; background: var(--well); overflow: auto; font: 13.5px/1.55 var(--font-mono); }
+.md-code { padding: 1px 5px; border-radius: 5px; background: var(--well); font: 0.86em var(--font-mono); }
+.md-hr { border: 0; border-top: 1px solid var(--line); margin: 1.4em 0; }
+.md-link { color: var(--link); text-decoration: underline; text-decoration-color: var(--line-hi); text-underline-offset: 2px; }
+.md-wiki {
+  padding: 0 3px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--fg);
+  text-decoration: none;
+  cursor: pointer;
+}
+.md-wiki:hover { background: var(--accent-fill); color: var(--accent-ink); }
+.md-wiki.is-missing { background: transparent; color: var(--fg-3); text-decoration: underline dotted; cursor: default; }
+
+/* the [[ picker, under the text box it belongs to */
+.wiki-pick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 5;
+  max-width: 420px;
+  margin: 6px 0 0;
+  padding: 5px;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--bg-raised);
+  box-shadow: var(--pop-shadow);
+}
+.wiki-pick__item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.wiki-pick__item.is-on,
+.wiki-pick__item:hover { background: var(--well); }
+.wiki-pick__kind { flex: none; width: 58px; font-size: 11px; color: var(--fg-3); }
+.wiki-pick__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* your note on something, in the side panel */
+.d-anno { position: relative; }
+.d-anno__text { min-height: 64px; }
+
+/* what links here */
+.d-links { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.d-links__item { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.d-links__kind { flex: none; font-size: 11.5px; color: var(--fg-3); }
+.d-links__go {
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13.5px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.d-links__go:hover { color: var(--link); }
+
+/* the camera is for phones */
+.add__cam { display: none; }
+@media (pointer: coarse) { .add__cam { display: inline-flex; } }
+
+/* ==================================================================
+   import: what a file holds, before anything is saved
+   ================================================================== */
+
+.import {
+  position: fixed;
+  left: 50%;
+  top: calc(84px + env(safe-area-inset-top));
+  z-index: 60;
+  width: min(460px, calc(100vw - 32px));
+  padding: 18px 20px 14px;
+  border-radius: 18px;
+  background: var(--bg-raised);
+  box-shadow: var(--pop-shadow);
+  transform: translateX(-50%);
+}
+.import__title { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.import__note { margin: 0 0 14px; font-size: 13px; line-height: 1.55; color: var(--fg-2); }
+.import__acts { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 720px) {
+  .d-note__bar { margin: -6px 0 14px; }
+  .md { font-size: 16px; }
+}

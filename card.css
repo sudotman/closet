@@ -1213,3 +1213,43 @@ html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-b
   .row { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; padding: 8px 6px; }
   .row__tags, .row__kind, .row__private { display: none; }
 }
+
+/* ==================================================================
+   why it matched, under a tile or in a row (lib/query.js explain)
+   ================================================================== */
+
+.tile__snip,
+.row__snip {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-2);
+  overflow: hidden;
+}
+.tile__snip {
+  padding: 6px 4px 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.row__snip { white-space: nowrap; text-overflow: ellipsis; }
+.tile__snip-where,
+.row__snip-where {
+  margin-right: 4px;
+  color: var(--fg-3);
+  font-size: 11px;
+  text-transform: lowercase;
+}
+.tile__snip-where::after,
+.row__snip-where::after { content: ':'; }
+.tile__snip-hit,
+.row__snip-hit {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+/* a note of yours is on it */
+.tile__flag--note { background: var(--accent-fill); color: var(--accent-ink); }

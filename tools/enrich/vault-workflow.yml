@@ -10,7 +10,9 @@ name: enrich
 on:
   push:
     branches: [main]
-    paths: ['entries.json']
+    # inbox/: saves from a Shortcut or a script. notes/: notes edited
+    # in Obsidian or anywhere else, refreshed and indexed.
+    paths: ['entries.json', 'inbox/**', 'notes/**']
   workflow_dispatch:
   schedule:
     - cron: '23 4 * * 0'

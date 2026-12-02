@@ -34,7 +34,7 @@
      small. Anything not listed (CI's `derived` block included) is
      preserved untouched at the end. */
   var KEY_ORDER = [
-    'id', 'type', 'title', 'text', 'url', 'linkText', 'src', 'alt', 'youtubeId',
+    'id', 'type', 'title', 'text', 'note', 'url', 'linkText', 'src', 'alt', 'youtubeId',
     'tags', 'dismissedTags', 'public', 'created', 'updated', 'source', 'derived'
   ];
 
@@ -314,6 +314,7 @@
       state.access = info;
       saveConfig(cfg);
       saveToken(token, $('cfgRemember').checked);
+      if (Store) Store.persist(true);
 
       $('gate').hidden = true;
       $('work').hidden = false;
@@ -695,6 +696,12 @@
       var ta = el('textarea');
       ta.value = entry.text || '';
       ta.placeholder = 'the words';
+      /* A note kept as a file in the vault: the file is the note and
+         this is only its opening, so it is edited on the canvas. */
+      if (entry.note) {
+        ta.readOnly = true;
+        return labelled('text', ta, 'The opening of ' + entry.note + '. Edit the note itself on the canvas, or in Obsidian.');
+      }
       ta.addEventListener('input', function () { entry.text = ta.value; touched(); });
       return labelled('text', ta, 'Line breaks are kept exactly as typed.');
     }

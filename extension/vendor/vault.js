@@ -23,6 +23,13 @@
    A delete is a tombstone until it is pushed: the local copy keeps
    `__deleted` and `__dirty`, so a pull cannot bring it back, and the
    push drops it \u2014 and the files only it used \u2014 from both repos.
+
+   Notes (lib/notes.js) are files: a note of its own goes wherever
+   its entry goes, like a picture; a note on another entry
+   (notes/on/<id>.md) only ever goes to the vault. Before a note file
+   is written, the vault's copy is checked against the one this
+   device last read: if it moved (another device, Obsidian), ours is
+   written beside it as a conflict copy, never over it.
    ------------------------------------------------------------------ */
 (function (global) {
   'use strict';
@@ -191,29 +198,35 @@
         });
       });
 
-      return Store.entries.all().then(function (local) {
-        var mine = new Map(local.map(function (e) { return [e.id, e]; }));
-        var writes = [];
-        remote.forEach(function (row, id) {
-          var held = mine.get(id);
-          if (held && held.__dirty) return;
-          writes.push(row);
-        });
-        var removals = local.filter(function (e) {
-          return !e.__dirty && !remote.has(e.id);
-        });
-        return Store.entries.bulkPut(writes)
-          .then(function () {
-            return Promise.all(removals.map(function (e) { return Store.entries.remove(e.id); }));
-          })
-          .then(function () { return Store.meta.set('order', order); })
+      return Store.entries.mergeRemote(remote).then(function (merged) {
+        return Store.meta.set('order', order)
           .then(function () { return pullSpaces(); })
+          .then(function () { return pullListings(); })
           .then(function () { return Store.meta.set('pulledAt', Schema.nowIso()); })
           .then(function () {
-            return { total: remote.size, updated: writes.length, removed: removals.length };
+            return { total: remote.size, updated: merged.updated, removed: merged.removed };
           });
       });
     });
+  }
+
+  /* What the vault holds besides entries: its note files with their
+     shas (which notes exist, which changed elsewhere), and anything
+     waiting in inbox/ (lib/inbox.js turns those into entries). */
+  function pullListings() {
+    var c = vaultClient();
+    if (!c || !signedIn()) return Promise.resolve();
+    return Promise.all([
+      c.listTree('notes').then(function (list) {
+        var map = {};
+        list.forEach(function (f) { if (/\.md$/i.test(f.path)) map[f.path] = f.sha; });
+        return Store.meta.set('noteFiles', map);
+      }),
+      c.listDir('inbox').then(function (list) {
+        return Store.meta.set('inboxFiles', list.filter(function (f) { return f.type === 'file'; })
+          .map(function (f) { return { path: f.path, sha: f.sha, size: f.size }; }));
+      })
+    ]).catch(function (err) { console.warn('[closet] vault listings not read', err); });
   }
 
   /* ---------------- push ---------------- */
@@ -252,11 +265,21 @@
       (d.srcset || []).forEach(function (w) { out.push(p.replace(/\.[^.]+$/, '') + '@' + w + '.webp'); });
     });
     if (d.favicon && /^\/?uploads\//.test(d.favicon)) out.push(d.favicon.replace(/^\//, ''));
+    /* A note of its own is its file: published with the entry, taken
+       off the site with it. (A note ON an entry is not the entry's,
+       and never leaves the vault.) */
+    if (isNoteFile(entry.note)) out.push(String(entry.note).replace(/^\//, ''));
     /* Not d.content, nor its pictures under uploads/content/: an
        archived copy of someone else's article stays in the vault,
        published entry or not. */
     return out;
   }
+
+  function isNoteFile(p) {
+    p = String(p || '').replace(/^\//, '');
+    return /^notes\/.+\.md$/i.test(p) && p.indexOf('notes/on/') !== 0;
+  }
+  function isAnnotationFile(p) { return /^notes\/on\/[^/]+\.md$/i.test(String(p || '').replace(/^\//, '')); }
 
   /* Files only the vault ever receives: an article's text archived
      in the browser at save time (the extension), committed with its
@@ -313,12 +336,15 @@
   function pushTo(target, changed, staged, vaultClient, opts) {
     opts = opts || {};
     var c = target.client;
+    /* Files that go with this commit whatever the entries do: notes
+       on entries, and inbox files now entries (vault only). */
+    var extra = target.name === 'vault' ? (opts.extra || []) : [];
     var branch = config().branch;
     var accepted = changed.filter(function (e) { return !e.__deleted && target.accepts(e); });
     var withdrawn = changed.filter(function (e) { return e.__deleted || !target.accepts(e); });
 
     function attempt(n) {
-      return c.headSha(branch).then(function (head) {
+      return (opts.head ? Promise.resolve(opts.head) : c.headSha(branch)).then(function (head) {
         return c.readFile(FILE, head).then(function (file) {
           /* A new vault starts as a copy of the site, so it holds
              everything from its first push. (Their images stay on the
@@ -359,7 +385,10 @@
           }
 
           var text = serialise(rows, original);
-          if (text === original) return { commit: null, entries: 0, files: 0 };
+          var fileEdits = accepted.some(function (e) {
+            return filesOf(e).concat(vaultFilesOf(e)).some(function (p) { return staged.has(p); });
+          });
+          if (text === original && !extra.length && !fileEdits) return { commit: null, entries: 0, files: 0 };
 
           /* Unpublishing takes the entry's files off the public site
              too, unless something still published uses them. */
@@ -371,19 +400,24 @@
               if (!stillUsed.has(p) && orphans.indexOf(p) < 0) orphans.push(p);
             });
           });
-          var removals = Promise.all(orphans.map(function (p) {
+          var gone = orphans.concat(extra.filter(function (f) { return f.remove; }).map(function (f) { return f.path; }));
+          var removals = Promise.all(gone.map(function (p) {
             return c.exists(p, head).then(function (yes) { return yes ? { path: p, remove: true } : null; });
           }));
+          var adds = Promise.all(extra.filter(function (f) { return !f.remove; }).map(function (f) {
+            return blobToBase64(f.blob).then(function (b64) { return { path: f.path, base64: b64 }; });
+          }));
 
-          return Promise.all([gatherFiles(target, accepted, staged, vaultClient, opts.siteClient), removals]).then(function (r) {
-            var files = r[0].concat(r[1].filter(Boolean));
+          return Promise.all([gatherFiles(target, accepted, staged, vaultClient, opts.siteClient), removals, adds]).then(function (r) {
+            var files = r[0].concat(r[1].filter(Boolean), r[2]);
+            if (!files.length && text === original) return { commit: null, entries: 0, files: 0 };
             var n = accepted.length + withdrawn.length;
             return c.commitFiles({
-              message: 'closet: ' + n + (n === 1 ? ' change' : ' changes') +
+              message: 'closet: ' + (n ? n + (n === 1 ? ' change' : ' changes') : 'notes') +
                 (files.length ? ', ' + files.length + (files.length === 1 ? ' file' : ' files') : ''),
               branch: branch,
               expectHeadSha: head,
-              files: files.concat([{ path: FILE, text: text }])
+              files: files.concat(text === original ? [] : [{ path: FILE, text: text }])
             }).then(function (commit) {
               return { commit: commit.sha, entries: n, files: files.length };
             });
@@ -391,8 +425,11 @@
         });
       }).catch(function (err) {
         /* 409: moved before we started. 422: moved before the ref
-           update ("not a fast forward"). Either way, read again. */
-        if ((err.status === 409 || err.status === 422) && n < RETRIES) return attempt(n + 1);
+           update ("not a fast forward"). The vault must also recheck notes. */
+        if (err.status === 409 || err.status === 422) {
+          if (opts.head) err.recheckNotes = true;
+          else if (n < RETRIES) return attempt(n + 1);
+        }
         throw err;
       });
     }
@@ -401,18 +438,54 @@
 
   /* opts.order: the full id order to write (the console's reorder). */
   function push(opts) {
-    opts = opts || {};
+    var progress = { conflicts: 0 };
+    function attempt(n) {
+      return pushAttempt(opts || {}, progress).catch(function (err) {
+        if (err.recheckNotes && n < RETRIES) return attempt(n + 1);
+        throw err;
+      });
+    }
+    return attempt(1);
+  }
+
+  function pushAttempt(opts, progress) {
     if (!signedIn()) return Promise.reject(new Error('Not signed in.'));
     var list = targets();
     var vault = list.filter(function (t) { return t.name === 'vault'; })[0] || null;
     var site = list.filter(function (t) { return t.name === 'site'; })[0] || null;
 
-    return checkVault().then(function () {
-      return Promise.all([Store.entries.dirty(), Store.blobs.all()]);
+    var head;
+    function snapshot() {
+      return Promise.all([
+        Store.entries.dirty().then(function (rows) { return rows.filter(function (e) { return !e.__draft; }); }),
+        Store.blobs.all(),
+        Store.meta.get('vaultRemovals', [])
+      ]);
+    }
+    function checkNotes(res, pass) {
+      return settleNotes(res[0], res[1], vault.client, head).then(function (count) {
+        progress.conflicts += count;
+        if (!count) return res;
+        if (pass >= RETRIES) throw new Error('notes are still changing during sync');
+        return snapshot().then(function (latest) { return checkNotes(latest, pass + 1); });
+      });
+    }
+
+    return checkVault().then(snapshot).then(function (res) {
+      if (!vault || (!res[0].length && !res[1].length && !res[2].length && !opts.order)) return res;
+      return vault.client.headSha(config().branch).then(function (sha) {
+        head = sha;
+        return checkNotes(res, 1);
+      });
     }).then(function (res) {
       var dirty = res[0];
       var staged = new Map(res[1].map(function (b) { return [String(b.path).replace(/^\//, ''), b]; }));
-      if (!dirty.length && !opts.order) return { pushed: 0, localOnly: 0 };
+      /* Notes on entries, and inbox files already made into entries:
+         they ride along with the vault's commit. */
+      var extra = !vault ? [] : res[1].filter(function (b) { return isAnnotationFile(b.path); })
+        .map(function (b) { return { path: String(b.path).replace(/^\//, ''), blob: b.blob }; })
+        .concat(res[2].map(function (p) { return { path: p, remove: true }; }));
+      if (!dirty.length && !opts.order && !extra.length) return { pushed: 0, localOnly: 0 };
 
       /* Without a vault there is nowhere private to put these. They
          stay dirty and stay here. A delete always goes, so the site
@@ -421,38 +494,183 @@
         return e.__deleted || Schema.isPublic(e);
       });
       var localOnly = dirty.length - sendable.length;
-      if (!sendable.length && !opts.order) return { pushed: 0, localOnly: localOnly };
+      if (!sendable.length && !opts.order && !extra.length) return { pushed: 0, localOnly: localOnly };
 
-      /* Vault first: if the site commit then fails, nothing published
-         exists that the private copy does not have. */
+      var sentFiles = new Set();
+      sendable.filter(function (e) { return !e.__deleted; }).forEach(function (e) {
+        filesOf(e).concat(vault ? vaultFilesOf(e) : []).forEach(function (p) { sentFiles.add(p); });
+      });
+      extra.forEach(function (f) { if (!f.remove) sentFiles.add(f.path); });
+      var sentBlobs = Array.from(sentFiles).filter(function (p) { return staged.has(p); });
+      var notePaths = sentBlobs.filter(function (p) { return isNoteFile(p) || isAnnotationFile(p); });
+
+      /* Vault first. Remember its note versions even if publishing fails. */
       var results = {};
-      return list.reduce(function (p, t) {
-        return p.then(function () {
-          return pushTo(t, sendable, staged, vault && vault.client, { order: opts.order, siteClient: site && site.client }).then(function (r) {
-            results[t.name] = r;
+      return list.reduce(function (chain, target) {
+        return chain.then(function () {
+          return pushTo(target, sendable, staged, vault && vault.client, {
+            order: opts.order, siteClient: site && site.client, extra: extra,
+            head: target === vault ? head : null
+          }).then(function (result) {
+            results[target.name] = result;
+            if (target === vault) return rememberNotes(notePaths, staged);
           });
         });
       }, Promise.resolve()).then(function () {
-        var gone = sendable.filter(function (e) { return e.__deleted; });
-        var kept = sendable.filter(function (e) { return !e.__deleted; });
-        kept.forEach(function (e) { delete e.__dirty; });
-        var sentFiles = new Set();
-        sendable.forEach(function (e) {
-          filesOf(e).concat(vault ? vaultFilesOf(e) : []).forEach(function (p) { sentFiles.add(p); });
+        if (!vault) return rememberNotes(notePaths, staged);
+      }).then(function () {
+        if (!vault || !res[2].length) return;
+        return Store.meta.update('vaultRemovals', function (queued) {
+          return (queued || []).filter(function (p) { return res[2].indexOf(p) === -1; });
         });
-        return Store.entries.bulkPut(kept)
-          .then(function () {
-            return Promise.all(gone.map(function (e) { return Store.entries.remove(e.id); }));
-          })
-          .then(function () {
-            return Promise.all(Array.from(sentFiles).filter(function (p) { return staged.has(p); })
-              .map(function (p) { return Store.blobs.remove(staged.get(p).path); }));
-          })
-          .then(function () { return Store.meta.set('pushedAt', Schema.nowIso()); })
-          .then(function () {
-            return { pushed: sendable.length, localOnly: localOnly, results: results };
-          });
+      }).then(function () {
+        return Store.finishPush(sendable, sentBlobs.map(function (p) { return staged.get(p); }));
+      }).then(function () {
+        return Store.meta.set('pushedAt', Schema.nowIso());
+      }).then(function () {
+        return { pushed: sendable.length, localOnly: localOnly, results: results, conflicts: progress.conflicts };
       });
+    });
+  }
+
+  /* ---------------- notes: never write over another version ----------------
+     For every note file about to be written, compare the vault's copy
+     with the one this device last read (its base). The same, or not
+     there: write. Moved: keep both. Ours becomes a new note beside it,
+     titled as a conflict; the original keeps the vault's version.
+     Resolves to the number of conflicts. */
+
+  function device() {
+    var key = 'closet.device';
+    var name = '';
+    try { name = localStorage.getItem(key) || ''; } catch (e) {}
+    if (!name) {
+      var ua = (global.navigator && navigator.userAgent) || '';
+      name = /iPhone/.test(ua) ? 'iphone' : /iPad/.test(ua) ? 'ipad' : /Android/.test(ua) ? 'android'
+        : /Mac/.test(ua) ? 'mac' : /Windows/.test(ua) ? 'windows' : /Linux/.test(ua) ? 'linux' : 'device';
+      name += '-' + Math.random().toString(36).slice(2, 5);
+      try { localStorage.setItem(key, name); } catch (e) {}
+    }
+    return name;
+  }
+
+  function settleNotes(dirty, blobs, client, head) {
+    var Notes = global.ClosetNotes;
+    if (!Notes || !client) return Promise.resolve(0);
+    var owned = new Map();
+    dirty.forEach(function (e) { if (!e.__deleted && isNoteFile(e.note)) owned.set(String(e.note).replace(/^\//, ''), e); });
+    var writing = blobs.filter(function (b) {
+      var p = String(b.path).replace(/^\//, '');
+      return isAnnotationFile(p) || owned.has(p);
+    });
+    if (!writing.length) return Promise.resolve(0);
+
+    return Promise.all([client.listTree('notes', head), Notes.bases()]).then(function (r) {
+      var remote = new Map(r[0].map(function (f) { return [f.path, f.sha]; }));
+      var base = r[1];
+      var taken = new Set(remote.keys());
+      blobs.forEach(function (b) { taken.add(String(b.path).replace(/^\//, '')); });
+      var clashes = 0;
+      return writing.reduce(function (chain, blob) {
+        return chain.then(function () {
+          var path = String(blob.path).replace(/^\//, '');
+          var sha = remote.get(path);
+          if (!sha || sha === base[path]) return;
+          return blob.blob.arrayBuffer().then(Notes.gitSha).then(function (stagedSha) {
+            /* A previous push may have committed these bytes before failing. */
+            if (sha === stagedSha) return;
+            return keepBoth(blob, owned, taken, client, Notes, head, sha).then(function (kept) {
+              if (!kept) {
+                var err = new Error('note changed locally during sync');
+                err.recheckNotes = true;
+                throw err;
+              }
+              clashes++;
+            });
+          });
+        });
+      }, Promise.resolve()).then(function () { return clashes; });
+    });
+  }
+
+  function keepBoth(b, owned, taken, client, Notes, head, sha) {
+    var p = String(b.path).replace(/^\//, '');
+    var mine = owned.get(p);
+    var onId = Notes.annotationOf(p);
+    var when = Schema.nowIso().slice(0, 16).replace('T', ' ').replace(':', '-');
+    var stemName = Notes.stem(p) + ' (conflict ' + device() + ' ' + when + ')';
+    var copy = 'notes/' + stemName + '.md';
+    for (var i = 2; taken.has(copy); i++) copy = 'notes/' + stemName + ' ' + i + '.md';
+    taken.add(copy);
+
+    return b.blob.text().then(function (ours) {
+      var body = onId ? ours.replace(/\s*$/, '') + '\n\non [[' + onId + ']]\n' : ours;
+      var now = Schema.nowIso();
+      var entry = {
+        id: Notes.idForPath(copy),
+        type: 'text',
+        title: (onId ? 'note on ' + onId : Schema.entryTitle(mine || {})) + ' (conflict, ' + device() + ')',
+        text: Notes.preview(body),
+        note: copy,
+        tags: mine ? (mine.tags || []).slice() : [],
+        public: false,
+        created: now,
+        updated: now,
+        source: 'conflict',
+        derived: { kind: 'note', conflictOf: onId || (mine && mine.id) || '' },
+        __dirty: true
+      };
+      var blob = new Blob([body], { type: 'text/markdown' });
+      var copyBlob = { path: copy, blob: blob, mime: 'text/markdown', size: blob.size };
+      return client.readRaw(p, head).then(function (theirs) {
+        if (!theirs) throw new Error('could not read the note at the checked revision');
+        return theirs.text();
+      }).then(function (text) {
+        var original = mine && Object.assign({}, mine, {
+          text: Notes.preview(text),
+          derived: Object.assign({}, mine.derived, { noteSha: sha })
+        });
+        return Store.keepNoteConflict(b, mine, copyBlob, entry, original).then(function (kept) {
+          if (!kept) return false;
+          return Promise.all([Notes.keep(p, text, sha), Notes.setBase(p, sha)])
+            .then(function () { return true; });
+        });
+      });
+    });
+  }
+
+  /* After a push: the versions just written are the base for the next
+     edit, and the cache holds them under their real sha. */
+  function rememberNotes(paths, staged) {
+    var Notes = global.ClosetNotes;
+    if (!Notes || !paths.length) return Promise.resolve();
+    return paths.reduce(function (chain, p) {
+      return chain.then(function () {
+        var row = staged.get(p);
+        return row.blob.arrayBuffer().then(function (buf) {
+          return Notes.gitSha(buf).then(function (sha) {
+            return Notes.setBase(p, sha)
+              .then(function () { return Notes.keep(p, new TextDecoder().decode(buf), sha); })
+              .then(function () {
+                return Store.meta.update('noteFiles', function (files) {
+                  files = files || {};
+                  files[p] = sha;
+                  return files;
+                });
+              });
+          });
+        });
+      });
+    }, Promise.resolve());
+  }
+
+  /* Paths to delete from the vault on the next push (inbox files once
+     they are entries; a note on an entry that is gone). */
+  function removeLater(paths) {
+    return Store.meta.update('vaultRemovals', function (list) {
+      list = list || [];
+      (paths || []).forEach(function (p) { if (list.indexOf(p) === -1) list.push(p); });
+      return list;
     });
   }
 
@@ -467,8 +685,15 @@
 
   /* ---------------- status ---------------- */
 
+  function pendingFiles() {
+    return Promise.all([Store.blobs.paths(), Store.meta.get('vaultRemovals', [])]).then(function (r) {
+      return new Set(r[0].filter(isAnnotationFile).concat(r[1])).size;
+    });
+  }
+
   function status() {
-    return Store.entries.all().then(function (all) {
+    return Promise.all([Store.entries.all(), pendingFiles()]).then(function (r) {
+      var all = r[0];
       var cfg = config();
       var dirty = all.filter(function (e) { return e.__dirty; });
       return Promise.all([Store.meta.get('pushedAt'), Store.meta.get('pulledAt')])
@@ -477,11 +702,12 @@
             signedIn: signedIn(),
             config: cfg,
             total: all.length,
-            dirty: dirty.length,
+            dirty: dirty.length + r[1],
             /* Private and unpushable: no vault to receive them. */
             localOnly: cfg.vault ? 0 : dirty.filter(function (e) {
               return !e.__deleted && !Schema.isPublic(e);
-            }).length,
+            }).length + r[1],
+            storageUnprotected: Store.persistent() === false,
             pushedAt: t[0] || null,
             pulledAt: t[1] || null
           };
@@ -600,12 +826,16 @@
     push: push,
     sync: sync,
     status: status,
+    pendingFiles: pendingFiles,
     touch: touch,
     remove: remove,
     filesOf: filesOf,
     vaultFilesOf: vaultFilesOf,
     vaultClient: vaultClient,
     readPrivate: readPrivate,
+    removeLater: removeLater,
+    isNoteFile: isNoteFile,
+    isAnnotationFile: isAnnotationFile,
     spaces: spaces,
     setSpaces: setSpaces
   };

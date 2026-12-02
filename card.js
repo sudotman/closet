@@ -672,7 +672,12 @@
       /* text, text_link: a sheet of paper. */
       tile.classList.add('tile--paper');
       var note = el('div', 'tile__note');
-      var text = String(entry.text || '');
+      /* Markdown shown as what it says: no # or ** on the paper. */
+      var text = String(entry.text || '')
+        .replace(/^#{1,6}\s+/gm, '')
+        .replace(/\*\*([^*\n]+)\*\*|__([^_\n]+)__/g, '$1$2')
+        .replace(/^(\s*)[-*+]\s+\[( |x|X)\]\s+/gm, function (_, sp, x) { return sp + (x === ' ' ? '☐ ' : '☑ '); })
+        .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, function (_, t, label) { return label || t; });
       /* A human title that is not just the first line gets a line of its own. */
       if (entry.title && text.indexOf(entry.title.replace(/…$/, '')) !== 0) {
         note.appendChild(el('h3', 'tile__note-title', entry.title));
@@ -721,6 +726,12 @@
       sg.title = 'suggested tags waiting';
       flags.appendChild(sg);
     }
+    /* opts.annotated: you wrote a note on it (vault only). */
+    if (opts.annotated) {
+      var an = el('span', 'tile__flag tile__flag--note', 'your note');
+      an.title = 'you wrote a note on this: private, in your vault';
+      flags.appendChild(an);
+    }
     if (flags.childNodes.length) box.appendChild(flags);
 
     if (caption) {
@@ -736,8 +747,23 @@
       tile.appendChild(cap);
     }
 
+    /* opts.snippet: why it matched the search, when that is
+       somewhere the tile does not show (lib/query.js explain). */
+    if (opts.snippet) tile.appendChild(snippetEl(opts.snippet, 'tile__snip'));
+
     tile.setAttribute('aria-label', kind + ': ' + title);
     return tile;
+  }
+
+  function snippetEl(sn, cls) {
+    var p = el('span', cls);
+    p.appendChild(el('span', cls + '-where', sn.label));
+    if (sn.hit || sn.before || sn.after) {
+      p.appendChild(document.createTextNode(' ' + (sn.before || '')));
+      if (sn.hit) p.appendChild(el('mark', cls + '-hit', sn.hit));
+      p.appendChild(document.createTextNode(sn.after || ''));
+    }
+    return p;
   }
 
   /* ==============================================================
@@ -781,7 +807,8 @@
     main.appendChild(el('span', 'row__title', entryTitle(entry)));
     var sub = [siteOf(entry), d.summary || (entry.text && entry.text !== entry.title ? entry.text : '')]
       .filter(Boolean).join(' · ');
-    if (sub) main.appendChild(el('span', 'row__sub', sub.replace(/\s+/g, ' ').slice(0, 180)));
+    if (opts.snippet) main.appendChild(snippetEl(opts.snippet, 'row__snip'));
+    else if (sub) main.appendChild(el('span', 'row__sub', sub.replace(/\s+/g, ' ').slice(0, 180)));
     row.appendChild(main);
 
     var tags = el('span', 'row__tags');

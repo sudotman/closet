@@ -10,10 +10,14 @@
      save       the first tile is a composer; paste or drop anywhere
                 saves at once. A save lands in IndexedDB and returns;
                 the push follows (lib/vault.js)
-     sync       pull on open, push a moment after any change
+     sync       pull on open, push a moment after any change; then
+                whatever waits in the vault's inbox/ (lib/inbox.js)
+     notes      which notes exist (lib/notes.js), and what links to
+                what, for "linked from"
 
-   The detail view, spaces, resurface and the sync chip are in
-   panels.js, which talks to this file through window.ClosetCanvas.
+   The detail view (with the note editor), spaces, resurface and the
+   sync chip are in panels.js, which talks to this file through
+   window.ClosetCanvas.
    ------------------------------------------------------------------ */
 (function () {
   'use strict';
@@ -27,6 +31,10 @@
   var Vault = window.ClosetVault;
   var Offline = window.ClosetOffline;
   var Capture = window.ClosetCapture;
+  var Notes = window.ClosetNotes;
+  var Inbox = window.ClosetInbox;
+  var Meaning = window.ClosetMeaning;
+  var Import = window.ClosetImport;
   var Panels = function () { return window.ClosetPanels || null; };
 
   var wallEl    = $('wall');
@@ -78,7 +86,14 @@
     activeUid: null,      // held by the keyboard
     fresh: new Set(),     // ids saved this session, for the glow
     kinds: [],            // [{ key, label, n }] for the chips
-    tagCounts: new Map()
+    tagCounts: new Map(),
+    noteFiles: {},        // the vault's note files at the last pull: path → sha
+    annotated: new Set(), // ids with a note of yours on them (notes/on/<id>.md)
+    noteIndex: null,      // CI's index/notes.json: links in notes on entries
+    localLinks: {},       // the same, for notes on entries written here since
+    backlinks: null,      // target id → [{ id, on }], worked out when asked
+    fulltext: null,       // CI's index/words.json, loaded on the first search
+    meaning: null         // { text, map } from lib/meaning.js, for this query
   };
 
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -135,7 +150,18 @@
 
   function signature(e) {
     return JSON.stringify(Schema.compact(e)) + (e.__dirty ? '*' : '') + (state.signedIn ? 's' : '') +
-      '|' + highlightCount(e) + (readableOffline(e) ? 'o' : '');
+      '|' + highlightCount(e) + (readableOffline(e) ? 'o' : '') + (state.annotated.has(e.id) ? 'n' : '');
+  }
+
+  /* Why this entry is on the wall for the search that is on, when the
+     tile would not show it. */
+  function snippetFor(e) {
+    if (!state.compiled || !state.compiled.words || !state.compiled.words.length) return null;
+    /* Found by meaning alone: no word of the search is in it. */
+    if (state.meaning && state.meaning.only && state.meaning.only.has(e.id)) {
+      return { label: 'close in meaning', before: '', hit: '', after: '' };
+    }
+    return Query.explain(e, state.compiled);
   }
 
   function highlightCount(e) {
@@ -151,7 +177,8 @@
   /* The tile (or row) for an entry: the same element every time,
      until the entry changes, so its picture loads once. */
   function elementFor(entry, which) {
-    var sig = signature(entry);
+    var snip = snippetFor(entry);
+    var sig = signature(entry) + (snip ? '|' + JSON.stringify(snip) : '');
     var held = wall.els.get(entry.__uid);
     if (!held || held.sig !== sig) {
       held = { sig: sig, tile: null, row: null };
@@ -161,9 +188,10 @@
       var node = which === 'tile'
         ? Card.createTile(entry, {
           suggestions: state.signedIn, showPrivate: state.signedIn,
-          highlights: highlightCount(entry), offline: readableOffline(entry)
+          highlights: highlightCount(entry), offline: readableOffline(entry),
+          annotated: state.annotated.has(entry.id), snippet: snip
         })
-        : Card.createRow(entry, {});
+        : Card.createRow(entry, { snippet: snip });
       node.dataset.uid = entry.__uid;
       node.tabIndex = -1;
       node.setAttribute('role', 'button');
@@ -305,13 +333,17 @@
     var ranked = false;
 
     if (state.query.trim()) {
-      var res = Query.run(state.query, list, { similar: similarMap });
+      var res = Query.run(state.query, list, { similar: similarMap, fulltext: fulltextFor });
       state.compiled = res.query;
       list = res.entries;
       ranked = res.query.ranked;
       if (res.query.pending) {
         /* like: needs the vectors; refresh once they are here. */
         Similar.load().then(function (d) { if (d) refresh(); });
+      }
+      if (res.query.words.length) {
+        loadFulltext();
+        list = withMeaning(res);
       }
     }
 
@@ -348,6 +380,91 @@
 
   function similarMap(id) {
     return Similar ? Similar.similar(id, 30) : null;
+  }
+
+  /* ---- the full text of notes and archived articles ----
+     CI's index/words.json, in the vault only. Read once, the first
+     time a search has words in it, and again after a sync. */
+
+  var fulltextLoading = null;
+
+  function fulltextFor(stem) {
+    var ft = state.fulltext;
+    if (!ft || !Object.prototype.hasOwnProperty.call(ft.words, stem)) return null;
+    var out = new Map();
+    ft.words[stem].forEach(function (i) {
+      var d = ft.docs[i];
+      if (d && !out.has(d[0])) out.set(d[0], d[1]);
+    });
+    return out;
+  }
+
+  function loadFulltext() {
+    if (state.fulltext || fulltextLoading || !state.signedIn || !Vault || !Vault.config().vault) return;
+    fulltextLoading = Vault.readPrivate('index/words.json').then(function (blob) {
+      return blob ? blob.text() : null;
+    }).then(function (text) {
+      state.fulltext = text ? JSON.parse(text) : { docs: [], words: {} };
+      if (state.query.trim()) refresh({ keepScroll: true, top: false });
+    }).catch(function (err) {
+      console.warn('[closet] no word index', err);
+    }).then(function () { fulltextLoading = null; });
+  }
+
+  /* ---- search by meaning (lib/meaning.js) ----
+     Once turned on, every search with words in it is also compared by
+     meaning: things matched both ways rise, and things close in
+     meaning that share no word follow the word matches. */
+
+  var meaningSoon = debounce(function () { runMeaning(); }, 350);
+
+  function plainWords(q) {
+    return Query.tokens(q).filter(function (t) { return !t.key && !t.neg; })
+      .map(function (t) { return t.value; }).join(' ').trim();
+  }
+
+  /* Keep every filter and exclusion when adding semantic matches. */
+  function filtersOnly(q) {
+    return Query.tokens(q).filter(function (t) { return t.key || t.neg; }).map(function (t) {
+      var v = t.phrase || /\s/.test(t.value) ? '"' + t.value + '"' : t.value;
+      return (t.neg ? '-' : '') + (t.key ? t.key + ':' : '') + v;
+    }).join(' ');
+  }
+
+  function runMeaning() {
+    var text = plainWords(state.query);
+    if (!text || !Meaning || !Meaning.wanted()) return;
+    if (state.meaning && state.meaning.text === text) return;
+    Meaning.search(text).then(function (map) {
+      if (plainWords(state.query) !== text) return;
+      state.meaning = { text: text, map: map, only: null };
+      refresh({ keepScroll: true, top: false });
+    }).catch(function (err) {
+      notify('search by meaning did not load: ' + (err.message || err), 'bad', 5000);
+    });
+  }
+
+  function withMeaning(res) {
+    var text = plainWords(state.query);
+    if (!Meaning || !Meaning.wanted() || !text) return res.entries;
+    if (!state.meaning || state.meaning.text !== text) { meaningSoon(); return res.entries; }
+    var sims = state.meaning.map;
+    var scored = res.scores.map(function (x) {
+      return { e: x.e, s: x.s + (sims.get(x.e.id) || 0) * 15, i: x.i };
+    });
+    var have = new Set(res.entries.map(function (e) { return e.id; }));
+    var only = new Set();
+    var f = filtersOnly(state.query);
+    var allowed = f ? new Set(Query.run(f, state.entries, { similar: similarMap }).entries.map(function (e) { return e.id; })) : null;
+    state.entries.forEach(function (e, i) {
+      var sim = sims.get(e.id);
+      if (sim == null || have.has(e.id) || (allowed && !allowed.has(e.id))) return;
+      only.add(e.id);
+      scored.push({ e: e, s: sim * 15, i: i });
+    });
+    state.meaning.only = only;
+    scored.sort(function (a, b) { return b.s - a.s || a.i - b.i; });
+    return scored.map(function (x) { return x.e; });
   }
 
   /* opts.keepScroll  stay where you are (an edit, a sync) */
@@ -603,6 +720,7 @@
     }
     if (!canSave()) { notify('sign in to save here', 'bad'); return Promise.resolve([]); }
 
+    Store.persist().then(paintSync);
     return Capture.save(entries, res.blobs || []).then(function (saved) {
       saved.forEach(function (e) { state.fresh.add(e.id); });
       setEntries(state.entries.concat(saved));
@@ -755,12 +873,23 @@
       else { addField.value = ''; paintComposer(); addField.blur(); }
     });
     $('addScrim').addEventListener('click', closeSheet);
-    $('addFile').addEventListener('change', function () {
-      var input = $('addFile');
-      saveFiles(input.files).then(function (saved) {
-        input.value = '';
-        if (saved.length && addEl.classList.contains('is-sheet')) closeSheet();
+    ['addFile', 'addCamera'].forEach(function (id) {
+      $(id).addEventListener('change', function () {
+        var input = $(id);
+        saveFiles(input.files).then(function (saved) {
+          input.value = '';
+          if (saved.length && addEl.classList.contains('is-sheet')) closeSheet();
+        });
       });
+    });
+    /* What is typed so far, opened as a note to keep writing. */
+    $('addWrite').addEventListener('click', function () {
+      var text = addField.value;
+      addField.value = '';
+      paintComposer();
+      try { sessionStorage.removeItem('closet.draft'); } catch (e) {}
+      if (addEl.classList.contains('is-sheet')) closeSheet();
+      newNote(text);
     });
 
     /* Phones have no ⌘V outside a text field: a button reads the
@@ -896,6 +1025,7 @@
   /* Change one entry: `fn` mutates it. Saved locally, then pushed. */
   function updateEntry(entry, fn) {
     if (!canEdit()) return Promise.reject(new Error('sign in to edit'));
+    Store.persist().then(paintSync);
     fn(entry);
     Schema.normalise(entry);
     entry.updated = Schema.nowIso();
@@ -911,7 +1041,13 @@
 
   function deleteEntry(entry) {
     if (!canEdit()) return Promise.reject(new Error('sign in to delete'));
-    return Vault.remove(storable(entry)).then(function () {
+    /* Your note on it goes with it. */
+    var on = Notes ? Notes.annotationPath(entry.id) : '';
+    var dropNote = on && state.annotated.has(entry.id)
+      ? Vault.removeLater([on]).then(function () { state.annotated.delete(entry.id); })
+      : Promise.resolve();
+    if (on && Store) Store.blobs.remove(on).catch(function () {});
+    return dropNote.then(function () { return Vault.remove(storable(entry)); }).then(function () {
       setEntries(state.entries.filter(function (e) { return e !== entry; }));
       if (state.activeUid === entry.__uid) state.activeUid = null;
       countFacets();
@@ -922,7 +1058,7 @@
 
   /* ---------------- sync ---------------- */
 
-  var sync = { busy: false, again: false, error: null, last: null, timer: null };
+  var sync = { busy: false, again: false, error: null, last: null, timer: null, files: 0, checkingFiles: false };
 
   function schedulePush(wait) {
     if (!state.signedIn) { paintSync(); return; }
@@ -941,14 +1077,38 @@
     sync.error = null;
     paintSync();
     var job = kind === 'sync' ? Vault.sync() : Vault.push();
-    return job.then(function () {
+    return job.then(function (r) {
       sync.last = Date.now();
-      if (kind === 'sync' && Similar) Similar.reset();
+      var pushed = kind === 'sync' ? r && r.pushed : r;
+      if (pushed && pushed.conflicts) {
+        notify(pushed.conflicts === 1
+          ? 'a note changed elsewhere too: both versions kept'
+          : pushed.conflicts + ' notes changed elsewhere too: both versions kept', '', 7000);
+      }
+      if (kind === 'sync') {
+        if (Similar) Similar.reset();
+        state.fulltext = null;
+      }
       return reloadFromStore();
     }).then(function () {
-      /* The newest articles, ready to read with no connection. Not
-         waited on: it can take a while and changes nothing here. */
+      if (kind !== 'sync') return null;
+      /* What a Shortcut or a script dropped in inbox/. */
+      return Inbox ? Inbox.ingest().then(function (made) {
+        if (!made.length) return null;
+        made.forEach(function (e) { state.fresh.add(e.id); });
+        notify(made.length === 1 ? 'saved 1 thing from your inbox' : 'saved ' + made.length + ' things from your inbox', 'ok', 4000);
+        sync.again = true;
+        return reloadFromStore();
+      }).catch(function (err) { console.warn('[closet] inbox', err); }) : null;
+    }).then(function () {
+      if (kind !== 'sync') return null;
+      return loadNoteState(true);
+    }).then(function () {
+      /* The newest articles and notes, ready to read with no
+         connection. Not waited on: it can take a while and changes
+         nothing here. */
       if (kind === 'sync' && Offline) Offline.warm(state.entries);
+      if (kind === 'sync') warmNotes();
     }).catch(function (err) {
       sync.error = err;
       console.warn('[closet] sync failed', err);
@@ -961,11 +1121,18 @@
 
   function paintSync() {
     var P = Panels();
-    if (P && P.paintSync) P.paintSync(syncState());
+    if (!P || !P.paintSync) return;
+    P.paintSync(syncState());
+    if (!state.store || !Vault || sync.checkingFiles) return;
+    sync.checkingFiles = true;
+    Vault.pendingFiles().then(function (count) {
+      sync.files = count;
+      P.paintSync(syncState());
+    }).catch(function () {}).then(function () { sync.checkingFiles = false; });
   }
 
   function syncState() {
-    var dirty = state.entries.filter(function (e) { return e.__dirty; }).length;
+    var dirty = state.entries.filter(function (e) { return e.__dirty && !e.__draft; }).length;
     return {
       signedIn: state.signedIn,
       app: appMode,
@@ -973,7 +1140,8 @@
       vault: state.signedIn && Vault ? Vault.config().vault : '',
       busy: sync.busy,
       error: sync.error,
-      dirty: dirty,
+      dirty: dirty + sync.files,
+      storageUnprotected: state.store && Store.persistent() === false,
       offline: navigator.onLine === false,
       last: sync.last
     };
@@ -1004,6 +1172,7 @@
      ============================================================== */
 
   function showStatus(kind, detail) {
+    delete statusEl.dataset.offer;
     if (!kind) { statusEl.hidden = true; return; }
     statusEl.hidden = false;
     statusBtn.hidden = true;
@@ -1019,6 +1188,14 @@
         : 'nothing carries ' + (state.tags.length > 1 ? 'any of those tags.' : 'that tag.'));
       statusBtn.hidden = false;
       statusBtn.textContent = 'show everything';
+      /* No word matched: offer to look by meaning (a one-off download). */
+      if (Meaning && Meaning.supported() && !Meaning.wanted() && plainWords(state.query)) {
+        statusNote.textContent += ' look for things that mean it instead? it downloads the search model once (' + Meaning.SIZE_MB + ' MB).';
+        statusBtn.textContent = 'search by meaning';
+        statusEl.dataset.offer = 'meaning';
+      } else if (Meaning && Meaning.wanted() && plainWords(state.query) && !state.meaning) {
+        statusNote.textContent = 'looking by meaning…';
+      }
     } else if (kind === 'void') {
       statusLine.textContent = 'the closet is empty';
       statusNote.textContent = canSave() ? 'paste a link, or tap + to save something.' : 'nothing has been published yet.';
@@ -1033,6 +1210,11 @@
 
   statusBtn.addEventListener('click', function () {
     if (statusEl.dataset.kind === 'error') { location.reload(); return; }
+    if (statusEl.dataset.offer === 'meaning') {
+      delete statusEl.dataset.offer;
+      setMeaning(true);
+      return;
+    }
     state.tags = [];
     setQuery('', { now: true });
   });
@@ -1075,7 +1257,8 @@
 
   function paintSegs() {
     var theme = document.documentElement.dataset.theme || 'auto';
-    [['#viewSeg', 'view', state.view], ['#sortSeg', 'sort', state.sort], ['#themeSeg', 'theme', theme]]
+    var meaning = Meaning && Meaning.wanted() ? 'on' : 'off';
+    [['#viewSeg', 'view', state.view], ['#sortSeg', 'sort', state.sort], ['#themeSeg', 'theme', theme], ['#meaningSeg', 'meaning', meaning]]
       .forEach(function (s) {
         document.querySelectorAll(s[0] + ' button').forEach(function (b) {
           var on = b.dataset[s[1]] === s[2];
@@ -1083,6 +1266,23 @@
           b.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
       });
+  }
+
+  function setMeaning(on) {
+    if (!Meaning) return;
+    Meaning.want(on);
+    state.meaning = null;
+    paintSegs();
+    if (!on) { refresh({ keepScroll: true }); return; }
+    notify('loading the search model, once (' + Meaning.SIZE_MB + ' MB)…', '', 8000);
+    Meaning.load().then(function () {
+      notify('search by meaning is on', 'ok', 2500);
+      refresh({ keepScroll: true });
+    }).catch(function (err) {
+      Meaning.want(false);
+      paintSegs();
+      notify('the search model did not load: ' + (err.message || err), 'bad', 6000);
+    });
   }
 
   function setView(v) {
@@ -1145,6 +1345,22 @@
     document.querySelectorAll('#themeSeg button').forEach(function (b) {
       b.addEventListener('click', function () { setTheme(b.dataset.theme); });
     });
+    document.querySelectorAll('#meaningSeg button').forEach(function (b) {
+      b.addEventListener('click', function () { setMeaning(b.dataset.meaning === 'on'); });
+    });
+    if (!Meaning || !Meaning.supported()) $('meaningGroup').hidden = true;
+    $('importBtn').addEventListener('click', function () {
+      toggleMenu(false);
+      if (!canSave()) { notify('sign in to import', 'bad'); return; }
+      $('importFile').click();
+    });
+    $('importFile').addEventListener('change', function () {
+      var f = $('importFile').files[0];
+      $('importFile').value = '';
+      if (f) startImport(f);
+    });
+    $('importCancel').addEventListener('click', function () { $('importDlg').hidden = true; pendingImport = null; });
+    $('importGo').addEventListener('click', runImport);
 
     menuBtn.addEventListener('click', function (ev) { ev.stopPropagation(); toggleMenu(); });
     document.addEventListener('click', function (ev) {
@@ -1305,6 +1521,8 @@
 
   window.addEventListener('keydown', function (e) {
     var mod = e.ctrlKey || e.metaKey;
+    var P1 = Panels();
+    if (P1 && P1.isOpen()) return;   /* the open entry has the keys */
 
     if (mod && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); focusSearch(); return; }
 
@@ -1334,6 +1552,7 @@
       case '?': e.preventDefault(); toggleSheet(); return;
     }
     if (e.key === 'n' && canSave()) { e.preventDefault(); focusComposer(); return; }
+    if (e.key === 'w' && canEdit()) { e.preventDefault(); newNote(''); return; }
     if (e.key === 'r') { e.preventDefault(); var P = Panels(); if (P) P.resurface(); return; }
     if (e.key === 'v') { e.preventDefault(); setView(state.view === 'grid' ? 'list' : 'grid'); return; }
 
@@ -1431,6 +1650,211 @@
     wall.els.forEach(function (_, uid) { if (!live.has(uid)) wall.els.delete(uid); });
     state.entries = next;
     state.highlights = Schema.highlights(next);
+    state.backlinks = null;
+    linkResolver = null;
+  }
+
+  /* ==============================================================
+     notes
+     ============================================================== */
+
+  var linkResolver = null;
+  function resolver() {
+    if (!linkResolver && Notes) linkResolver = Notes.resolver(state.entries);
+    return linkResolver;
+  }
+
+  /* Which notes exist and what notes on entries link to: from the
+     last pull, plus CI's index/notes.json (vault) when `fresh`. */
+  function loadNoteState(fresh) {
+    if (!state.store || !Notes) return Promise.resolve();
+    return Promise.all([
+      Store.meta.get('noteFiles', {}),
+      Store.meta.get('notesIndex', null),
+      Store.meta.get('annotationLinks', {})
+    ]).then(function (r) {
+      state.noteFiles = r[0] || {};
+      state.noteIndex = r[1];
+      state.localLinks = r[2] || {};
+      var before = state.annotated.size;
+      state.annotated = new Set(Object.keys(state.noteFiles).map(Notes.annotationOf).filter(Boolean));
+      return Store.blobs.all().then(function (rows) {
+        rows.forEach(function (b) { var id = Notes.annotationOf(b.path); if (id) state.annotated.add(id); });
+      }).then(function () {
+        state.backlinks = null;
+        if (state.annotated.size !== before) refresh({ keepScroll: true, top: false });
+        if (!fresh || !state.signedIn || !Vault.config().vault) return null;
+        return Vault.readPrivate('index/notes.json').then(function (blob) {
+          return blob ? blob.text() : null;
+        }).then(function (text) {
+          if (!text) return null;
+          state.noteIndex = JSON.parse(text);
+          state.backlinks = null;
+          return Store.meta.set('notesIndex', state.noteIndex);
+        }).catch(function (err) { console.warn('[closet] no notes index', err); });
+      });
+    });
+  }
+
+  /* target id → [{ id, on }]: what links here. `on` marks your note
+     on that entry rather than the entry itself. */
+  function backlinks(id) {
+    if (!state.backlinks) {
+      var map = new Map();
+      var add = function (to, from, on) {
+        if (!to || to === from) return;
+        if (!map.has(to)) map.set(to, []);
+        var list = map.get(to);
+        if (!list.some(function (x) { return x.id === from && x.on === on; })) list.push({ id: from, on: on });
+      };
+      var resolve = resolver();
+      state.entries.forEach(function (e) {
+        var d = e.derived || {};
+        (d.links || []).forEach(function (to) { add(to, e.id, false); });
+        if (!e.note && e.text && e.text.indexOf('[[') !== -1 && Notes) {
+          Notes.linkIds(e.text, resolve).forEach(function (to) { add(to, e.id, false); });
+        }
+      });
+      var ann = Object.assign({}, (state.noteIndex && state.noteIndex.annotations) || {});
+      Object.keys(state.localLinks).forEach(function (k) { ann[k] = { links: state.localLinks[k] }; });
+      Object.keys(ann).forEach(function (from) {
+        if (!state.annotated.has(from)) return;
+        (ann[from].links || []).forEach(function (to) { add(to, from, true); });
+      });
+      state.backlinks = map;
+    }
+    return state.backlinks.get(id) || [];
+  }
+
+  /* A note on an entry was written or cleared here. */
+  function annotationSaved(id, text) {
+    if (!Notes) return Promise.resolve();
+    Store.persist().then(paintSync);
+    if (text) state.annotated.add(id); else state.annotated.delete(id);
+    state.localLinks[id] = text ? Notes.linkIds(text, resolver()) : [];
+    state.backlinks = null;
+    return Store.meta.set('annotationLinks', state.localLinks).then(function () {
+      refresh({ keepScroll: true, top: false });
+      schedulePush();
+    });
+  }
+
+  /* The newest notes, read ahead so they open with no connection. */
+  function warmNotes() {
+    if (!Notes || !state.signedIn || !Vault.config().vault) return;
+    var list = state.entries.filter(function (e) { return e.note; })
+      .sort(function (a, b) { return String(b.updated || '').localeCompare(String(a.updated || '')); })
+      .slice(0, 20).map(function (e) { return e.note; });
+    Object.keys(state.noteFiles).filter(function (p) { return Notes.isAnnotation(p); }).slice(0, 40)
+      .forEach(function (p) { list.push(p); });
+    list.reduce(function (chain, p) {
+      return chain.then(function (go) {
+        if (!go) return false;
+        return Notes.read(p, { prefetch: true }).then(function () { return true; }, function () { return false; });
+      });
+    }, Promise.resolve(true));
+  }
+
+  /* A new note, open to write in. It is kept only once something is
+     written in it (an empty one is dropped when closed). */
+  function newNote(text) {
+    if (!canEdit()) { notify('sign in to write notes', 'bad'); return; }
+    var now = Schema.nowIso();
+    var body = String(text || '');
+    var entry = {
+      id: Capture.makeId(body.trim() ? body.split('\n')[0].replace(/^#+\s*/, '') : 'note'),
+      type: 'text',
+      title: '',
+      text: body,
+      tags: [],
+      public: false,
+      created: now,
+      updated: now,
+      source: 'canvas',
+      derived: { kind: 'note' },
+      __dirty: true,
+      __draft: !body.trim()
+    };
+    Store.entries.put(storable(entry)).then(function () {
+      state.fresh.add(entry.id);
+      setEntries(state.entries.concat([entry]));
+      countFacets();
+      refresh({ keepScroll: true, top: false });
+      openEntry(entry, { write: true, body: body });
+      if (body.trim()) schedulePush(4000);
+    });
+  }
+
+  /* Closing an empty new note: it was never anything. */
+  function dropDraft(entry) {
+    if (!entry || !entry.__draft) return Promise.resolve(false);
+    return Store.entries.remove(entry.id).then(function () {
+      setEntries(state.entries.filter(function (e) { return e.id !== entry.id; }));
+      countFacets();
+      refresh({ keepScroll: true, top: false });
+      return true;
+    });
+  }
+
+  /* ==============================================================
+     import (lib/import.js)
+     ============================================================== */
+
+  var pendingImport = null;
+
+  function startImport(file) {
+    Import.read(file).then(function (got) {
+      var plan = Import.plan(got.items, state.entries, got.format);
+      pendingImport = { plan: plan, label: got.label };
+      var n = plan.entries.length;
+      $('importTitle').textContent = n
+        ? 'import ' + n.toLocaleString() + (n === 1 ? ' thing' : ' things') + ' from ' + got.label
+        : 'nothing new in that file';
+      var bits = [];
+      if (plan.skipped) bits.push(plan.skipped.toLocaleString() + ' already here or empty, skipped');
+      if (plan.notes.length) {
+        bits.push(Vault.config().vault
+          ? plan.notes.length + ' with your notes, kept as notes on them'
+          : plan.notes.length + ' notes left behind: there is no vault to keep them');
+      }
+      bits.push('they keep the dates they were first saved, and stay private.');
+      if (n > 20) {
+        bits.push('CI then reads each one: with the Claude key that is about $' +
+          Math.max(0.01, n * 0.0002).toFixed(2) + ', over ' + Math.max(1, Math.ceil(n / 400)) + ' run' + (n > 400 ? 's' : '') + '.');
+      }
+      $('importNote').textContent = bits.join(' · ');
+      $('importGo').hidden = !n;
+      $('importDlg').hidden = false;
+      $('importGo').focus();
+    }).catch(function (err) { notify(err.message || 'could not read that file', 'bad', 6000); });
+  }
+
+  function runImport() {
+    var job = pendingImport;
+    pendingImport = null;
+    $('importDlg').hidden = true;
+    if (!job || !job.plan.entries.length) return;
+    var plan = job.plan;
+    var keepNotes = Notes && Vault.config().vault;
+    Store.persist().then(paintSync);
+    notify('importing ' + plan.entries.length.toLocaleString() + '…', '', 4000);
+    var batches = [];
+    for (var i = 0; i < plan.entries.length; i += 250) batches.push(plan.entries.slice(i, i + 250));
+    batches.reduce(function (chain, batch) {
+      return chain.then(function () { return Capture.save(batch, []); });
+    }, Promise.resolve()).then(function () {
+      if (!keepNotes || !plan.notes.length) return null;
+      return plan.notes.reduce(function (chain, n) {
+        return chain.then(function () { return Notes.write(Notes.annotationPath(n.id), n.text); });
+      }, Promise.resolve());
+    }).then(function () {
+      return reloadFromStore();
+    }).then(function () {
+      return loadNoteState(false);
+    }).then(function () {
+      schedulePush(1500);
+      notify('imported ' + plan.entries.length.toLocaleString() + ' from ' + job.label, 'ok', 5000);
+    }).catch(function (err) { notify(err.message || 'the import stopped', 'bad', 6000); });
   }
 
   function reloadFromStore() {
@@ -1465,6 +1889,7 @@
 
     state.store = await storeUsable();
     state.signedIn = !!(state.store && Vault && Vault.signedIn());
+    if (state.store) Store.checkPersistence().then(paintSync);
     document.documentElement.classList.toggle('is-signed-in', state.signedIn);
 
     var list = [];
@@ -1482,6 +1907,7 @@
 
     setEntries(list);
     countFacets();
+    if (state.signedIn) await loadNoteState(false);
     await applyPinnedSpace();
     showStatus(null);
     refresh({ top: false });
@@ -1555,7 +1981,16 @@
       return found ? state.entries.find(function (e) { return e.id === found; }) || null : null;
     },
     match: function (q) { return Query.run(q, state.entries, { similar: similarMap }).entries; },
-    knownTags: function () { return Array.from(state.tagCounts.keys()).sort(); }
+    knownTags: function () { return Array.from(state.tagCounts.keys()).sort(); },
+    /* notes */
+    resolver: resolver,
+    backlinks: backlinks,
+    annotated: function (id) { return state.annotated.has(id); },
+    annotationSaved: annotationSaved,
+    noteFiles: function () { return state.noteFiles; },
+    hasVault: function () { return !!(state.signedIn && Vault && Vault.config().vault); },
+    newNote: newNote,
+    dropDraft: dropDraft
   };
 
   if (document.readyState === 'loading') {

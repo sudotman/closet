@@ -3,9 +3,13 @@
    Everything on the canvas that is not the wall itself:
 
      detail       one thing, open: itself on the left (the picture,
-                  the video, the note to edit, the archived article)
+                  the video, the note to write, the archived article)
                   and what is known about it on the right: title,
-                  tags and suggestions, published or private, facts
+                  tags and suggestions, your note on it, what links
+                  to it, published or private, facts
+     notes        a note is markdown (lib/notes.js): written in a
+                  plain text box, read rendered, with [[links]] to
+                  anything, offered as you type
      spaces       saved searches; one can be pinned to open first
      resurface    old things one at a time, least recently seen first
      sync chip    the state of this browser against GitHub
@@ -21,6 +25,7 @@
   var Card = window.ClosetCard;
   var Schema = window.ClosetSchema;
   var Vault = window.ClosetVault;
+  var Notes = window.ClosetNotes;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -110,6 +115,10 @@
       kind = 'ok'; label = 'synced';
       title = 'in sync' + (s.vault ? ' with ' + s.vault + ' and the site' : ' with the site (no vault: private things stay here)') +
         (s.last ? ' · ' + ago(new Date(s.last).toISOString()) : '');
+    }
+    if (s.dirty && s.storageUnprotected) {
+      label += ' \u00b7 storage unprotected';
+      title += ' Your browser may clear unpushed work.';
     }
     chip.dataset.kind = kind;
     text.textContent = label;
@@ -210,9 +219,12 @@
     id: null,
     pushed: false,      // we added a history entry, so back closes us
     confirm: false,     // delete asked once
-    reading: false
+    reading: false,
+    opts: null          // how it was opened: { write, body } for a new note
   };
   var texts = new Map();
+  var bodies = new Map();     // note id → its text as last typed or read
+  var annoTexts = new Map();  // entry id → your note on it, as last typed or read
 
   function current() { return detail.id ? C().byId(detail.id) : null; }
   function isOpen() { return !$('detail').hidden; }
@@ -220,8 +232,11 @@
   function open(entry, opts) {
     opts = opts || {};
     var was = isOpen();
+    var leaving = detail.id && detail.id !== entry.id ? current() : null;
     detail.id = entry.id;
     detail.confirm = false;
+    detail.opts = opts;
+    if (leaving) dropIfEmpty(leaving);
     paintDetail();
     $('detail').hidden = false;
     document.documentElement.classList.add('has-detail');
@@ -240,9 +255,17 @@
     if (!was) $('detailClose').focus({ preventScroll: true });
   }
 
+  /* A new note nobody wrote in is not kept. */
+  function dropIfEmpty(entry) {
+    if (entry && entry.__draft && !String(bodies.get(entry.id) || '').trim() && C().dropDraft) C().dropDraft(entry);
+  }
+
   function close(fromPop) {
     if (!isOpen()) return;
     var id = detail.id;
+    var a = document.activeElement;
+    if (a && $('detail').contains(a)) a.blur();   /* saves what was being typed */
+    dropIfEmpty(current());
     $('detail').hidden = true;
     $('detailStage').innerHTML = '';   /* stops a playing video */
     document.documentElement.classList.remove('has-detail');
@@ -399,6 +422,11 @@
       return;
     }
 
+    if ((rt === 'text' || rt === 'text_link') && Notes) {
+      stage.appendChild(noteStage(entry, rt));
+      return;
+    }
+
     if (rt === 'text' || rt === 'text_link' || rt === 'quote') {
       var sheet = el('div', 'd-sheet' + (rt === 'quote' ? ' d-sheet--quote' : ''));
       if (edit) {
@@ -462,6 +490,326 @@
       page.appendChild(body);
       loadReader(entry, body);
     }
+  }
+
+  /* ---------------- a note: write it, read it ---------------- */
+
+  function firstLineOf(text) {
+    var line = String(text || '').replace(/^\s+/, '').split('\n')[0].replace(/^#+\s*/, '').trim();
+    return line.length > 64 ? line.slice(0, 60).replace(/\s+\S*$/, '') + '…' : line;
+  }
+
+  /* Markdown worth reading rendered: structure or links, not just
+     paragraphs. */
+  function looksMarked(text) {
+    return /(^|\n)\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\[\[|\*\*|\]\(/.test(String(text || ''));
+  }
+
+  /* Every note file in use or in the vault, so a new one gets a name
+     of its own. */
+  function takenPaths() {
+    var taken = new Set(Object.keys((C().noteFiles && C().noteFiles()) || {}));
+    C().entries().forEach(function (e) { if (e.note) taken.add(String(e.note).replace(/^\//, '')); });
+    return taken;
+  }
+
+  /* Save a note's text. With a vault it is a file (notes/<slug>.md,
+     named once, from its first line); without one it stays in the
+     entry. Either way the entry keeps the opening and the links. */
+  function saveNote(id, body) {
+    var entry = C().byId(id);
+    if (!entry) return Promise.resolve();
+    bodies.set(id, body);
+    if (entry.__draft && !body.trim()) return Promise.resolve();
+    var resolve = C().resolver ? C().resolver() : null;
+    var links = resolve ? Notes.linkIds(body, resolve).filter(function (x) { return x !== id; }) : [];
+    if (!C().hasVault() && !entry.note) {
+      return C().update(entry, function (x) {
+        x.text = body;
+        x.derived = Object.assign({}, x.derived, { links: links });
+        delete x.__draft;
+      }).catch(function (err) { toast(err.message, 'bad'); });
+    }
+    var path = entry.note || Notes.pathFor(entry.title || firstLineOf(body) || 'note', takenPaths());
+    return Notes.write(path, body).then(function () { return Notes.gitSha(body); }).then(function (sha) {
+      return C().update(entry, function (x) {
+        x.note = path;
+        x.text = Notes.preview(body);
+        x.derived = Object.assign({}, x.derived, { links: links, noteSha: sha });
+        delete x.derived.noteMissing;
+        delete x.__draft;
+      });
+    }).catch(function (err) { toast('the note is not saved: ' + (err.message || err), 'bad', 6000); });
+  }
+
+  /* [[ in a text box offers what to link to. */
+  function wikiAssist(area, pick) {
+    var items = [];
+    var at = 0;
+    var start = -1;
+    function shut() { pick.hidden = true; start = -1; items = []; }
+    function title(e) { return Card.entryTitle(e).replace(/…$/, '').trim(); }
+    function update() {
+      var v = area.value;
+      var caret = area.selectionStart;
+      var open = v.lastIndexOf('[[', caret);
+      var typed = open === -1 ? '' : v.slice(open + 2, caret);
+      if (open === -1 || /\]\]|\n/.test(typed) || typed.length > 60) { shut(); return; }
+      var q = typed.toLowerCase();
+      var list = C().entries().filter(function (e) { return !e.__deleted && !e.__draft && e.id !== detail.id; })
+        .map(function (e) { return { e: e, t: title(e), i: title(e).toLowerCase().indexOf(q) }; })
+        .filter(function (x) { return x.t && x.i !== -1; })
+        .sort(function (a, b) { return a.i - b.i || a.t.length - b.t.length; })
+        .slice(0, 7);
+      if (!list.length) { shut(); return; }
+      start = open;
+      items = list;
+      at = Math.min(at, list.length - 1);
+      paint();
+    }
+    function paint() {
+      pick.innerHTML = '';
+      items.forEach(function (x, i) {
+        var li = el('li', 'wiki-pick__item' + (i === at ? ' is-on' : ''));
+        li.appendChild(el('span', 'wiki-pick__kind', Schema.kindOf(x.e)));
+        li.appendChild(el('span', 'wiki-pick__title', x.t));
+        li.addEventListener('mousedown', function (ev) { ev.preventDefault(); choose(i); });
+        pick.appendChild(li);
+      });
+      pick.hidden = false;
+    }
+    function choose(i) {
+      var x = items[i];
+      if (!x || start < 0) return;
+      var t = x.t.replace(/[\[\]|#]/g, '').trim();
+      var same = C().entries().filter(function (e) { return title(e).toLowerCase() === x.t.toLowerCase(); }).length;
+      var link = same > 1 || !t ? '[[' + x.e.id + '|' + (t || x.e.id) + ']]' : '[[' + t + ']]';
+      var v = area.value;
+      var caret = area.selectionStart;
+      var after = v.slice(caret).replace(/^[^\[\]\n]*\]\]/, '');
+      area.value = v.slice(0, start) + link + after;
+      var pos = start + link.length;
+      area.setSelectionRange(pos, pos);
+      shut();
+      area.dispatchEvent(new Event('input'));
+    }
+    area.addEventListener('input', update);
+    area.addEventListener('click', update);
+    area.addEventListener('keydown', function (ev) {
+      if (pick.hidden) return;
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        at = (at + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        paint();
+      } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+        ev.preventDefault();
+        choose(at);
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        shut();
+      }
+    });
+    area.addEventListener('blur', function () { setTimeout(shut, 150); });
+  }
+
+  function noteStage(entry, rt) {
+    var id = entry.id;
+    var edit = C().canEdit();
+    var opts = detail.opts || {};
+    var d = entry.derived || {};
+    var sheet = el('div', 'd-sheet d-note');
+
+    var bar = el('div', 'd-note__bar');
+    var seg = el('div', 'seg d-note__seg');
+    var writeB = button('', 'write', 'edit the text');
+    var readB = button('', 'read', 'see it rendered, links and all');
+    seg.append(writeB, readB);
+    if (edit) bar.appendChild(seg);
+    var where = el('span', 'd-note__where');
+    if (entry.note) where.textContent = String(entry.note).replace(/^notes\//, '').replace(/\.md$/, '');
+    bar.appendChild(where);
+    sheet.appendChild(bar);
+
+    if (d.conflictOf) {
+      var orig = C().byId(d.conflictOf);
+      var hint = el('p', 'd-note__hint', 'a copy kept because this note changed in two places at once. ');
+      if (orig) hint.appendChild(button('text-btn', 'open the other one', null, function () { open(orig); }));
+      hint.appendChild(document.createTextNode(' keep the one you want, delete the other.'));
+      sheet.appendChild(hint);
+    }
+    if (d.noteMissing) sheet.appendChild(el('p', 'd-note__hint', 'the file of this note is gone from the vault. what is shown is its opening.'));
+
+    var area = el('textarea', 'd-sheet__text d-note__text');
+    area.placeholder = 'write…  [[ links to anything';
+    area.spellcheck = true;
+    area.rows = 6;
+    var pick = el('ul', 'wiki-pick');
+    pick.hidden = true;
+    var write = el('div', 'd-note__write');
+    write.append(area, pick);
+    var view = el('div', 'd-note__view md');
+    sheet.append(write, view);
+
+    if (entry.url) sheet.appendChild(linkButton(entry.url, (entry.linkText || Card.siteOf(entry) || entry.url) + ' ↗', 'd-sheet__link'));
+
+    var body = '';
+    var mode = 'read';
+    function paintView() {
+      view.innerHTML = '';
+      if (!body.trim()) { view.appendChild(el('p', 'd-note__empty', edit ? 'nothing written yet' : '')); return; }
+      Notes.render(view, body, {
+        resolve: C().resolver ? C().resolver() : null,
+        open: function (e) { open(e); },
+        toggle: edit ? function (line) {
+          body = Notes.toggleTask(body, line);
+          area.value = body;
+          saved = body;
+          saveNote(id, body);
+          paintView();
+        } : null
+      });
+    }
+    function setMode(m) {
+      mode = edit ? m : 'read';
+      write.hidden = mode !== 'write';
+      view.hidden = mode !== 'read';
+      writeB.classList.toggle('is-on', mode === 'write');
+      readB.classList.toggle('is-on', mode === 'read');
+      writeB.setAttribute('aria-pressed', mode === 'write' ? 'true' : 'false');
+      readB.setAttribute('aria-pressed', mode === 'read' ? 'true' : 'false');
+      if (mode === 'read') paintView();
+      else requestAnimationFrame(function () { autosize(area); });
+    }
+    writeB.addEventListener('click', function () { setMode('write'); area.focus(); });
+    readB.addEventListener('click', function () { setMode('read'); });
+
+    var timer = null;
+    var saved = null;   /* the text as last saved */
+    function commit() {
+      clearTimeout(timer);
+      if (area.value === saved) return;
+      body = area.value;
+      saved = body;
+      saveNote(id, body);
+    }
+    area.addEventListener('input', function () {
+      autosize(area);
+      bodies.set(id, area.value);
+      clearTimeout(timer);
+      timer = setTimeout(commit, 900);
+    });
+    area.addEventListener('blur', commit);
+    area.addEventListener('keydown', function (ev) {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') { ev.preventDefault(); commit(); setMode('read'); }
+    });
+    if (edit) wikiAssist(area, pick);
+
+    function start(text) {
+      body = text == null ? '' : String(text);
+      area.value = body;
+      bodies.set(id, body);
+      /* A new note (or one handed over from the composer) is saved
+         on its first change or when left, whatever is in it. */
+      saved = entry.__draft || opts.body != null ? null : body;
+      var m = opts.write || !body.trim() ? 'write' : looksMarked(body) ? 'read' : 'write';
+      setMode(m);
+      if (mode === 'write' && (opts.write || entry.__draft)) {
+        requestAnimationFrame(function () {
+          area.focus();
+          area.setSelectionRange(area.value.length, area.value.length);
+        });
+      }
+    }
+
+    if (opts.body != null) start(opts.body);
+    else if (bodies.has(id) && entry.__dirty) start(bodies.get(id));
+    else if (entry.note) {
+      view.appendChild(el('p', 'd-note__empty', 'opening the note…'));
+      write.hidden = true;
+      Notes.read(entry.note).then(function (text) {
+        if (detail.id !== id) return;
+        start(text != null ? text : entry.text || '');
+      }).catch(function (err) {
+        if (detail.id !== id) return;
+        start(entry.text || '');
+        toast('only the opening is here: ' + (err.message || err), 'bad', 5000);
+      });
+    } else start(entry.text || '');
+    return sheet;
+  }
+
+  /* Your note on another entry: private, a file in the vault. */
+  function annotationBox(entry) {
+    var id = entry.id;
+    var path = Notes.annotationPath(id);
+    var wrap = el('div', 'd-anno');
+    var area = el('textarea', 'd-field d-anno__text');
+    area.placeholder = 'what you make of it. [[ links to anything';
+    area.rows = 2;
+    var pick = el('ul', 'wiki-pick');
+    pick.hidden = true;
+    wrap.append(area, pick);
+    wrap.appendChild(el('p', 'd-hint', Schema.isPublic(entry)
+      ? 'only in your vault, even though this is published.'
+      : 'only in your vault.'));
+
+    function fill(text) {
+      area.value = text || '';
+      requestAnimationFrame(function () { autosize(area); });
+    }
+    if (annoTexts.has(id)) fill(annoTexts.get(id));
+    else if (C().annotated(id)) {
+      area.disabled = true;
+      area.placeholder = 'opening your note…';
+      Notes.read(path).then(function (text) {
+        annoTexts.set(id, text || '');
+        if (detail.id === id) fill(text);
+      }).catch(function () {
+        area.placeholder = 'your note is not reachable right now';
+      }).then(function () {
+        area.disabled = false;
+        if (area.placeholder.indexOf('opening') === 0) area.placeholder = 'what you make of it. [[ links to anything';
+      });
+    }
+
+    var timer = null;
+    function commit() {
+      clearTimeout(timer);
+      var text = area.value;
+      if (text === (annoTexts.get(id) || '') && (text || !C().annotated(id))) return;
+      annoTexts.set(id, text);
+      var job = text.trim()
+        ? Notes.write(path, text)
+        : window.ClosetStore.blobs.remove(path).catch(function () {}).then(function () {
+          return Vault.removeLater([path]);
+        });
+      job.then(function () { return C().annotationSaved(id, text.trim() ? text : ''); })
+        .catch(function (err) { toast('your note is not saved: ' + (err.message || err), 'bad', 6000); });
+    }
+    area.addEventListener('input', function () {
+      autosize(area);
+      clearTimeout(timer);
+      timer = setTimeout(commit, 1200);
+    });
+    area.addEventListener('blur', commit);
+    wikiAssist(area, pick);
+    return wrap;
+  }
+
+  /* What links here: notes, and your notes on other things. */
+  function linkedFrom(entry) {
+    var back = C().backlinks ? C().backlinks(entry.id) : [];
+    var rows = back.map(function (b) { return { e: C().byId(b.id), on: b.on }; }).filter(function (x) { return x.e; });
+    if (!rows.length) return null;
+    var list = el('ul', 'd-links');
+    rows.forEach(function (x) {
+      var li = el('li', 'd-links__item');
+      li.appendChild(el('span', 'd-links__kind', x.on ? 'your note on' : Schema.kindOf(x.e)));
+      li.appendChild(button('d-links__go', Card.entryTitle(x.e), 'open it', function () { open(x.e); }));
+      list.appendChild(li);
+    });
+    return list;
   }
 
   /* ---------------- the archived article ---------------- */
@@ -669,7 +1017,10 @@
 
     /* title */
     if (edit) {
-      var title = liveText(entry, 'title', 'd-title', Card.entryTitle(entry));
+      /* A note with no title yet is named by its first line. */
+      var untitled = (rt === 'text' || rt === 'text_link') && !entry.title;
+      var title = liveText(entry, 'title', 'd-title', untitled
+        ? (firstLineOf(entry.text) || 'untitled note') : Card.entryTitle(entry));
       title.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') { ev.preventDefault(); title.blur(); }
       });
@@ -712,6 +1063,14 @@
         side.appendChild(from);
       }
     }
+
+    /* your note on it, and what links here */
+    var isNote = rt === 'text' || rt === 'text_link';
+    if (Notes && edit && !isNote && C().hasVault && C().hasVault()) {
+      side.appendChild(section('your note', annotationBox(entry), 'd-sec--note'));
+    }
+    var back = Notes ? linkedFrom(entry) : null;
+    if (back) side.appendChild(section('linked from', back));
 
     /* tags */
     var tags = el('div', 'd-tags');
@@ -1097,6 +1456,10 @@
       return;
     }
     if (isOpen()) {
+      /* A text box keeps its own keys (the [[ picker, ⌘⏎); the wall
+         ignores keys while the detail is open. */
+      if (typing() && ev.key !== 'Escape') return;
+      if (ev.key === 'Escape' && typing() && document.querySelector('#detail .wiki-pick:not([hidden])')) return;
       if (ev.key === 'Escape') {
         ev.preventDefault();
         if (typing()) document.activeElement.blur();

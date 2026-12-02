@@ -10,6 +10,10 @@
      public   absent means published. Only `public: false` is stored.
      of       a highlight's article: the id of the entry it was lifted
               from. Written by capture; a person may change it.
+     note     a note kept as a markdown file in the vault
+              (notes/<slug>.md, lib/notes.js). The file is the note;
+              `text` holds its opening, so the entry stays readable
+              without it.
    ------------------------------------------------------------------ */
 (function (global) {
   'use strict';
@@ -61,7 +65,7 @@
 
   /* Field order when an entry is written, so diffs stay readable. */
   var KEY_ORDER = [
-    'id', 'type', 'title', 'text', 'url', 'linkText', 'src', 'alt', 'youtubeId',
+    'id', 'type', 'title', 'text', 'note', 'url', 'linkText', 'src', 'alt', 'youtubeId',
     'of', 'tags', 'dismissedTags', 'public', 'created', 'updated', 'source', 'derived'
   ];
 
@@ -94,7 +98,7 @@
       entry.title ||
       entry.linkText ||
       entry.alt ||
-      (entry.text ? String(entry.text).split('\n')[0].slice(0, 64) : '') ||
+      (entry.text ? String(entry.text).replace(/^\s+/, '').split('\n')[0].replace(/^#{1,6}\s+/, '').slice(0, 64) : '') ||
       d.site ||
       entry.url ||
       entry.id ||

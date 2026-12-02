@@ -2,7 +2,8 @@ name: enrich
 
 # Runs tools/enrich against this repository's entries.json and commits
 # what it finds: kinds, titles, summaries, tags, palettes, OCR, webp
-# sizes, the search index.
+# sizes, the search indexes. In a vault it also turns inbox/ files
+# into entries and gives note files written outside closet theirs.
 #
 # Image understanding (CLIP: photo / screenshot / meme / diagram, and
 # tag candidates) is opt-in: set the repository variable CLOSET_VISION
@@ -18,6 +19,8 @@ on:
     branches: [main]
     paths:
       - 'entries.json'
+      - 'inbox/**'
+      - 'notes/**'
       - 'lib/schema.js'
       - 'tools/enrich/**'
       - '.github/workflows/enrich.yml'
@@ -136,7 +139,7 @@ jobs:
             # Only what exists: a new vault has no uploads/ yet, and
             # git add fails on a pathspec that matches nothing.
             paths="entries.json"
-            for d in index uploads content; do [ -e "$d" ] && paths="$paths $d"; done
+            for d in index uploads content inbox; do [ -e "$d" ] && paths="$paths $d"; done
             git add -A -- $paths
             if git diff --cached --quiet; then
               echo "nothing to commit"

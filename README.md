@@ -130,8 +130,10 @@ waits a few seconds, so tags and an undo land in the same commit.
 
 A save is written to the browser's IndexedDB and returns. The push to GitHub
 follows, and it can fail without losing anything: the save waits in an
-outbox and goes out on the next sync. The service worker precaches the canvas
-and the capture page, so both open with no connection. An Android share made
+outbox and goes out on the next sync. The canvas and capture page ask the
+browser to keep local storage on the first save and at sign-in. If the browser
+declines, the sync chip says when unpushed work is in unprotected storage.
+The service worker precaches the canvas and the capture page, so both open with no connection. An Android share made
 offline is parked by the worker and picked up when the page opens.
 
 Before any network request, the browser works out what it can on its own:

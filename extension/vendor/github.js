@@ -188,6 +188,34 @@
     }
   };
 
+  /* Every file under a folder, however deep, with its blob sha:
+     [{ path, sha, size }], paths from the repo root. Two or three
+     requests whatever the size (the git trees API), where listing
+     folder by folder would be one per folder. [] when the folder is
+     not there. */
+  Client.prototype.listTree = async function (dir, ref) {
+    var base = '/repos/' + this.owner + '/' + this.repo;
+    var parts = String(dir || '').replace(/^\/|\/$/g, '').split('/').filter(Boolean);
+    var sha = ref || await this.headSha();
+    try {
+      var commit = await this.request(base + '/git/commits/' + sha);
+      sha = commit.tree.sha;
+    } catch (e) {
+      if (e.status !== 404 && e.status !== 422) throw e;   /* a tree sha was passed */
+    }
+    for (var i = 0; i < parts.length; i++) {
+      var tree = await this.request(base + '/git/trees/' + sha);
+      var next = (tree.tree || []).filter(function (t) { return t.path === parts[i] && t.type === 'tree'; })[0];
+      if (!next) return [];
+      sha = next.sha;
+    }
+    var all = await this.request(base + '/git/trees/' + sha + '?recursive=1');
+    var prefix = parts.length ? parts.join('/') + '/' : '';
+    return (all.tree || []).filter(function (t) { return t.type === 'blob'; }).map(function (t) {
+      return { path: prefix + t.path, sha: t.sha, size: t.size };
+    });
+  };
+
   /* Create or update one file. `sha` must be the blob's current sha
      when replacing, omitted when creating. */
   Client.prototype.writeFile = async function (opts) {

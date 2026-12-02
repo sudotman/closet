@@ -1,0 +1,4 @@
+# The search model and its runtime (lib/vendor/): bytes, never text.
+*.onnx binary
+*.wasm binary
+extension/vendor/*.js text eol=lf

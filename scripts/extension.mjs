@@ -51,7 +51,7 @@ mkdirSync(vendor, { recursive: true });
 for (const [name, from] of Object.entries(SHARED)) {
   const src = join(root, from);
   const dest = join(vendor, name);
-  const want = ascii(readFileSync(src, 'utf8'));
+  const want = ascii(readFileSync(src, 'utf8').replace(/\r\n/g, '\n'));
   const same = existsSync(dest) && readFileSync(dest, 'utf8') === want;
   if (same) continue;
   stale++;

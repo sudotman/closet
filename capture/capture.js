@@ -285,6 +285,9 @@
         mode === 'dirty' ? pending + ' unpushed' :
         s.localOnly      ? s.localOnly + ' only on this device' :
         mode === 'local' ? 'this browser' : 'synced';
+      var unprotected = s.dirty && s.storageUnprotected;
+      if (unprotected) el.stateText.textContent += ' \u00b7 storage unprotected';
+      el.stateBtn.title = unprotected ? 'your browser may clear unpushed work' : '';
       el.vaultNote.innerHTML = cfg.vault
         ? 'Everything is pushed to <strong>' + esc(cfg.vault) + '</strong>; published entries ' +
           'also go to <strong>' + esc(cfg.site) + '</strong>.'
@@ -305,6 +308,7 @@
     opts = opts || {};
     var entries = draft();
     if (!entries.length) return Promise.resolve();
+    Store.persist().then(function () { return paintStatus(); }).catch(function () {});
 
     var blobs = state.files.map(function (f) { return f.blob; });
     var urls = state.files.map(function (f) { return f.url; });
@@ -629,6 +633,7 @@
       }
 
       state.busy = true;
+      Store.persist(true).then(function () { return paintStatus(state.busy ? 'busy' : undefined); }).catch(function () {});
       paintStatus('busy');
       Vault.clientFor(site).verify()
         .then(function (info) {
@@ -860,6 +865,7 @@
   function init() {
     registerWorker();
     wireInput();
+    Store.checkPersistence().then(function () { return paintStatus(); }).catch(function () {});
 
     Store.open()
       .then(function () { return seedFromFileIfEmpty(); })
