@@ -126,7 +126,12 @@
       "created": "2025-09-06T18:07:40+05:30",
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
-        "kind": "note"
+        "kind": "note",
+        "summary": "A favorite paper on carcinization, the recurring evolution of crab-like body forms across many lineages. The note is brief and gives no further detail about its argument.",
+        "autoTags": [
+          "games",
+          "history"
+        ]
       }
     },
     {
