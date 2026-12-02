@@ -14,7 +14,7 @@
 
   /* Bump to make CI redo every entry. Each entry records the version
      it was last enriched at; anything behind is picked up. */
-  var ENRICH_VERSION = 3;
+  var ENRICH_VERSION = 4;
 
   /* What a thing is, the sigil it shows, and the renderer a newly
      captured one gets. */
