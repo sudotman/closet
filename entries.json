@@ -131,10 +131,7 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note",
-        "summary": "Carcinization is the term for the repeated evolution of crab-like body forms across unrelated crustacean lineages. This paper deals with that convergent evolutionary pattern and why crab shapes keep reappearing in different groups.",
-        "autoTags": [
-          "film"
-        ]
+        "summary": "Carcinization is the idea that many unrelated crustaceans have independently evolved a crab-like body plan, as a recurring pattern across evolutionary history. It is a term popularised as a playful observation about convergent evolution."
       }
     },
     {
@@ -144,10 +141,11 @@
       "src": "/uploads/sometimes-you-mix-the-past-with-the-present-and-your-happiness-disappears..jpg",
       "alt": "chair",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "life"
       ],
       "created": "2025-09-06T18:07:40+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:45:08Z",
       "derived": {
         "kind": "photo",
         "palette": [
@@ -197,31 +195,6 @@
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
         "summary": "Less is always more."
-      }
-    },
-    {
-      "id": "link-github",
-      "type": "link",
-      "title": "github",
-      "url": "https://github.com/sudotman",
-      "linkText": "@sudotman",
-      "tags": [
-        "work"
-      ],
-      "dismissedTags": [
-        "cyber"
-      ],
-      "created": "2025-09-06T18:07:40+05:30",
-      "updated": "2026-12-01T13:19:38Z",
-      "derived": {
-        "kind": "link",
-        "summary": "A GitHub profile for a developer who builds open source tools, including a modular Unity extension suite, a Unreal Engine camera plugin for Meta Quest 3, and a Python adapter. Also a project preserving the Pahari language.",
-        "site": "github.com",
-        "words": 91,
-        "lang": "en",
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "originalTitle": "sudotman - Overview"
       }
     },
     {
@@ -338,9 +311,12 @@
       "title": "open-source converter - any file to any file.",
       "url": "https://vert.sh//",
       "linkText": "vert.sh",
-      "tags": [],
+      "tags": [
+        "cyber",
+        "tools"
+      ],
       "created": "2025-09-09T17:57:08+05:30",
-      "updated": "2026-12-02T04:20:49Z",
+      "updated": "2026-12-02T13:41:07Z",
       "derived": {
         "kind": "link",
         "summary": "A file converter that processes everything on your device, with no file size limit, no ads, and fully open source code. It converts between any two file types.",
@@ -349,10 +325,7 @@
         "lang": "en",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "originalTitle": "VERT.sh — Free, fast, and awesome file converter",
-        "autoTags": [
-          "cyber"
-        ]
+        "originalTitle": "VERT.sh — Free, fast, and awesome file converter"
       }
     },
     {
@@ -362,10 +335,11 @@
       "url": "https://cobalt.tools/",
       "linkText": "cobalt.tools",
       "tags": [
-        "cyber"
+        "cyber",
+        "tools"
       ],
       "created": "2025-09-09T17:57:08+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:40:18Z",
       "derived": {
         "kind": "article",
         "summary": "cobalt lets you save what you love without ads, tracking, paywalls or other nonsense. just paste the link and you're ready to rock!",
@@ -383,10 +357,11 @@
       "url": "https://ww1.lookmovie.pn/",
       "linkText": "lookmovie",
       "tags": [
-        "cyber"
+        "cyber",
+        "piracy"
       ],
       "created": "2025-09-09T17:57:08+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:40:48Z",
       "derived": {
         "kind": "link",
         "summary": "A streaming site offering movies and episodes free in 1080p, with new titles added hourly. Some HD content is paywalled, while rare finds remain available.",
@@ -407,7 +382,7 @@
         "cyber"
       ],
       "created": "2025-09-09T17:57:08+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:44:38Z",
       "derived": {
         "kind": "link"
       }
@@ -453,10 +428,11 @@
       "title": "a love letter to donkey kong country",
       "youtubeId": "IwEyob2jmXI",
       "tags": [
-        "games"
+        "games",
+        "video"
       ],
       "created": "2025-09-09T18:19:55+05:30",
-      "updated": "2026-12-01T13:08:37Z",
+      "updated": "2026-12-02T13:44:27Z",
       "derived": {
         "kind": "video",
         "enrichedAt": "2026-12-02T11:04:03Z",
@@ -551,10 +527,11 @@
       "url": "https://www.1shows.ru/",
       "linkText": "1shows",
       "tags": [
-        "cyber"
+        "cyber",
+        "piracy"
       ],
       "created": "2025-09-14T01:29:15+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:40:58Z",
       "derived": {
         "kind": "link",
         "summary": "Re-visit the page to contact the owner.",
@@ -572,10 +549,11 @@
       "title": "india",
       "text": "article 51a(h) of the indian constitution",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "india"
       ],
       "created": "2025-11-10T05:59:57+00:00",
-      "updated": "2026-12-01T13:19:38Z",
+      "updated": "2026-12-02T13:44:13Z",
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
@@ -590,10 +568,11 @@
       "text": "for everything is idempotent if you really think about it\nfor anxiety shall cease to exist if you think about it",
       "src": "/uploads/screenshot-2025-06-19-134149.png",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "life"
       ],
       "created": "2025-11-10T06:10:19+00:00",
-      "updated": "2026-12-02T04:21:48Z",
+      "updated": "2026-12-02T13:44:06Z",
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
@@ -627,10 +606,11 @@
       "title": "deng xiaoping",
       "text": "if you open the window for some fresh air, you must expect some flies to blow in",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "life"
       ],
       "created": "2026-09-15T00:28:09+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:43:57Z",
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
@@ -742,36 +722,16 @@
       }
     },
     {
-      "id": "nothing-is-sacred-on-the-internet-satyam-kashyap-y1iai",
-      "type": "quote",
-      "title": "nothing is sacred on the internet — satyam kashyap",
-      "text": "one major part of democratizing something for everyone is breaking down all the barriers that exist in the way. and breaking down those barriers also means not necessarily respecting copyright as such, not respecting paywalls, and not respecting the so-called “ethical” ways of getting stuff.",
-      "url": "https://satyam.lol/blog/nothing-is-sacred-on-the-internet/",
-      "linkText": "nothing is sacred on the internet — satyam kashyap",
-      "tags": [],
-      "created": "2026-12-01T19:01:27Z",
-      "updated": "2026-12-01T19:01:27Z",
-      "source": "extension",
-      "derived": {
-        "kind": "quote",
-        "site": "satyam.lol",
-        "autoTags": [
-          "cyber"
-        ],
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "summary": "The author argues the internet consumes every medium and each thing people hold sacred, through the free sharing of information it enables. Music was an early example, with Napster, and the author reflects on immutability and what remains unbroken."
-      }
-    },
-    {
       "id": "ai-shoemakers-and-the-present-satyam-kashyap-axz0x",
       "type": "article",
       "title": "ai, shoemakers and the present — satyam kashyap",
       "url": "https://satyam.lol/blog/ai-shoemakers-and-the-present/",
       "linkText": "satyam.lol",
-      "tags": [],
+      "tags": [
+        "philosophy"
+      ],
       "created": "2026-12-01T19:02:19Z",
-      "updated": "2026-12-01T19:02:19Z",
+      "updated": "2026-12-02T13:42:00Z",
       "source": "extension",
       "derived": {
         "kind": "article",
@@ -800,9 +760,8 @@
         "srcset": [
           640
         ],
-        "autoTags": [
-          "philosophy"
-        ]
+        "content": "/content/ai-shoemakers-and-the-present-satyam-kashyap-axz0x.md",
+        "contentImages": 5
       }
     }
   ]
