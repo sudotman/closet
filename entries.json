@@ -198,31 +198,6 @@
       }
     },
     {
-      "id": "link-github",
-      "type": "link",
-      "title": "github",
-      "url": "https://github.com/sudotman",
-      "linkText": "@sudotman",
-      "tags": [
-        "work"
-      ],
-      "dismissedTags": [
-        "cyber"
-      ],
-      "created": "2025-09-06T18:07:40+05:30",
-      "updated": "2026-12-01T13:19:38Z",
-      "derived": {
-        "kind": "link",
-        "summary": "A GitHub profile for a developer who builds open source tools, including a modular Unity extension suite, a Unreal Engine camera plugin for Meta Quest 3, and a Python adapter. Also a project preserving the Pahari language.",
-        "site": "github.com",
-        "words": 91,
-        "lang": "en",
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "originalTitle": "sudotman - Overview"
-      }
-    },
-    {
       "id": "pahari-embodiment",
       "type": "image",
       "title": "i love my himalayan nest <3",
