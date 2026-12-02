@@ -209,8 +209,10 @@ dismiss, or delete the line to decide later. Then run
 
 **With Claude:** put `ANTHROPIC_API_KEY` in the repo's secrets and Claude
 writes the tags and summaries instead (model: `CLOSET_MODEL`, default
-`claude-opus-5-5`). One pass over everything with `node index.mjs --all` costs
-well under a dollar at this size.
+`claude-haiku-5-5`). Each item sends about 400 tokens and gets about 200
+back, which is a small fraction of a cent on Haiku: pennies a month at ten
+saves a day. One pass over everything with `node index.mjs --all` costs well
+under a dollar even at a few thousand entries.
 
 ### Images (optional)
 

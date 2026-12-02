@@ -13,7 +13,7 @@
 
 import { optional, clean, excludedTags } from './util.mjs';
 
-const MODEL = process.env.CLOSET_MODEL || 'claude-opus-5-5';
+const MODEL = process.env.CLOSET_MODEL || 'claude-haiku-5-5';
 const BATCH = 8;
 
 let client = null;

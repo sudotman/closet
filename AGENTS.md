@@ -108,7 +108,7 @@ don't hand-format `entries.json`: key order comes from `KEY_ORDER` in
 `lib/schema.js`, and `migrate.mjs` normalises it.
 
 CI options: the `ANTHROPIC_API_KEY` secret (Claude writes tags and summaries;
-model `CLOSET_MODEL`, default `claude-opus-5-5`) and the `CLOSET_VISION=true`
+model `CLOSET_MODEL`, default `claude-haiku-5-5`) and the `CLOSET_VISION=true`
 variable (CLIP image kinds and tags).
 
 ## Checking your work
