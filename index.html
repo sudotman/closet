@@ -1,21 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-themed>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>closet · satyam k</title>
-    <meta name="description" content="A drifting canvas of things by Satyam Kashyap." />
-    <meta name="theme-color" content="#060608" />
+    <meta name="description" content="Things Satyam Kashyap kept: links, notes, pictures, videos." />
+    <meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0d0f" media="(prefers-color-scheme: dark)" />
 
     <meta property="og:type" content="website" />
     <meta property="og:title" content="closet · satyam k" />
-    <meta property="og:description" content="A drifting canvas of things by Satyam Kashyap." />
+    <meta property="og:description" content="Things Satyam Kashyap kept: links, notes, pictures, videos." />
     <meta property="og:url" content="https://closet.satyam.lol/" />
     <meta name="twitter:card" content="summary" />
 
+    <!-- The theme switch is remembered per browser. Set before the first
+         paint so a dark-mode reader never sees a white flash. -->
+    <script>
+      try {
+        var t = localStorage.getItem('closet.theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
 
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="card.css" />
@@ -25,194 +35,250 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="closet" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   </head>
   <body>
-    <a class="skip-link" href="#consolePanel">skip to index</a>
+    <a class="skip-link" href="#wall">skip to your things</a>
 
-    <!-- the room: a grid that scales and slides with the canvas -->
-    <div id="grid" class="grid" aria-hidden="true"></div>
-    <div class="vignette" aria-hidden="true"></div>
+    <!-- ---------- top: the search is the navigation ---------- -->
+    <header class="top" id="top">
+      <div class="top__bar">
+        <a class="mark" href="./" title="everything">
+          <svg class="mark__glyph" viewBox="0 0 40 40" aria-hidden="true">
+            <path d="M20 3 L35 12 L35 28 L20 37 L5 28 L5 12 Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" />
+            <circle cx="20" cy="20" r="5" fill="currentColor" />
+          </svg>
+          <span class="mark__word">closet</span>
+        </a>
 
-    <main id="viewport" class="viewport" aria-label="canvas">
-      <div id="world" class="world"></div>
-    </main>
-
-    <!-- state overlay: loading / empty / error -->
-    <div id="status" class="status" role="status" aria-live="polite" hidden>
-      <p class="status__line u-mono" id="statusLine"></p>
-      <p class="status__note" id="statusNote"></p>
-      <button class="ghost-btn" id="statusAction" hidden></button>
-    </div>
-
-    <!-- the catalogue drawer -->
-    <aside id="console" class="console" data-open="true">
-      <div class="console__bar">
-        <a class="wordmark" href="admin/" title="open the console">closet</a>
-        <a class="console__capture u-mono" href="capture/" title="save something">+</a>
-        <button type="button" class="sync-chip u-mono" id="syncChip" hidden>
-          <span class="sync-chip__dot" aria-hidden="true"></span><span id="syncText"></span>
-        </button>
-        <span class="console__count u-mono" id="count" aria-live="polite"></span>
-        <button
-          type="button"
-          id="consoleToggle"
-          class="console__toggle"
-          aria-expanded="true"
-          aria-controls="consolePanel"
-          title="collapse the index"
-        ><span class="console__toggle-bars" aria-hidden="true"></span></button>
-      </div>
-
-      <div class="console__panel" id="consolePanel">
-        <div class="search">
+        <div class="search" id="search">
+          <svg class="search__icon" viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="8.5" cy="8.5" r="5.75" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <path d="M13 13 L17.5 17.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
           <input
             id="q"
             class="search__input"
             type="search"
-            placeholder="search  ·  is:image  tag:work"
+            placeholder="search the closet…"
             autocomplete="off"
+            autocapitalize="off"
             spellcheck="false"
-            aria-label="search entries"
-            aria-controls="results"
+            enterkeyhint="search"
+            aria-label="search"
           />
-          <kbd class="search__kbd u-mono">⌘K</kbd>
+          <button type="button" class="search__clear" id="qClear" aria-label="clear the search" hidden>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6 L14 14 M14 6 L6 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+          </button>
+          <kbd class="search__kbd" aria-hidden="true">/</kbd>
         </div>
-        <ul id="results" class="results" aria-label="search results"></ul>
 
-        <section class="drawer" id="spacesDrawer" hidden>
-          <div class="drawer__head">
-            <span class="u-label">spaces</span>
-            <button type="button" class="drawer__clear u-mono" id="spaceSave" hidden>save search</button>
-          </div>
-          <form class="space-form" id="spaceForm" hidden>
-            <input id="spaceName" class="space-form__input" type="text" maxlength="40"
-                   placeholder="name this space" autocomplete="off" spellcheck="false" aria-label="space name" />
-            <button type="submit" class="drawer__clear u-mono">save</button>
-          </form>
-          <ul id="spaceList" class="tag-index space-list" aria-label="saved searches"></ul>
-          <p class="drawer__note" id="spacesNote" hidden></p>
-        </section>
-
-        <section class="drawer">
-          <div class="drawer__head">
-            <span class="u-label">index</span>
-            <button type="button" class="drawer__clear u-mono" id="tagClear" hidden>clear</button>
-          </div>
-          <ul id="tagIndex" class="tag-index" aria-label="filter by tag"></ul>
-        </section>
-
-        <section class="drawer">
-          <div class="drawer__head"><span class="u-label">order</span></div>
-          <div class="seg" id="sortSeg" role="group" aria-label="sort order">
-            <button type="button" data-sort="original">entered</button>
-            <button type="button" data-sort="newest">newest</button>
-            <button type="button" data-sort="title">a–z</button>
-            <button type="button" data-sort="type">type</button>
-          </div>
-        </section>
+        <div class="top__end">
+          <button type="button" class="sync-chip" id="syncChip" hidden>
+            <span class="sync-chip__dot" aria-hidden="true"></span><span id="syncText"></span>
+          </button>
+          <button type="button" class="icon-btn icon-btn--add" id="addBtn" title="save something (n)" aria-label="save something" hidden>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4 V16 M4 10 H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+          </button>
+          <button type="button" class="icon-btn" id="menuBtn" title="view, order, theme" aria-label="menu" aria-haspopup="true" aria-expanded="false" aria-controls="menu">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.6" fill="currentColor" /><circle cx="10" cy="10" r="1.6" fill="currentColor" /><circle cx="15.5" cy="10" r="1.6" fill="currentColor" /></svg>
+          </button>
+        </div>
       </div>
-    </aside>
 
-    <!-- bottom-left: how you look at it -->
-    <div id="dock" class="dock">
-      <div class="seg" id="viewSeg" role="group" aria-label="view mode">
-        <button type="button" data-view="grid">grid</button>
-        <button type="button" data-view="list">list</button>
-        <button type="button" data-view="compact">index</button>
-      </div>
-      <span class="dock__rule" aria-hidden="true"></span>
-      <button type="button" class="ghost-btn" id="shuffleBtn" title="re-deal the layout">shuffle</button>
-      <button type="button" class="ghost-btn" id="fitBtn" title="fit everything on screen (0)">fit</button>
-      <button type="button" class="ghost-btn" id="resurfaceBtn" title="old things, one at a time">resurface</button>
+      <!-- spaces · kinds · tags · colours, as one strip of chips -->
+      <nav class="chips" id="chips" aria-label="filters"></nav>
+    </header>
+
+    <!-- what the filter found, and saving it as a space -->
+    <div class="meta" id="meta" hidden>
+      <span class="meta__count" id="count" aria-live="polite"></span>
+      <span class="meta__acts" id="metaActs"></span>
+      <form class="space-form" id="spaceForm" hidden>
+        <input id="spaceName" class="space-form__input" type="text" maxlength="40"
+               placeholder="name this space" autocomplete="off" spellcheck="false" aria-label="space name" />
+        <button type="submit" class="text-btn">save</button>
+        <button type="button" class="text-btn" id="spaceCancel">cancel</button>
+      </form>
     </div>
 
-    <!-- bottom-right: where you are -->
-    <div id="hud" class="hud">
-      <span class="hud__coord u-mono" id="coord" aria-hidden="true"></span>
-      <div class="zoom">
-        <button type="button" class="zoom__btn" data-zoom="out" aria-label="zoom out">−</button>
-        <button type="button" class="zoom__val u-mono" id="zoomVal" title="reset zoom">100%</button>
-        <button type="button" class="zoom__btn" data-zoom="in" aria-label="zoom in">+</button>
+    <main id="wall" class="wall" aria-label="your things" tabindex="-1">
+      <div id="cols" class="cols"></div>
+      <div id="list" class="list" hidden></div>
+      <div id="more" class="wall__more" aria-hidden="true"></div>
+    </main>
+
+    <!-- loading / empty / error -->
+    <div id="status" class="status" role="status" aria-live="polite" hidden>
+      <p class="status__line" id="statusLine"></p>
+      <p class="status__note" id="statusNote"></p>
+      <button class="pill-btn" id="statusAction" hidden></button>
+    </div>
+
+    <!-- ---------- save: first tile in the grid, or a sheet on a phone ---------- -->
+    <section id="add" class="add" aria-label="save something" hidden>
+      <div class="add__box" id="addBox">
+        <textarea
+          id="addField"
+          class="add__field"
+          rows="3"
+          placeholder="save something…"
+          autocomplete="off"
+          spellcheck="true"
+          enterkeyhint="done"
+          aria-label="a link or a note to save"
+        ></textarea>
+        <p class="add__hint" id="addHint">paste a link, write a note, or drop a file. paste works anywhere.</p>
+        <div class="add__foot">
+          <label class="add__file" title="add a picture, video or pdf">
+            <input type="file" id="addFile" multiple hidden accept="image/*,video/*,application/pdf" />
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="8.5" r="1.4" fill="currentColor" /><path d="M4 14 L8.5 10.5 L11.5 13 L13.5 11.5 L16.5 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
+            <span>file</span>
+          </label>
+          <button type="button" class="add__paste" id="addPaste" title="save what is on the clipboard" hidden>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="4" width="10" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" /><rect x="7.5" y="2.5" width="5" height="3" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+            <span>paste</span>
+          </button>
+          <span class="add__spacer"></span>
+          <button type="button" class="text-btn add__cancel" id="addCancel">close</button>
+          <button type="button" class="pill-btn pill-btn--primary" id="addSave" disabled>save <kbd>⌘⏎</kbd></button>
+        </div>
+      </div>
+    </section>
+    <div class="add-scrim" id="addScrim" hidden></div>
+
+    <div class="drop-veil" id="dropVeil" hidden><span>drop to save</span></div>
+
+    <!-- ---------- bottom: come back to things; save on a phone ---------- -->
+    <div class="dock" id="dock">
+      <button type="button" class="pill-btn dock__resurface" id="resurfaceBtn" title="old things, one at a time">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 L11.6 8.4 L17.5 10 L11.6 11.6 L10 17.5 L8.4 11.6 L2.5 10 L8.4 8.4 Z" fill="currentColor" /></svg>
+        <span>resurface</span>
+      </button>
+      <button type="button" class="fab" id="fab" aria-label="save something" hidden>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4 V16 M4 10 H16" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+      </button>
+    </div>
+
+    <!-- ---------- the menu ---------- -->
+    <div class="menu" id="menu" role="dialog" aria-label="menu" hidden>
+      <div class="menu__group">
+        <span class="menu__label">view</span>
+        <div class="seg" id="viewSeg" role="group" aria-label="view">
+          <button type="button" data-view="grid">grid</button>
+          <button type="button" data-view="list">list</button>
+        </div>
+      </div>
+      <div class="menu__group">
+        <span class="menu__label">order</span>
+        <div class="seg" id="sortSeg" role="group" aria-label="order">
+          <button type="button" data-sort="newest">newest</button>
+          <button type="button" data-sort="oldest">oldest</button>
+          <button type="button" data-sort="original">yours</button>
+          <button type="button" data-sort="title">a–z</button>
+        </div>
+      </div>
+      <div class="menu__group">
+        <span class="menu__label">theme</span>
+        <div class="seg" id="themeSeg" role="group" aria-label="theme">
+          <button type="button" data-theme="auto">auto</button>
+          <button type="button" data-theme="light">light</button>
+          <button type="button" data-theme="dark">dark</button>
+        </div>
+      </div>
+      <div class="menu__links">
+        <a href="capture/#connect" id="menuConnect">sign in &amp; sync</a>
+        <a href="capture/">capture page</a>
+        <a href="admin/">console</a>
+        <button type="button" id="helpBtn">shortcuts <kbd>?</kbd></button>
       </div>
     </div>
 
-    <button type="button" id="helpBtn" class="help-btn" aria-haspopup="dialog" title="shortcuts">?</button>
-
+    <!-- ---------- shortcuts ---------- -->
     <div id="sheet" class="sheet" role="dialog" aria-modal="false" aria-label="keyboard shortcuts" hidden>
       <div class="sheet__head">
-        <span class="u-label">shortcuts</span>
-        <button type="button" class="sheet__close" id="sheetClose" aria-label="close">×</button>
+        <span class="sheet__title">shortcuts</span>
+        <button type="button" class="icon-btn" id="sheetClose" aria-label="close">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6 L14 14 M14 6 L6 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+        </button>
       </div>
       <dl class="sheet__list">
-        <div><dt><kbd>drag</kbd></dt><dd>pan the canvas</dd></div>
-        <div><dt><kbd>scroll</kbd></dt><dd>pan · <kbd>⌘</kbd>/<kbd>ctrl</kbd> scroll to zoom</dd></div>
-        <div><dt><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>step between entries</dd></div>
-        <div><dt><kbd>⏎</kbd></dt><dd>open the held entry</dd></div>
-        <div><dt><kbd>⌘K</kbd> <span class="sheet__or">or type</span></dt><dd>search</dd></div>
-        <div><dt><kbd>0</kbd></dt><dd>fit everything</dd></div>
-        <div><dt><kbd>+</kbd><kbd>−</kbd></dt><dd>zoom</dd></div>
-        <div><dt><kbd>\</kbd></dt><dd>collapse the index</dd></div>
+        <div><dt><kbd>/</kbd> <kbd>⌘K</kbd> <span class="sheet__or">or type</span></dt><dd>search</dd></div>
+        <div><dt><kbd>n</kbd></dt><dd>save something</dd></div>
+        <div><dt><kbd>⌘V</kbd></dt><dd>save what you copied, from anywhere</dd></div>
+        <div><dt><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></dt><dd>move between things</dd></div>
+        <div><dt><kbd>⏎</kbd></dt><dd>open it</dd></div>
+        <div><dt><kbd>←</kbd><kbd>→</kbd> <span class="sheet__or">open</span></dt><dd>previous · next</dd></div>
+        <div><dt><kbd>r</kbd></dt><dd>resurface</dd></div>
+        <div><dt><kbd>v</kbd></dt><dd>grid or list</dd></div>
         <div><dt><kbd>esc</kbd></dt><dd>back out of anything</dd></div>
-        <div><dt><kbd>≈</kbd> <span class="sheet__or">on a card</span></dt><dd>more like this</dd></div>
       </dl>
-      <div class="sheet__head sheet__head--sub"><span class="u-label">search</span></div>
+      <div class="sheet__head sheet__head--sub"><span class="sheet__title">search</span></div>
       <dl class="sheet__list sheet__list--syntax">
-        <div><dt><code>"two words"</code></dt><dd>exact phrase · <code>-word</code> to exclude</dd></div>
-        <div><dt><code>is:book</code></dt><dd>image photo screenshot meme video article repo pdf note quote · private dead</dd></div>
+        <div><dt><code>"two words"</code></dt><dd>exact phrase · <code>-word</code> to leave out</dd></div>
+        <div><dt><code>is:book</code></dt><dd>image photo screenshot video article repo pdf note quote · private dead</dd></div>
         <div><dt><code>tag:work</code></dt><dd><code>-tag:work</code> · <code>tag:cyb*</code></dd></div>
         <div><dt><code>site:youtube.com</code></dt><dd>where it links</dd></div>
         <div><dt><code>after:2024-06</code></dt><dd><code>before:2025</code> · <code>on:2025-03</code> · <code>after:30d</code></dd></div>
         <div><dt><code>has:ocr</code></dt><dd>summary text url image tags suggestions content</dd></div>
-        <div><dt><code>color:#c04</code></dt><dd>or a name: red, teal, brown…</dd></div>
-        <div><dt><code>like:id</code></dt><dd>what <kbd>≈</kbd> does</dd></div>
+        <div><dt><code>color:teal</code></dt><dd>or <code>color:#c04</code></dd></div>
+        <div><dt><code>like:id</code></dt><dd>more like this</dd></div>
       </dl>
     </div>
 
-    <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="image viewer" hidden>
-      <button type="button" class="lightbox__close" id="lightboxClose" aria-label="close">×</button>
-      <figure class="lightbox__figure">
-        <img id="lightboxImg" class="lightbox__img" alt="" />
-        <figcaption class="lightbox__cap" id="lightboxCap"></figcaption>
-      </figure>
+    <!-- ---------- one thing, open: itself on the left, about it on the right ---------- -->
+    <div id="detail" class="detail" role="dialog" aria-modal="true" aria-label="entry" hidden>
+      <div class="detail__stage" id="detailStage"></div>
+      <aside class="detail__side" id="detailSide"></aside>
+      <div class="detail__nav">
+        <button type="button" class="icon-btn" id="detailPrev" title="previous (←)" aria-label="previous">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4 L6 10 L12 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <button type="button" class="icon-btn" id="detailNext" title="next (→)" aria-label="next">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4 L14 10 L8 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <button type="button" class="icon-btn" id="detailClose" title="close (esc)" aria-label="close">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 L14.5 14.5 M14.5 5.5 L5.5 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+        </button>
+      </div>
     </div>
 
-    <!-- the inspector: edit one entry (signed in) -->
-    <aside id="inspector" class="overlay inspector" aria-label="edit entry" hidden></aside>
-
-    <!-- reading mode: an article's archived text, full screen -->
-    <div id="reader" class="overlay reader" role="dialog" aria-modal="true" aria-label="reader" hidden>
-      <button type="button" class="lightbox__close" id="readerClose" aria-label="close">×</button>
-      <article class="reader__page" id="readerPage"></article>
-    </div>
-
-    <!-- resurface: one old card at a time -->
-    <div id="resurface" class="overlay resurface" role="dialog" aria-modal="true" aria-label="resurface" hidden>
+    <!-- ---------- resurface: one old thing at a time ---------- -->
+    <div id="resurface" class="resurface" role="dialog" aria-modal="true" aria-label="resurface" hidden>
       <div class="resurface__top">
-        <span class="u-label">resurface</span>
-        <span class="resurface__count u-mono" id="resurfaceCount"></span>
-        <button type="button" class="sheet__close" id="resurfaceClose" aria-label="close">×</button>
+        <span class="resurface__title">resurface</span>
+        <span class="resurface__count" id="resurfaceCount"></span>
+        <button type="button" class="icon-btn" id="resurfaceClose" aria-label="close">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 L14.5 14.5 M14.5 5.5 L5.5 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+        </button>
       </div>
       <div class="resurface__stage" id="resurfaceStage"></div>
-      <p class="resurface__when u-mono" id="resurfaceWhen"></p>
+      <p class="resurface__when" id="resurfaceWhen"></p>
       <div class="resurface__acts" id="resurfaceActs">
-        <button type="button" class="ghost-btn" id="resurfaceDelete" title="delete it (⌫)">delete</button>
-        <button type="button" class="ghost-btn" id="resurfaceShow" title="show it on the canvas">on canvas</button>
-        <button type="button" class="ghost-btn ghost-btn--primary" id="resurfaceKeep" title="keep it, next (→)">keep →</button>
+        <button type="button" class="pill-btn" id="resurfaceDelete" title="delete it (⌫)">delete</button>
+        <button type="button" class="pill-btn" id="resurfaceShow" title="open it (⏎)">open</button>
+        <button type="button" class="pill-btn pill-btn--primary" id="resurfaceKeep" title="keep it, next (→)">keep →</button>
       </div>
     </div>
 
-    <div id="toast" class="toast u-mono" role="status" aria-live="polite" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+      <span class="toast__msg" id="toastMsg"></span>
+      <button type="button" class="toast__act" id="toastAct" hidden></button>
+    </div>
 
     <script src="lib/schema.js"></script>
     <script src="lib/blurhash.js"></script>
     <script src="lib/store.js"></script>
     <script src="admin/github.js"></script>
     <script src="lib/vault.js"></script>
+    <script src="lib/enrich-local.js"></script>
+    <script src="card.js"></script>
+    <script src="lib/capture.js"></script>
     <script src="lib/query.js"></script>
     <script src="lib/similar.js"></script>
     <script src="lib/private-media.js"></script>
-    <script src="card.js"></script>
     <script src="script.js"></script>
     <script src="panels.js"></script>
     <script>

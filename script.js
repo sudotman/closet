@@ -1,10 +1,19 @@
 /* ------------------------------------------------------------------
    closet · script.js
-   A pan/zoom canvas over a masonry of cards.
+   The canvas: everything you kept, as a wall of tiles that scrolls.
 
-   Transform model:  screen = world * zoom + pan   (origin 0 0)
-   Everything measured in world units via offsetWidth/offsetHeight,
-   which are immune to the ancestor scale.
+     wall       a masonry of tiles (or a list of rows), drawn a page
+                at a time as you scroll, so ten thousand saves cost
+                what forty do
+     find       the search box, plus a strip of chips for spaces,
+                kinds, tags and colours; all of it lives in the URL
+     save       the first tile is a composer; paste or drop anywhere
+                saves at once. A save lands in IndexedDB and returns;
+                the push follows (lib/vault.js)
+     sync       pull on open, push a moment after any change
+
+   The detail view, spaces, resurface and the sync chip are in
+   panels.js, which talks to this file through window.ClosetCanvas.
    ------------------------------------------------------------------ */
 (function () {
   'use strict';
@@ -16,34 +25,32 @@
   var Similar = window.ClosetSimilar;
   var Store = window.ClosetStore;
   var Vault = window.ClosetVault;
+  var Capture = window.ClosetCapture;
   var Panels = function () { return window.ClosetPanels || null; };
 
-  var viewport   = $('viewport');
-  var world      = $('world');
-  var gridEl     = $('grid');
-  var consoleEl  = $('console');
-  var qInput     = $('q');
-  var resultsEl  = $('results');
-  var tagIndexEl = $('tagIndex');
-  var tagClearEl = $('tagClear');
-  var countEl    = $('count');
-  var coordEl    = $('coord');
-  var zoomValEl  = $('zoomVal');
-  var statusEl   = $('status');
+  var wallEl    = $('wall');
+  var colsEl    = $('cols');
+  var listEl    = $('list');
+  var moreEl    = $('more');
+  var chipsEl   = $('chips');
+  var qInput    = $('q');
+  var qClear    = $('qClear');
+  var metaEl    = $('meta');
+  var countEl   = $('count');
+  var statusEl  = $('status');
   var statusLine = $('statusLine');
   var statusNote = $('statusNote');
-  var statusBtn  = $('statusAction');
-  var sheetEl    = $('sheet');
-  var helpBtn    = $('helpBtn');
-  var lightbox   = $('lightbox');
-  var lightboxImg = $('lightboxImg');
-  var lightboxCap = $('lightboxCap');
+  var statusBtn = $('statusAction');
+  var sheetEl   = $('sheet');
+  var menuEl    = $('menu');
+  var menuBtn   = $('menuBtn');
+  var addEl     = $('add');
+  var addField  = $('addField');
+  var addSave   = $('addSave');
 
-  var MIN_ZOOM = 0.22;
-  var MAX_ZOOM = 2.6;
-  var GRID_BASE = 28;
-  var VIEWS = ['grid', 'list', 'compact'];
-  var SORTS = ['original', 'newest', 'title', 'type'];
+  var VIEWS = ['grid', 'list'];
+  var SORTS = ['newest', 'oldest', 'original', 'title', 'type'];
+  var PAGE = 40;              /* tiles drawn per batch */
 
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -53,47 +60,26 @@
     window.navigator.standalone === true ||
     new URLSearchParams(location.search).get('app') === '1';
   var phoneQuery = window.matchMedia('(max-width: 720px)');
-  var phone = phoneQuery.matches;
-
-  /* On a phone the wall is not a canvas: the cards sit in one column
-     and the page scrolls natively — momentum, the address bar tucking
-     away, taps that never get mistaken for drags. The canvas (pan,
-     pinch, zoom, fit) is for screens with room to wander. */
-  function flow() { return phoneQuery.matches; }
-  document.documentElement.classList.toggle('is-flow', flow());
+  function phone() { return phoneQuery.matches; }
+  document.documentElement.classList.toggle('is-app', appMode);
 
   var state = {
-    entries: [],          // every entry, in file order
-    visible: [],          // what is on the canvas right now
-    nodes: new Map(),     // uid -> positioned .node element
+    entries: [],          // every entry, in archive order
+    visible: [],          // what the wall shows, in the order shown
     view: 'grid',
-    sort: 'original',
+    sort: 'newest',
     tags: [],
     query: '',
     compiled: null,       // the parsed query (lib/query.js)
-    matched: null,        // entries the query matches, ignoring tags
-    rendered: false,      // nodes exist for every entry
     store: false,         // IndexedDB is usable here
     signedIn: false,      // a GitHub token is held; edits are possible
-    activeUid: null,
-    cursor: -1,           // highlighted row in the results list
-    results: [],
-    pan: { x: 0, y: 0 },
-    panTarget: { x: 0, y: 0 },
-    zoom: 1,
-    zoomTarget: 1,
-    vel: { x: 0, y: 0 },
-    raf: null,
-    dragging: false,
-    moved: false,
-    suppressClick: false,
-    pointers: new Map(),
-    pinch: null,
-    touched: false   // has the reader taken over the view?
+    activeUid: null,      // held by the keyboard
+    fresh: new Set(),     // ids saved this session, for the glow
+    kinds: [],            // [{ key, label, n }] for the chips
+    tagCounts: new Map()
   };
 
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-  function lerp(a, b, t) { return a + (b - a) * t; }
 
   function debounce(fn, wait) {
     var t = null;
@@ -104,551 +90,209 @@
     };
   }
 
+  function notify(msg, kind, ms, action) {
+    var P = Panels();
+    if (P && P.toast) P.toast(msg, kind, ms, action);
+    else console.log('[closet]', msg);
+  }
+
   /* ==============================================================
-     transform + render loop
+     the wall
+     Tiles go into N column elements, each into whichever column is
+     shortest. Columns (rather than absolute positions) mean a picture
+     that loads late just pushes its own column down: nothing
+     overlaps and nothing has to be re-measured.
      ============================================================== */
 
-  function applyTransform() {
-    if (flow()) { world.style.transform = ''; return; }
-    world.style.transform =
-      'translate3d(' + state.pan.x + 'px,' + state.pan.y + 'px,0) scale(' + state.zoom + ')';
-    paintGrid();
-    paintHud();
+  var wall = {
+    cols: [],
+    heights: [],
+    n: 0,
+    gap: 20,
+    drawn: 0,          // how many of state.visible are on the page
+    els: new Map(),    // uid -> { sig, tile, row }
+    observer: null
+  };
+
+  function canSave() { return state.store && (state.signedIn || appMode); }
+
+  /* The composer is the first tile of the grid on a wide screen,
+     a sheet from the bottom on a phone. */
+  function composerInGrid() {
+    return canSave() && !phone() && state.view === 'grid' && !addEl.classList.contains('is-sheet');
   }
 
-  /* The grid holds a constant on-screen density by jumping octaves,
-     so it stays readable from 22% to 260%. */
-  function paintGrid() {
-    var step = GRID_BASE * state.zoom;
-    while (step < 15) step *= 2;
-    while (step > 60) step /= 2;
-    gridEl.style.setProperty('--g1', step + 'px');
-    gridEl.style.setProperty('--g2', step * 6 + 'px');
-    gridEl.style.setProperty('--gx', state.pan.x + 'px');
-    gridEl.style.setProperty('--gy', state.pan.y + 'px');
+  function columnCount() {
+    var w = wallEl.clientWidth;
+    if (!w) return 0;
+    if (phone()) { wall.gap = 12; return w < 300 ? 1 : 2; }
+    var min = 236;
+    wall.gap = w > 1400 ? 24 : 20;
+    return clamp(Math.floor((w + wall.gap) / (min + wall.gap)), 2, 8);
   }
 
-  function paintHud() {
-    var vp = viewportSize();
-    var wx = Math.round((vp.w / 2 - state.pan.x) / state.zoom);
-    var wy = Math.round((vp.h / 2 - state.pan.y) / state.zoom);
-    var sign = function (n) { return (n < 0 ? '−' : '+') + Math.abs(n); };
-    coordEl.textContent = sign(wx) + ' ' + sign(wy);
-    zoomValEl.textContent = Math.round(state.zoom * 100) + '%';
+  function signature(e) {
+    return JSON.stringify(Schema.compact(e)) + (e.__dirty ? '*' : '') + (state.signedIn ? 's' : '');
   }
 
-  function viewportSize() {
-    return { w: viewport.clientWidth, h: viewport.clientHeight };
+  /* The tile (or row) for an entry: the same element every time,
+     until the entry changes, so its picture loads once. */
+  function elementFor(entry, which) {
+    var sig = signature(entry);
+    var held = wall.els.get(entry.__uid);
+    if (!held || held.sig !== sig) {
+      held = { sig: sig, tile: null, row: null };
+      wall.els.set(entry.__uid, held);
+    }
+    if (!held[which]) {
+      var node = which === 'tile'
+        ? Card.createTile(entry, { suggestions: state.signedIn, showPrivate: state.signedIn })
+        : Card.createRow(entry, {});
+      node.dataset.uid = entry.__uid;
+      node.tabIndex = -1;
+      node.setAttribute('role', 'button');
+      held[which] = node;
+    }
+    var el = held[which];
+    el.classList.toggle('is-active', entry.__uid === state.activeUid);
+    if (state.fresh.has(entry.id)) {
+      el.classList.add('is-new');
+      state.fresh.delete(entry.id);
+      setTimeout(function () { el.classList.remove('is-new'); }, 1700);
+    }
+    return el;
   }
 
-  function ensureLoop() {
-    if (state.raf != null) return;
-    var SMOOTH = reduceMotion ? 1 : 0.19;
-    var FRICTION = 0.86;
-    var EPS = 0.05;
+  /* Start the wall over: a new filter, order, view or width. */
+  function renderWall() {
+    var grid = state.view === 'grid';
+    colsEl.hidden = !grid;
+    listEl.hidden = grid;
+    wall.drawn = 0;
 
-    function step() {
-      if (!reduceMotion && (Math.abs(state.vel.x) > EPS || Math.abs(state.vel.y) > EPS)) {
-        state.panTarget.x += state.vel.x;
-        state.panTarget.y += state.vel.y;
-        state.vel.x *= FRICTION;
-        state.vel.y *= FRICTION;
+    /* Keep the composer out of the way of the wipe below. */
+    if (addEl.parentNode === colsEl || (addEl.parentNode && addEl.parentNode.parentNode === colsEl) ||
+        addEl.parentNode === listEl) {
+      document.body.appendChild(addEl);
+    }
+
+    if (grid) {
+      var n = columnCount() || 2;
+      wall.n = n;
+      colsEl.innerHTML = '';
+      colsEl.style.setProperty('--gap', wall.gap + 'px');
+      wall.cols = [];
+      wall.heights = [];
+      for (var i = 0; i < n; i++) {
+        var col = document.createElement('div');
+        col.className = 'col';
+        colsEl.appendChild(col);
+        wall.cols.push(col);
+        wall.heights.push(0);
+      }
+    } else {
+      listEl.innerHTML = '';
+    }
+    placeComposer();
+    drawMore();
+  }
+
+  /* The next page of tiles. */
+  function drawMore() {
+    var grid = state.view === 'grid';
+    var end = Math.min(wall.drawn + PAGE, state.visible.length);
+    if (wall.drawn >= end) { paintMore(); return; }
+
+    if (grid) {
+      /* Pictures that arrived since the last page made their columns
+         taller than we counted; start from what is really there. */
+      wall.cols.forEach(function (c, i) { wall.heights[i] = c.offsetHeight; });
+    }
+
+    for (var i = wall.drawn; i < end; i++) {
+      var entry = state.visible[i];
+      if (grid) {
+        var tile = elementFor(entry, 'tile');
+        var c = 0;
+        for (var k = 1; k < wall.n; k++) if (wall.heights[k] < wall.heights[c] - 1) c = k;
+        wall.cols[c].appendChild(tile);
+        wall.heights[c] += tile.offsetHeight + wall.gap;
+        markLong(tile);
       } else {
-        state.vel.x = state.vel.y = 0;
+        listEl.appendChild(elementFor(entry, 'row'));
       }
+    }
+    wall.drawn = end;
+    paintMore();
+  }
 
-      state.pan.x = lerp(state.pan.x, state.panTarget.x, SMOOTH);
-      state.pan.y = lerp(state.pan.y, state.panTarget.y, SMOOTH);
-      state.zoom = lerp(state.zoom, state.zoomTarget, SMOOTH);
-      applyTransform();
+  /* Notes that run past the tile fade out instead of stopping dead. */
+  function markLong(tile) {
+    var box = tile.querySelector('.tile__note, .tile__quote');
+    if (box) tile.classList.toggle('is-long', box.scrollHeight > box.clientHeight + 4);
+  }
 
-      var settled =
-        Math.abs(state.pan.x - state.panTarget.x) < 0.3 &&
-        Math.abs(state.pan.y - state.panTarget.y) < 0.3 &&
-        Math.abs(state.zoom - state.zoomTarget) < 0.0015;
-      var moving = state.dragging || Math.abs(state.vel.x) > EPS || Math.abs(state.vel.y) > EPS;
+  function paintMore() {
+    var left = state.visible.length - wall.drawn;
+    moreEl.hidden = left <= 0;
+    moreEl.textContent = left > 0 ? 'more…' : '';
+  }
 
-      if (settled && !moving) {
-        state.pan.x = state.panTarget.x;
-        state.pan.y = state.panTarget.y;
-        state.zoom = state.zoomTarget;
-        applyTransform();
-        state.raf = null;
-        return;
+  function watchMore() {
+    if (!('IntersectionObserver' in window)) return;
+    wall.observer = new IntersectionObserver(function (seen) {
+      if (seen.some(function (s) { return s.isIntersecting; })) {
+        drawMore();
+        /* A tall screen can swallow a whole page and still see the end. */
+        requestAnimationFrame(function () {
+          var r = moreEl.getBoundingClientRect();
+          if (!moreEl.hidden && r.top < window.innerHeight + 800) drawMore();
+        });
       }
-      state.raf = requestAnimationFrame(step);
-    }
-    state.raf = requestAnimationFrame(step);
+    }, { rootMargin: '1200px 0px' });
+    wall.observer.observe(moreEl);
   }
 
-  function panTo(x, y) {
-    state.panTarget.x = x;
-    state.panTarget.y = y;
-    state.vel.x = state.vel.y = 0;
-    ensureLoop();
+  /* Make sure the entry at `index` in the visible list is drawn. */
+  function drawThrough(index) {
+    var guard = 0;
+    while (wall.drawn <= index && wall.drawn < state.visible.length && guard++ < 500) drawMore();
   }
 
-  /* Zoom while holding the world point under (sx, sy) still. */
-  function zoomAt(next, sx, sy) {
-    if (flow()) return;
-    var z0 = state.zoomTarget;
-    var z1 = clamp(next, MIN_ZOOM, MAX_ZOOM);
-    if (Math.abs(z1 - z0) < 0.0001) return;
-    state.touched = true;
-    var wx = (sx - state.panTarget.x) / z0;
-    var wy = (sy - state.panTarget.y) / z0;
-    state.zoomTarget = z1;
-    state.panTarget.x = sx - wx * z1;
-    state.panTarget.y = sy - wy * z1;
-    ensureLoop();
-  }
-
-  function zoomBy(factor) {
-    var vp = viewportSize();
-    zoomAt(state.zoomTarget * factor, vp.w / 2, vp.h / 2);
-  }
-
-  /* ==============================================================
-     pointer input — drag to pan, two fingers to pinch
-     ============================================================== */
-
-  function isInteractive(ev) {
-    var t = ev.target;
-    return !!(t && t.closest && t.closest('a, button, input, textarea, select, iframe, .card--compact'));
-  }
-
-  viewport.addEventListener('pointerdown', function (ev) {
-    if (flow()) return;   /* the page scrolls itself */
-    state.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-
-    if (state.pointers.size === 2) { beginPinch(); return; }
-    if (state.pointers.size > 2) return;
-    if (isInteractive(ev)) return;
-
-    ev.preventDefault();
-    try { viewport.setPointerCapture(ev.pointerId); } catch (e) {}
-    var sel = window.getSelection && window.getSelection();
-    if (sel && sel.removeAllRanges) { try { sel.removeAllRanges(); } catch (e2) {} }
-
-    state.dragging = true;
-    state.moved = false;
-    state.drag = {
-      sx: ev.clientX, sy: ev.clientY,
-      px: state.panTarget.x, py: state.panTarget.y,
-      lx: ev.clientX, ly: ev.clientY, lt: performance.now()
-    };
-    state.vel.x = state.vel.y = 0;
-    viewport.classList.add('is-dragging');
-    ensureLoop();
-  });
-
-  window.addEventListener('pointermove', function (ev) {
-    if (state.pointers.has(ev.pointerId)) {
-      state.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-    }
-    if (state.pinch) { updatePinch(); return; }
-    if (!state.dragging) return;
-
-    ev.preventDefault();
-    var d = state.drag;
-    var dx = ev.clientX - d.sx;
-    var dy = ev.clientY - d.sy;
-    if (!state.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
-      state.moved = true;
-      state.touched = true;
-    }
-
-    state.panTarget.x = d.px + dx;
-    state.panTarget.y = d.py + dy;
-
-    var now = performance.now();
-    var dt = Math.max(1, now - d.lt);
-    state.vel.x = ((ev.clientX - d.lx) / dt) * 16;
-    state.vel.y = ((ev.clientY - d.ly) / dt) * 16;
-    d.lx = ev.clientX; d.ly = ev.clientY; d.lt = now;
-    ensureLoop();
-  }, { passive: false });
-
-  function endPointer(ev) {
-    state.pointers.delete(ev.pointerId);
-    if (state.pointers.size < 2) state.pinch = null;
-    if (!state.dragging) return;
-
-    var moved = state.moved;
-    state.dragging = false;
-    viewport.classList.remove('is-dragging');
-    if (moved) {
-      /* swallow the click that a drag-release would otherwise fire */
-      state.suppressClick = true;
-      setTimeout(function () { state.suppressClick = false; }, 130);
-    }
-    ensureLoop();
-  }
-  window.addEventListener('pointerup', endPointer);
-  window.addEventListener('pointercancel', endPointer);
-
-  function pinchPoints() {
-    var pts = Array.from(state.pointers.values());
-    var a = pts[0], b = pts[1];
-    return {
-      dist: Math.hypot(b.x - a.x, b.y - a.y),
-      mx: (a.x + b.x) / 2,
-      my: (a.y + b.y) / 2
-    };
-  }
-
-  function beginPinch() {
-    state.dragging = false;
-    viewport.classList.remove('is-dragging');
-    var p = pinchPoints();
-    state.pinch = { dist: p.dist || 1, zoom: state.zoomTarget };
-  }
-
-  function updatePinch() {
-    var p = pinchPoints();
-    if (!p.dist) return;
-    zoomAt(state.pinch.zoom * (p.dist / state.pinch.dist), p.mx, p.my);
-  }
-
-  /* Wheel pans; ctrl/cmd-wheel (and trackpad pinch, which browsers
-     report as ctrlKey) zooms. */
-  document.addEventListener('wheel', function (ev) {
-    if (flow()) return;
-    var t = ev.target;
-    if (t && t.closest && t.closest('.console, .sheet, .dock, .hud, .lightbox, .overlay')) return;
-    ev.preventDefault();
-
-    if (ev.ctrlKey || ev.metaKey) {
-      zoomAt(state.zoomTarget * Math.exp(-ev.deltaY * 0.0022), ev.clientX, ev.clientY);
-      return;
-    }
-    state.touched = true;
-    var cap = 40, scale = 0.45;
-    state.vel.x += -Math.sign(ev.deltaX) * Math.min(Math.abs(ev.deltaX), cap) * scale;
-    state.vel.y += -Math.sign(ev.deltaY) * Math.min(Math.abs(ev.deltaY), cap) * scale;
-    if (reduceMotion) {
-      state.panTarget.x += state.vel.x * 6;
-      state.panTarget.y += state.vel.y * 6;
-      state.vel.x = state.vel.y = 0;
-    }
-    ensureLoop();
-  }, { passive: false });
-
-  /* ==============================================================
-     rendering
-     ============================================================== */
-
-  /* Re-measure, then re-frame only while the view is still ours —
-     once the reader has panned or zoomed, leave them where they are. */
-  var scheduleLayout = debounce(function () {
-    layout();
-    if (!state.touched) frame(false);
-  }, 70);
-
-  /* Every entry gets a node once; a filter or a search only hides
-     and shows them. Rebuilding on each keystroke would reload every
-     video embed on the wall. */
-  function renderAll() {
-    world.innerHTML = '';
-    state.nodes.clear();
-    var frag = document.createDocumentFragment();
-    var shown = 0;
-    state.entries.forEach(function (entry) {
-      var node = makeNode(entry);
-      if (!reduceMotion && !state.rendered) {
-        var card = node.firstChild;
-        /* on the card, not the node — the node's transform is its position */
-        card.style.animation = 'card-in 520ms var(--ease) both';
-        card.style.animationDelay = Math.min(shown++ * 16, 380) + 'ms';
-      }
-      frag.appendChild(node);
-    });
-    world.appendChild(frag);
-    state.rendered = true;
-  }
-
-  function makeNode(entry) {
-    var node = document.createElement('div');
-    node.className = 'node';
-    node.dataset.uid = entry.__uid;
-    node.appendChild(buildCard(entry));
-    state.nodes.set(entry.__uid, node);
-    return node;
-  }
-
-  function buildCard(entry) {
-    var card = Card.createCard(entry, {
-      index: entry.__index + 1,
-      compact: state.view === 'compact',
-      interactive: true,
-      onLoad: scheduleLayout,
-      isDragging: function () { return state.dragging || state.moved || state.suppressClick; },
-      onToggle: scheduleLayout,
-      onImageClick: function (e) { openLightbox(e); },
-      onTagClick: function (t) { toggleTag(t); },
-      actions: actionsFor(entry),
-      suggestions: state.signedIn,
-      onSuggestion: state.signedIn ? answerSuggestion : null
-    });
-    if (entry.__uid === state.activeUid) card.classList.add('is-active');
-    return card;
-  }
-
-  /* Swap one card for a fresh render, e.g. after an edit. */
-  function rebuildCard(entry) {
-    var node = state.nodes.get(entry.__uid);
-    if (!node) {
-      node = makeNode(entry);
-      world.appendChild(node);
-      return;
-    }
-    node.replaceChild(buildCard(entry), node.firstChild);
-  }
-
-  function actionsFor(entry) {
-    var acts = [{
-      key: 'like', label: '≈', title: 'more like this',
-      onClick: function (e) { showSimilar(e); }
-    }];
-    var d = entry.derived || {};
-    if (state.signedIn && d.content && Vault && Vault.vaultClient()) {
-      acts.push({
-        key: 'read', label: '¶', title: 'read the archived text',
-        onClick: function (e) { var P = Panels(); if (P) P.read(e); }
-      });
-    }
-    if (state.signedIn) {
-      acts.push({
-        key: 'edit', label: '✎', title: 'edit',
-        onClick: function (e) { var P = Panels(); if (P) P.inspect(e); }
-      });
-    }
-    return acts;
-  }
-
-  function applyVisibility() {
-    var on = new Set(state.visible.map(function (e) { return e.__uid; }));
-    state.nodes.forEach(function (node, uid) { node.hidden = !on.has(uid); });
-  }
-
-  /* The strip of screen the canvas actually gets. An open drawer owns
-     the left edge on desktop, so both layout and framing work against
-     what is left — otherwise the wall is laid out under the panel and
-     then zoomed out to compensate. */
-  function contentArea() {
-    var vp = viewportSize();
-    var narrow = vp.w < 560;
-    var insetL = (vp.w > 720 && consoleIsOpen()) ? consoleEl.offsetWidth + 28 : 0;
-    var padX = narrow ? 20 : 48;
-    return {
-      vw: vp.w,
-      vh: vp.h,
-      narrow: narrow,
-      left: insetL,
-      width: Math.max(260, vp.w - insetL - padX * 2)
-    };
-  }
-
-  /* Two passes: set the width, measure the real height, then place. */
-  function layout(opts) {
-    opts = opts || {};
-    if (!state.visible.length) return;
-
-    /* A hidden or not-yet-sized pane measures zero, which would bake
-       nonsense positions in permanently. Wait for a real width. */
-    if (!viewport.clientWidth) { scheduleLayout(); return; }
-
-    var area = contentArea();
-    var order = opts.shuffle ? shuffled(state.visible) : state.visible;
-
-    /* Flow: CSS lays the column out; only the order is ours. `order`
-       rather than moving nodes, since moving an iframe reloads it. */
-    if (flow()) {
-      order.forEach(function (entry, i) {
-        var node = state.nodes.get(entry.__uid);
-        if (!node) return;
-        node.style.width = '';
-        node.style.transform = '';
-        node.style.order = String(i);
-        entry.__x = 0;
-        entry.__y = i;   /* arrow keys step through it in order */
-      });
-      return;
-    }
-    state.nodes.forEach(function (node) { node.style.order = ''; });
-
-    if (state.view === 'list' || state.view === 'compact') {
-      var colW = Math.min(state.view === 'list' ? 660 : 880, area.width);
-      var gap = state.view === 'list' ? 28 : 12;
-      var y = 0;
-      order.forEach(function (entry) {
-        var node = state.nodes.get(entry.__uid);
-        if (!node) return;
-        node.style.width = colW + 'px';
-        entry.__x = Math.round(-colW / 2);
-        entry.__y = Math.round(y);
-        y += node.offsetHeight + gap;
-      });
+  function placeComposer() {
+    var on = canSave();
+    $('addBtn').hidden = !on || phone();
+    $('fab').hidden = !on || !phone();
+    if (!on) { addEl.hidden = true; return; }
+    if (addEl.classList.contains('is-sheet')) return;   /* open as a sheet; leave it */
+    if (composerInGrid()) {
+      addEl.hidden = false;
+      addEl.classList.add('is-tile');
+      if (wall.cols[0]) wall.cols[0].insertBefore(addEl, wall.cols[0].firstChild);
+    } else if (!phone() && state.view === 'list') {
+      addEl.hidden = false;
+      addEl.classList.add('is-tile');
+      listEl.insertBefore(addEl, listEl.firstChild);
     } else {
-      /* Pick the column count from how wide a card wants to be, then
-         let the cards stretch to fill the row — so a wide screen gets
-         more columns rather than more emptiness. */
-      var gapX = area.narrow ? 28 : 56;
-      var gapY = area.narrow ? 36 : 72;
-      var TARGET = 340;
-      var cols = clamp(
-        Math.floor((area.width + gapX) / (TARGET + gapX)),
-        area.narrow ? 1 : 2,
-        6
-      );
-      var cardW = clamp(Math.floor((area.width - (cols - 1) * gapX) / cols), 280, 460);
-      var totalW = cols * cardW + (cols - 1) * gapX;
-      var x0 = -totalW / 2;
-      var heights = new Array(cols).fill(0);
-
-      order.forEach(function (entry) {
-        var node = state.nodes.get(entry.__uid);
-        if (!node) return;
-        node.style.width = cardW + 'px';
-        var h = node.offsetHeight;
-
-        var col = 0;
-        for (var i = 1; i < cols; i++) if (heights[i] < heights[col]) col = i;
-
-        entry.__x = Math.round(x0 + col * (cardW + gapX));
-        entry.__y = Math.round(heights[col]);
-        heights[col] += h + gapY;
-      });
+      addEl.hidden = true;
+      addEl.classList.remove('is-tile');
     }
-
-    place();
-  }
-
-  function place() {
-    if (flow()) return;
-    state.visible.forEach(function (entry) {
-      var node = state.nodes.get(entry.__uid);
-      if (!node) return;
-      node.style.transform = 'translate3d(' + entry.__x + 'px,' + entry.__y + 'px,0)';
-    });
-  }
-
-  function shuffled(list) {
-    var out = list.slice();
-    for (var i = out.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var tmp = out[i]; out[i] = out[j]; out[j] = tmp;
-    }
-    return out;
-  }
-
-  /* World-space bounding box of everything currently placed. */
-  function bounds() {
-    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    state.visible.forEach(function (entry) {
-      var node = state.nodes.get(entry.__uid);
-      if (!node || entry.__x == null) return;
-      minX = Math.min(minX, entry.__x);
-      minY = Math.min(minY, entry.__y);
-      maxX = Math.max(maxX, entry.__x + node.offsetWidth);
-      maxY = Math.max(maxY, entry.__y + node.offsetHeight);
-    });
-    if (minX === Infinity) return null;
-    return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
-  }
-
-  /* Frame the archive: fit its width, and top-align when the stack is
-     taller than the screen. Fitting the *height* of a masonry wall
-     means zooming to 12%, which shows nothing worth seeing. */
-  function frame(animate) {
-    /* A new filter or order starts from the top; a relayout (an image
-       arriving, a resize) leaves the reader where they are. */
-    if (flow()) {
-      if (animate !== false) window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
-      return;
-    }
-    var b = bounds();
-    var vp = viewportSize();
-    if (!b || !vp.w || !vp.h) return;
-
-    var padY = 72;
-    var area = contentArea();
-
-    var bw = Math.max(1, b.maxX - b.minX);
-    var bh = Math.max(1, b.maxY - b.minY);
-
-    var z = clamp(Math.min(area.width / bw, 1), MIN_ZOOM, 1);
-    var cx = (b.minX + b.maxX) / 2;
-    var x = area.left + (vp.w - area.left) / 2 - cx * z;
-    var y = bh * z <= vp.h - padY * 2
-      ? vp.h / 2 - ((b.minY + b.maxY) / 2) * z   /* it all fits — centre it */
-      : padY - b.minY * z;                        /* taller than the screen — start at the top */
-
-    state.zoomTarget = z;
-    state.panTarget.x = x;
-    state.panTarget.y = y;
-    state.vel.x = state.vel.y = 0;
-    state.touched = false;
-
-    if (animate === false) {
-      state.pan.x = x;
-      state.pan.y = y;
-      state.zoom = z;
-      applyTransform();
-    } else {
-      ensureLoop();
-    }
-  }
-
-  /* Centre the viewport on one entry, keeping the current zoom. */
-  function centerOn(uid, opts) {
-    opts = opts || {};
-    var entry = state.visible.find(function (e) { return e.__uid === uid; });
-    var node = state.nodes.get(uid);
-    if (!entry || !node || entry.__x == null) return;
-
-    if (flow()) {
-      node.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
-      setActive(uid);
-      return;
-    }
-
-    var z = opts.zoom != null ? clamp(opts.zoom, MIN_ZOOM, MAX_ZOOM) : state.zoomTarget;
-    var vp = viewportSize();
-    var cx = entry.__x + node.offsetWidth / 2;
-    var cy = entry.__y + node.offsetHeight / 2;
-
-    state.zoomTarget = z;
-    state.touched = true;
-    panTo(vp.w / 2 - cx * z, vp.h / 2 - cy * z);
-    setActive(uid);
-  }
-
-  function setActive(uid) {
-    if (state.activeUid === uid) return;
-    var prev = state.nodes.get(state.activeUid);
-    if (prev) prev.firstChild.classList.remove('is-active');
-    state.activeUid = uid;
-    var next = state.nodes.get(uid);
-    if (next) next.firstChild.classList.add('is-active');
   }
 
   /* ==============================================================
-     filtering, sorting, the list the canvas shows
+     filtering and ordering
      ============================================================== */
 
-  /* What the query matches, ignoring the tag filter — the tag index
-     greys out tags it cannot reach — then the tag filter on top. */
   function computeVisible() {
     var list = state.entries;
     state.compiled = null;
-    state.matched = null;
+    var ranked = false;
 
     if (state.query.trim()) {
       var res = Query.run(state.query, list, { similar: similarMap });
       state.compiled = res.query;
-      state.matched = res.entries;
       list = res.entries;
+      ranked = res.query.ranked;
       if (res.query.pending) {
         /* like: needs the vectors; refresh once they are here. */
         Similar.load().then(function (d) { if (d) refresh(); });
@@ -661,109 +305,224 @@
       });
     }
 
+    /* A ranked search is already in its best order. */
+    if (ranked) return list.slice();
+
+    var byCreated = function (dir) {
+      return function (a, b) {
+        return dir * String(a.created || '').localeCompare(String(b.created || '')) ||
+          dir * (a.__index - b.__index);
+      };
+    };
+    if (state.sort === 'newest') return list.slice().sort(byCreated(-1));
+    if (state.sort === 'oldest') return list.slice().sort(byCreated(1));
     if (state.sort === 'title') {
-      list = list.slice().sort(function (a, b) {
+      return list.slice().sort(function (a, b) {
         return Card.entryTitle(a).localeCompare(Card.entryTitle(b));
       });
-    } else if (state.sort === 'type') {
-      list = list.slice().sort(function (a, b) {
-        var d = (a.type || '').localeCompare(b.type || '');
-        return d !== 0 ? d : Card.entryTitle(a).localeCompare(Card.entryTitle(b));
-      });
-    } else if (state.sort === 'newest') {
-      list = list.slice().sort(function (a, b) {
-        return String(b.created || '').localeCompare(String(a.created || '')) || a.__index - b.__index;
-      });
-    } else {
-      /* 'entered' — or, when the query ranks, best match first. */
-      list = list.slice();
     }
-    return list;
+    if (state.sort === 'type') {
+      return list.slice().sort(function (a, b) {
+        return Schema.kindOf(a).localeCompare(Schema.kindOf(b)) ||
+          Card.entryTitle(a).localeCompare(Card.entryTitle(b));
+      });
+    }
+    return list.slice();
   }
 
   function similarMap(id) {
     return Similar ? Similar.similar(id, 30) : null;
   }
 
-  /* opts.rerender   rebuild every card (view change, new data)
-     opts.recenter   re-frame the wall (default true)
-     opts.animate    animate the re-frame (default true) */
+  /* opts.keepScroll  stay where you are (an edit, a sync) */
   function refresh(opts) {
     opts = opts || {};
+    var scrollY = window.scrollY;
     state.visible = computeVisible();
-    if (opts.rerender || !state.rendered) renderAll();
-    applyVisibility();
-    layout({ shuffle: opts.shuffle });
+    renderWall();
+    if (opts.keepScroll) {
+      /* Draw down to where the reader was, then put them back. */
+      var guard = 0;
+      while (document.documentElement.scrollHeight < scrollY + window.innerHeight &&
+             wall.drawn < state.visible.length && guard++ < 200) drawMore();
+      window.scrollTo(0, scrollY);
+    } else if (opts.top !== false && window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
 
-    countEl.textContent = state.visible.length === state.entries.length
-      ? state.entries.length + ' items'
-      : state.visible.length + ' / ' + state.entries.length;
-
-    paintTagIndex();
-    paintResults();
+    paintChips();
+    paintMeta();
     syncUrl();
-    showStatus(state.visible.length ? null : (state.entries.length ? 'empty' : 'void'));
+    showStatus(state.visible.length ? null : state.entries.length ? 'empty' : 'void');
     var P = Panels();
     if (P && P.onRefresh) P.onRefresh();
-
-    if (opts.recenter !== false) frame(opts.animate !== false);
-    else place();
   }
 
   /* ==============================================================
-     tag index
+     chips: spaces · kinds · tags · colours
+     Each one is a shortcut for a piece of the query (or, for tags,
+     the tag filter), so whatever the chips say is also in the URL
+     and can be saved as a space.
      ============================================================== */
 
-  function tagCounts() {
-    var counts = new Map();
+  var KIND_LABEL = {
+    note: 'notes', quote: 'quotes', image: 'images', video: 'videos',
+    link: 'links', article: 'articles', product: 'products', book: 'books',
+    recipe: 'recipes', repo: 'repos', movie: 'films', post: 'posts',
+    audio: 'audio', pdf: 'pdfs'
+  };
+  var KIND_ORDER = ['note', 'image', 'link', 'article', 'video', 'quote', 'post', 'product',
+    'book', 'movie', 'repo', 'recipe', 'audio', 'pdf'];
+  var COLOURS = [
+    ['red', '#e0473a'], ['orange', '#f08c2e'], ['yellow', '#efcb3a'], ['green', '#4fa64a'],
+    ['teal', '#2aa198'], ['blue', '#3b78d8'], ['purple', '#8a5ad6'], ['pink', '#e46aa8'],
+    ['brown', '#8a5a3c'], ['black', '#1b1b1b'], ['white', '#f4f4f2']
+  ];
+
+  /* What the chip strip offers, worked out when the archive changes. */
+  function countFacets() {
+    var kinds = {};
+    var tags = new Map();
+    var colours = 0;
     state.entries.forEach(function (e) {
-      (e.tags || []).forEach(function (t) {
-        counts.set(t, (counts.get(t) || 0) + 1);
-      });
+      var k = Schema.kindOf(e);
+      if (Schema.IMAGE_KINDS[k]) k = 'image';
+      if (e.type === 'youtube' || e.type === 'video') k = 'video';
+      kinds[k] = (kinds[k] || 0) + 1;
+      /* is:link takes in every kind of page, as the query does */
+      if (Schema.LINK_KINDS[k] && k !== 'link') kinds.link = (kinds.link || 0) + 1;
+      (e.tags || []).forEach(function (t) { tags.set(t, (tags.get(t) || 0) + 1); });
+      if (e.derived && e.derived.palette && e.derived.palette.length) colours++;
     });
-    return counts;
+    state.kinds = KIND_ORDER.filter(function (k) { return kinds[k]; })
+      .map(function (k) { return { key: k, label: KIND_LABEL[k], n: kinds[k] }; });
+    state.tagCounts = tags;
+    state.hasColour = colours >= 3;
   }
 
-  function paintTagIndex() {
-    var counts = tagCounts();
-    var names = Array.from(counts.keys()).sort(function (a, b) { return a.localeCompare(b); });
+  /* The query as terms, quoted phrases kept whole. */
+  function terms(q) { return String(q || '').match(/-?[a-z]+:"[^"]*"|"[^"]*"|\S+/gi) || []; }
 
-    /* When a search is running, grey out tags it cannot reach. */
-    var reachable = null;
-    if (state.matched) {
-      reachable = new Set();
-      state.matched.forEach(function (e) { (e.tags || []).forEach(function (t) { reachable.add(t); }); });
+  function hasTerm(key, value) {
+    var want = (key + ':' + value).toLowerCase();
+    return terms(state.query).some(function (t) { return t.toLowerCase() === want; });
+  }
+
+  /* Turn key:value on or off; `family` is the set of values that
+     replace one another (one kind at a time, one colour at a time). */
+  function toggleTerm(key, value, family) {
+    var want = (key + ':' + value).toLowerCase();
+    var on = hasTerm(key, value);
+    var kept = terms(state.query).filter(function (t) {
+      var low = t.toLowerCase();
+      if (low === want) return false;
+      if (family && low.indexOf(key + ':') === 0 && family.indexOf(low.slice(key.length + 1)) !== -1) return false;
+      return true;
+    });
+    if (!on) kept.push(key + ':' + value);
+    setQuery(kept.join(' '), { now: true });
+  }
+
+  function chip(label, opts) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip' + (opts.on ? ' is-on' : '') + (opts.cls ? ' ' + opts.cls : '');
+    b.setAttribute('aria-pressed', opts.on ? 'true' : 'false');
+    if (opts.title) b.title = opts.title;
+    if (opts.swatch) {
+      var sw = document.createElement('span');
+      sw.className = 'chip__swatch';
+      sw.style.background = opts.swatch;
+      b.appendChild(sw);
+      b.setAttribute('aria-label', label);
+    } else {
+      if (opts.glyph) {
+        var g = document.createElement('span');
+        g.className = 'chip__glyph';
+        g.textContent = opts.glyph;
+        b.appendChild(g);
+      }
+      b.appendChild(document.createTextNode(label));
+      if (opts.n != null) {
+        var n = document.createElement('span');
+        n.className = 'chip__n';
+        n.textContent = opts.n;
+        b.appendChild(n);
+      }
     }
+    b.addEventListener('click', opts.onClick);
+    return b;
+  }
 
-    tagIndexEl.innerHTML = '';
-    names.forEach(function (name) {
-      var on = state.tags.indexOf(name) !== -1;
-      var reach = !reachable || reachable.has(name);
+  function rule() {
+    var r = document.createElement('span');
+    r.className = 'chips__rule';
+    r.setAttribute('aria-hidden', 'true');
+    return r;
+  }
 
-      var li = document.createElement('li');
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'tag-row' + (on ? ' is-on' : '') + (reach ? '' : ' is-empty');
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  function paintChips() {
+    var keepScroll = chipsEl.scrollLeft;
+    chipsEl.innerHTML = '';
+    var q = state.query.trim();
+    var P = Panels();
+    var spaces = P && P.spaces ? P.spaces() : [];
 
-      var mark = document.createElement('span');
-      mark.className = 'tag-row__mark';
-      var nameEl = document.createElement('span');
-      nameEl.className = 'tag-row__name';
-      nameEl.textContent = name;
-      var leader = document.createElement('span');
-      leader.className = 'u-leader';
-      var count = document.createElement('span');
-      count.className = 'tag-row__count';
-      count.textContent = String(counts.get(name)).padStart(2, '0');
+    chipsEl.appendChild(chip('everything', {
+      on: !q && !state.tags.length,
+      onClick: function () { state.tags = []; setQuery('', { now: true }); }
+    }));
 
-      btn.append(mark, nameEl, leader, count);
-      btn.addEventListener('click', function () { toggleTag(name); });
-      li.appendChild(btn);
-      tagIndexEl.appendChild(li);
+    spaces.forEach(function (s) {
+      chipsEl.appendChild(chip(s.name, {
+        on: q === s.query,
+        glyph: s.pinned ? '◆' : '◇',
+        title: s.query,
+        onClick: function () { setQuery(q === s.query ? '' : s.query, { now: true }); }
+      }));
     });
 
-    tagClearEl.hidden = state.tags.length === 0;
+    if (state.kinds.length > 1) {
+      chipsEl.appendChild(rule());
+      var family = state.kinds.map(function (k) { return k.key; });
+      state.kinds.forEach(function (k) {
+        chipsEl.appendChild(chip(k.label, {
+          on: hasTerm('is', k.key),
+          n: k.n,
+          onClick: function () { toggleTerm('is', k.key, family); }
+        }));
+      });
+    }
+
+    var tagNames = Array.from(state.tagCounts.keys()).sort(function (a, b) {
+      return state.tagCounts.get(b) - state.tagCounts.get(a) || a.localeCompare(b);
+    });
+    if (tagNames.length) {
+      chipsEl.appendChild(rule());
+      tagNames.forEach(function (t) {
+        chipsEl.appendChild(chip(t, {
+          on: state.tags.indexOf(t) !== -1,
+          glyph: '#',
+          cls: 'chip--tag',
+          onClick: function () { toggleTag(t); }
+        }));
+      });
+    }
+
+    if (state.hasColour) {
+      chipsEl.appendChild(rule());
+      var names = COLOURS.map(function (c) { return c[0]; });
+      COLOURS.forEach(function (c) {
+        chipsEl.appendChild(chip(c[0], {
+          on: hasTerm('color', c[0]),
+          swatch: c[1],
+          cls: 'chip--swatch',
+          title: 'things in ' + c[0],
+          onClick: function () { toggleTerm('color', c[0], names); }
+        }));
+      });
+    }
+    chipsEl.scrollLeft = keepScroll;
   }
 
   function toggleTag(name) {
@@ -773,125 +532,344 @@
     refresh();
   }
 
+  /* The line under the chips while a filter is on: how many, and
+     what you can do with this search. */
+  function paintMeta() {
+    var q = state.query.trim();
+    var filtered = !!q || state.tags.length > 0;
+    metaEl.hidden = !filtered;
+    if (!filtered) return;
+    var n = state.visible.length;
+    countEl.textContent = n === 1 ? '1 thing' : n.toLocaleString() + ' things';
+    var P = Panels();
+    if (P && P.paintMeta) P.paintMeta($('metaActs'), q);
+  }
+
   /* ==============================================================
-     search — the query filters the canvas; the list under the box
-     is the same result, for the keyboard
+     search
      ============================================================== */
 
-  var searchSoon = debounce(function () { refresh(); }, 110);
+  var searchSoon = debounce(function () { refresh(); }, 120);
 
-  /* Set the query from anywhere: the box, a space, a card's ≈. */
   function setQuery(raw, opts) {
     opts = opts || {};
     state.query = String(raw || '');
     if (qInput.value !== state.query) qInput.value = state.query;
-    document.querySelector('.search').classList.toggle('is-busy', !!state.query.trim());
-    state.cursor = 0;
+    qClear.hidden = !state.query;
     if (opts.now) refresh(); else searchSoon();
   }
 
   function showSimilar(entry) {
-    setConsoleOpen(true);
     setQuery('like:' + entry.id, { now: true });
-  }
-
-  function paintResults() {
-    resultsEl.innerHTML = '';
-    var q = state.compiled;
-    if (!q || q.empty) {
-      state.results = [];
-      state.cursor = -1;
-      resultsEl.classList.remove('is-open');
-      return;
-    }
-    state.results = state.visible.slice(0, 24);
-    if (state.cursor < 0 || state.cursor >= state.results.length) state.cursor = state.results.length ? 0 : -1;
-    if (document.activeElement === qInput) resultsEl.classList.add('is-open');
-
-    if (!state.results.length) {
-      var none = document.createElement('li');
-      none.className = 'results__empty';
-      none.textContent = emptyReason();
-      resultsEl.appendChild(none);
-      return;
-    }
-
-    var word = q.words[0] || '';
-    state.results.forEach(function (entry, i) {
-      var li = document.createElement('li');
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'result' + (i === state.cursor ? ' is-cursor' : '');
-
-      var sigil = document.createElement('span');
-      sigil.className = 'result__sigil';
-      sigil.textContent = Card.sigilFor(entry);
-
-      var title = document.createElement('span');
-      title.className = 'result__title';
-      highlight(title, Card.entryTitle(entry), word);
-
-      btn.append(sigil, title);
-      btn.addEventListener('click', function () { gotoResult(i); });
-      btn.addEventListener('mouseenter', function () { moveCursor(i, false); });
-      li.appendChild(btn);
-      resultsEl.appendChild(li);
-    });
   }
 
   function emptyReason() {
     var q = state.compiled;
     if (q && q.like) {
       if (q.pending) return 'loading the search index…';
-      if (!Similar.ready()) return 'no search index here yet — CI writes index/ on its first run';
-      if (!Similar.has(q.like)) return 'that entry is not in the search index yet — CI adds it on its next run';
+      if (!Similar.ready()) return 'no search index here yet. CI writes index/ on its first run.';
+      if (!Similar.has(q.like)) return 'that one is not in the search index yet. CI adds it on its next run.';
     }
-    return 'nothing in the closet matches that';
-  }
-
-  /* Mark the first hit of `q` in `text`, accent-insensitively. */
-  function highlight(host, text, q) {
-    var at = q ? Query.fold(text).indexOf(q) : -1;
-    if (at === -1) { host.textContent = text; return; }
-    host.appendChild(document.createTextNode(text.slice(0, at)));
-    var mark = document.createElement('mark');
-    mark.textContent = text.slice(at, at + q.length);
-    host.appendChild(mark);
-    host.appendChild(document.createTextNode(text.slice(at + q.length)));
-  }
-
-  function moveCursor(i, scroll) {
-    if (!state.results.length) return;
-    state.cursor = (i + state.results.length) % state.results.length;
-    var rows = resultsEl.querySelectorAll('.result');
-    rows.forEach(function (r, n) { r.classList.toggle('is-cursor', n === state.cursor); });
-    if (scroll !== false && rows[state.cursor]) {
-      rows[state.cursor].scrollIntoView({ block: 'nearest' });
-    }
-  }
-
-  function gotoResult(i) {
-    var entry = state.results[i];
-    /* On a phone the drawer sits on top of what you just searched
-       for: put it away, and "go" with nothing picked shows them all. */
-    if (flow()) { qInput.blur(); setConsoleOpen(false); }
-    if (!entry) return;
-    resultsEl.classList.remove('is-open');
-    centerOn(entry.__uid, { zoom: Math.max(state.zoomTarget, 0.8) });
+    return null;
   }
 
   /* ==============================================================
-     editing — signed in only. Every change lands in IndexedDB at
+     saving: the composer, paste and drop
+     Every path ends in saveThings(): IndexedDB first, the wall at
+     once, the push a few seconds later (so an undo costs nothing).
+     ============================================================== */
+
+  function saveThings(res) {
+    var entries = (res && res.entries) || [];
+    if (!entries.length) {
+      if (res && res.skipped) notify('only pictures, videos and pdfs can be saved as files', 'bad', 4000);
+      return Promise.resolve([]);
+    }
+    if (!canSave()) { notify('sign in to save here', 'bad'); return Promise.resolve([]); }
+
+    return Capture.save(entries, res.blobs || []).then(function (saved) {
+      saved.forEach(function (e) { state.fresh.add(e.id); });
+      setEntries(state.entries.concat(saved));
+      countFacets();
+      /* A new thing should be in view: newest first, nothing hiding it. */
+      if (state.sort !== 'newest' || state.query || state.tags.length) {
+        state.sort = 'newest';
+        state.tags = [];
+        state.query = '';
+        qInput.value = '';
+        qClear.hidden = true;
+        paintSegs();
+      }
+      refresh();
+      schedulePush(4000);
+      var n = saved.length;
+      var kind = Schema.kindOf(saved[0]);
+      var what = n > 1 ? n + ' things' : (/^[aeiou]/.test(kind) ? 'an ' : 'a ') + kind;
+      notify('saved ' + what + (res.skipped ? ' · ' + res.skipped + ' skipped' : ''), 'ok', 5000, {
+        label: 'undo',
+        fn: function () { undoSave(saved); }
+      });
+      return saved;
+    }).catch(function (err) {
+      console.error(err);
+      notify(err.message || 'could not save', 'bad', 5000);
+      return [];
+    });
+  }
+
+  function undoSave(saved) {
+    var ids = new Set(saved.map(function (e) { return e.id; }));
+    Promise.all(saved.map(function (e) { return Vault.remove(storable(e)); })).then(function () {
+      setEntries(state.entries.filter(function (e) { return !ids.has(e.id); }));
+      countFacets();
+      refresh({ keepScroll: true });
+      schedulePush();
+      notify('taken back', '', 2000);
+    }).catch(function (err) { notify(err.message, 'bad'); });
+  }
+
+  function saveText(text) {
+    var t = String(text || '').trim();
+    if (!t) return Promise.resolve([]);
+    var e = Capture.fromText(t, { source: 'capture' });
+    return saveThings({ entries: e ? [e] : [], blobs: [] });
+  }
+
+  function saveFiles(files) {
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return Promise.resolve([]);
+    return Promise.all(list.map(function (f) {
+      return Capture.fromFile(f, { source: 'capture' }).catch(function () { return null; });
+    })).then(function (results) {
+      var out = { entries: [], blobs: [], skipped: 0 };
+      results.forEach(function (r) {
+        if (!r) { out.skipped++; return; }
+        out.entries.push(r.entry);
+        out.blobs.push(r.blob);
+      });
+      return saveThings(out);
+    });
+  }
+
+  function paintComposer() {
+    addSave.disabled = !addField.value.trim();
+    addEl.classList.toggle('has-text', !!addField.value.trim());
+    /* grow with what you write, up to a point */
+    addField.style.height = 'auto';
+    addField.style.height = Math.min(addField.scrollHeight, phone() ? 260 : 320) + 'px';
+  }
+
+  function commitComposer() {
+    var text = addField.value;
+    if (!text.trim()) return;
+    addField.value = '';
+    paintComposer();
+    try { sessionStorage.removeItem('closet.draft'); } catch (e) {}
+    saveText(text).then(function (saved) {
+      if (saved.length && addEl.classList.contains('is-sheet')) closeSheet();
+    });
+  }
+
+  function openSheet() {
+    if (!canSave()) return;
+    $('addHint').textContent = 'paste a link or write a note. from another app, share it to closet.';
+    addEl.hidden = false;
+    addEl.classList.remove('is-tile');
+    addEl.classList.add('is-sheet');
+    document.body.appendChild(addEl);
+    $('addScrim').hidden = false;
+    document.documentElement.classList.add('has-sheet');
+    requestAnimationFrame(function () {
+      addEl.classList.add('is-open');
+      addField.focus();
+    });
+  }
+
+  function closeSheet() {
+    $('addHint').textContent = 'paste a link, write a note, or drop a file. paste works anywhere.';
+    addEl.classList.remove('is-open', 'is-sheet');
+    $('addScrim').hidden = true;
+    document.documentElement.classList.remove('has-sheet');
+    addField.blur();
+    placeComposer();
+  }
+
+  function focusComposer() {
+    if (!canSave()) return;
+    if (phone() || !composerInGrid()) { openSheet(); return; }
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+    addField.focus();
+  }
+
+  function isBareUrl(text) { return Capture.isBareUrl(String(text || '').trim()); }
+
+  function filesOf(dt) {
+    var out = [];
+    if (!dt) return out;
+    if (dt.files && dt.files.length) return Array.prototype.slice.call(dt.files);
+    var items = dt.items || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === 'file') {
+        var f = items[i].getAsFile();
+        if (f) out.push(f);
+      }
+    }
+    return out;
+  }
+
+  function wireComposer() {
+    /* Keep a half-written note across a reload. */
+    try { addField.value = sessionStorage.getItem('closet.draft') || ''; } catch (e) {}
+    var keepDraft = debounce(function () {
+      try { sessionStorage.setItem('closet.draft', addField.value); } catch (e) {}
+    }, 300);
+
+    addField.addEventListener('input', function () { paintComposer(); keepDraft(); });
+    addField.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); commitComposer(); }
+      else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (addEl.classList.contains('is-sheet')) closeSheet(); else addField.blur();
+      }
+    });
+    addSave.addEventListener('click', commitComposer);
+    $('addCancel').addEventListener('click', function () {
+      if (addEl.classList.contains('is-sheet')) closeSheet();
+      else { addField.value = ''; paintComposer(); addField.blur(); }
+    });
+    $('addScrim').addEventListener('click', closeSheet);
+    $('addFile').addEventListener('change', function () {
+      var input = $('addFile');
+      saveFiles(input.files).then(function (saved) {
+        input.value = '';
+        if (saved.length && addEl.classList.contains('is-sheet')) closeSheet();
+      });
+    });
+
+    /* Phones have no ⌘V outside a text field: a button reads the
+       clipboard instead, where the browser allows it. */
+    var paste = $('addPaste');
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      paste.hidden = false;
+      paste.addEventListener('click', function () {
+        readClipboard().then(function (r) {
+          if (r.files.length) return saveFiles(r.files);
+          if (r.text) return saveText(r.text);
+          notify('the clipboard is empty', '', 2000);
+          return [];
+        }).then(function (saved) {
+          if (saved && saved.length && addEl.classList.contains('is-sheet')) closeSheet();
+        }).catch(function () { notify('the browser would not share the clipboard', 'bad'); });
+      });
+    }
+
+    $('addBtn').addEventListener('click', focusComposer);
+    $('fab').addEventListener('click', function () {
+      if (addEl.classList.contains('is-sheet')) closeSheet(); else openSheet();
+    });
+
+    /* ---- paste anywhere: it is saved, no questions ---- */
+    document.addEventListener('paste', function (ev) {
+      if (!canSave()) return;
+      var t = ev.target;
+      var inComposer = t === addField;
+      if (!inComposer && editing()) return;
+      var files = filesOf(ev.clipboardData);
+      if (files.length) {
+        ev.preventDefault();
+        saveFiles(files);
+        return;
+      }
+      var text = ev.clipboardData ? ev.clipboardData.getData('text/plain') : '';
+      if (!text || !text.trim()) return;
+      if (inComposer) {
+        /* A lone link into an empty composer is a save, not a draft. */
+        if (!addField.value.trim() && isBareUrl(text)) {
+          ev.preventDefault();
+          saveText(text).then(function (s) { if (s.length && addEl.classList.contains('is-sheet')) closeSheet(); });
+        }
+        return;
+      }
+      ev.preventDefault();
+      saveText(text);
+    });
+
+    /* ---- drop anywhere ---- */
+    var depth = 0;
+    var veil = $('dropVeil');
+    function carries(ev) {
+      var types = (ev.dataTransfer && ev.dataTransfer.types) || [];
+      return Array.prototype.indexOf.call(types, 'Files') !== -1 ||
+        Array.prototype.indexOf.call(types, 'text/uri-list') !== -1;
+    }
+    document.addEventListener('dragenter', function (ev) {
+      if (!canSave() || !carries(ev)) return;
+      ev.preventDefault();
+      depth++;
+      veil.hidden = false;
+    });
+    document.addEventListener('dragover', function (ev) {
+      if (!canSave() || !carries(ev)) return;
+      ev.preventDefault();
+    });
+    document.addEventListener('dragleave', function () {
+      depth = Math.max(0, depth - 1);
+      if (!depth) veil.hidden = true;
+    });
+    document.addEventListener('drop', function (ev) {
+      if (!canSave()) return;
+      depth = 0;
+      veil.hidden = true;
+      var files = filesOf(ev.dataTransfer);
+      if (files.length) { ev.preventDefault(); saveFiles(files); return; }
+      if (ev.target === addField) return;   /* text dropped into the field stays a draft */
+      var uri = ev.dataTransfer && (ev.dataTransfer.getData('text/uri-list') || ev.dataTransfer.getData('text/plain'));
+      if (uri) {
+        ev.preventDefault();
+        saveText(uri.split('\n').filter(function (l) { return l && l.charAt(0) !== '#'; })[0] || uri);
+      }
+    });
+  }
+
+  function readClipboard() {
+    var C = navigator.clipboard;
+    if (C.read) {
+      return C.read().then(function (items) {
+        var files = [];
+        var jobs = items.map(function (item) {
+          var img = item.types.filter(function (t) { return /^image\//.test(t); })[0];
+          if (img) {
+            return item.getType(img).then(function (blob) {
+              var ext = img.split('/')[1].replace('jpeg', 'jpg');
+              files.push(new File([blob], 'pasted-' + Date.now() + '.' + ext, { type: img }));
+            });
+          }
+          return null;
+        });
+        return Promise.all(jobs).then(function () {
+          if (files.length) return { files: files, text: '' };
+          return C.readText().then(function (text) { return { files: [], text: text }; });
+        });
+      }).catch(function () {
+        return C.readText().then(function (text) { return { files: [], text: text }; });
+      });
+    }
+    return C.readText().then(function (text) { return { files: [], text: text }; });
+  }
+
+  /* ==============================================================
+     editing: signed in only. Every change lands in IndexedDB at
      once, marked dirty, and is pushed a moment later; lib/vault.js
      decides which repo gets what.
      ============================================================== */
 
-  /* The entry as IndexedDB should hold it: no layout bookkeeping,
-     but the sync flags kept. */
+  /* The entry as IndexedDB should hold it: no wall bookkeeping, but
+     the sync flags kept. */
   function storable(entry) {
     var out = {};
     Object.keys(entry).forEach(function (k) {
-      if (k === '__uid' || k === '__index' || k === '__x' || k === '__y') return;
+      if (k === '__uid' || k === '__index') return;
       out[k] = entry[k];
     });
     return out;
@@ -901,53 +879,39 @@
 
   /* Change one entry: `fn` mutates it. Saved locally, then pushed. */
   function updateEntry(entry, fn) {
-    if (!canEdit()) return Promise.reject(new Error('Sign in to edit.'));
+    if (!canEdit()) return Promise.reject(new Error('sign in to edit'));
     fn(entry);
     Schema.normalise(entry);
     entry.updated = Schema.nowIso();
     entry.__dirty = true;
     Query.forget(entry);
     return Store.entries.put(storable(entry)).then(function () {
-      rebuildCard(entry);
-      refresh({ recenter: false });
+      countFacets();
+      refresh({ keepScroll: true });
       schedulePush();
       return entry;
     });
   }
 
   function deleteEntry(entry) {
-    if (!canEdit()) return Promise.reject(new Error('Sign in to delete.'));
+    if (!canEdit()) return Promise.reject(new Error('sign in to delete'));
     return Vault.remove(storable(entry)).then(function () {
-      state.entries = state.entries.filter(function (e) { return e !== entry; });
-      var node = state.nodes.get(entry.__uid);
-      if (node) node.remove();
-      state.nodes.delete(entry.__uid);
+      setEntries(state.entries.filter(function (e) { return e !== entry; }));
       if (state.activeUid === entry.__uid) state.activeUid = null;
-      refresh({ recenter: false });
+      countFacets();
+      refresh({ keepScroll: true });
       schedulePush();
     });
-  }
-
-  /* A suggested tag, accepted (it becomes yours) or dismissed (CI
-     will not suggest it again). */
-  function answerSuggestion(entry, tag, accept) {
-    return updateEntry(entry, function (e) {
-      if (accept) {
-        if (e.tags.indexOf(tag) === -1) e.tags.push(tag);
-      } else {
-        e.dismissedTags = (e.dismissedTags || []).filter(function (t) { return t !== tag; });
-        e.dismissedTags.push(tag);
-      }
-    }).catch(function (err) { notify(err.message, 'bad'); });
   }
 
   /* ---------------- sync ---------------- */
 
   var sync = { busy: false, again: false, error: null, last: null, timer: null };
 
-  function schedulePush() {
+  function schedulePush(wait) {
+    if (!state.signedIn) { paintSync(); return; }
     clearTimeout(sync.timer);
-    sync.timer = setTimeout(function () { runSync('push'); }, 1500);
+    sync.timer = setTimeout(function () { runSync('push'); }, wait || 1500);
     paintSync();
   }
 
@@ -956,6 +920,7 @@
   function runSync(kind) {
     if (!state.signedIn || !Vault) return Promise.resolve();
     if (sync.busy) { sync.again = true; return Promise.resolve(); }
+    if (navigator.onLine === false) { sync.error = new Error('offline: saved here, will sync later'); paintSync(); return Promise.resolve(); }
     sync.busy = true;
     sync.error = null;
     paintSync();
@@ -989,45 +954,19 @@
       busy: sync.busy,
       error: sync.error,
       dirty: dirty,
+      offline: navigator.onLine === false,
       last: sync.last
     };
   }
 
-  function notify(msg, kind) {
-    var P = Panels();
-    if (P && P.toast) P.toast(msg, kind);
-    else console.log('[closet]', msg);
-  }
+  /* Back online: send whatever waited. */
+  window.addEventListener('online', function () { sync.error = null; if (state.signedIn) runSync('sync'); else paintSync(); });
+  window.addEventListener('offline', paintSync);
 
-  /* ==============================================================
-     lightbox
-     ============================================================== */
-
-  function openLightbox(entry) {
-    if (state.suppressClick || state.moved) return;
-    var M = window.ClosetMedia;
-    if (M && M.handles(entry, entry.src)) {
-      lightboxImg.removeAttribute('src');
-      M.url(entry, entry.src, 'full').then(function (u) {
-        if (u && !lightbox.hidden) lightboxImg.src = u;
-      }).catch(function (err) { notify(err.message, 'bad'); });
-    } else {
-      lightboxImg.src = Card.resolveSrc(entry.src);
-    }
-    lightboxImg.alt = entry.alt || entry.title || '';
-    lightboxCap.textContent = [entry.title, entry.alt].filter(Boolean).join(' · ');
-    lightbox.hidden = false;
-    $('lightboxClose').focus();
-  }
-
-  function closeLightbox() {
-    lightbox.hidden = true;
-    lightboxImg.src = '';
-  }
-
-  lightbox.addEventListener('click', function (ev) {
-    if (ev.target === lightboxImg) return;
-    closeLightbox();
+  /* Coming back to the app after a while: catch up with CI. */
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || !state.signedIn) return;
+    if (!sync.last || Date.now() - sync.last > 5 * 60 * 1000) runSync('sync');
   });
 
   /* ==============================================================
@@ -1044,18 +983,18 @@
       statusNote.textContent = '';
     } else if (kind === 'empty') {
       statusLine.textContent = 'nothing here';
-      statusNote.textContent = state.query.trim()
-        ? (state.compiled && state.compiled.like ? emptyReason() : 'Nothing matches “' + state.query.trim() + '”' +
-           (state.tags.length ? ' with ' + (state.tags.length > 1 ? 'those tags.' : 'that tag.') : '.'))
-        : 'No entry carries ' + (state.tags.length > 1 ? 'any of those tags.' : 'that tag.');
+      var why = emptyReason();
+      statusNote.textContent = why || (state.query.trim()
+        ? 'nothing matches “' + state.query.trim() + '”' + (state.tags.length ? ' with ' + (state.tags.length > 1 ? 'those tags' : 'that tag') : '') + '.'
+        : 'nothing carries ' + (state.tags.length > 1 ? 'any of those tags.' : 'that tag.'));
       statusBtn.hidden = false;
-      statusBtn.textContent = 'clear filters';
+      statusBtn.textContent = 'show everything';
     } else if (kind === 'void') {
       statusLine.textContent = 'the closet is empty';
-      statusNote.textContent = 'Save something from the + in the corner.';
+      statusNote.textContent = canSave() ? 'paste a link, or tap + to save something.' : 'nothing has been published yet.';
     } else if (kind === 'error') {
       statusLine.textContent = 'could not read entries.json';
-      statusNote.textContent = detail || 'Check the file and reload.';
+      statusNote.textContent = detail || 'check the file and reload.';
       statusBtn.hidden = false;
       statusBtn.textContent = 'retry';
     }
@@ -1069,18 +1008,18 @@
   });
 
   /* ==============================================================
-     url state — shareable filters and a link to one entry
+     url state: shareable filters, and a link to one entry
      ============================================================== */
 
   function syncUrl() {
     var p = new URLSearchParams();
     if (state.tags.length) p.set('tag', state.tags.join(','));
-    /* On a phone the list is just how the grid looks; don't pin it. */
-    if (state.view !== 'grid' && !(flow() && state.view === 'list')) p.set('view', state.view);
-    if (state.sort !== 'original') p.set('sort', state.sort);
+    if (state.view !== 'grid') p.set('view', state.view);
+    if (state.sort !== 'newest') p.set('sort', state.sort);
     if (state.query.trim()) p.set('q', state.query.trim());
+    if (new URLSearchParams(location.search).get('app') === '1') p.set('app', '1');
     var qs = p.toString();
-    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
   }
 
   function readUrl() {
@@ -1088,65 +1027,84 @@
     var tag = p.get('tag');
     if (tag) state.tags = tag.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     var view = p.get('view');
+    /* `compact` was the old catalogue view; the list replaces it. */
+    if (view === 'compact') view = 'list';
     if (VIEWS.indexOf(view) !== -1) state.view = view;
+    else {
+      try { var v = localStorage.getItem('closet.view'); if (VIEWS.indexOf(v) !== -1) state.view = v; } catch (e) {}
+    }
     var sort = p.get('sort');
     if (SORTS.indexOf(sort) !== -1) state.sort = sort;
-    /* The app on a phone is for going through your own things: a list,
-       newest first, unless the link asked for something else. */
-    if (appMode && phone) {
-      if (!view) state.view = 'list';
-      if (!sort) state.sort = 'newest';
-    }
-    /* One column has no grid: it is the list. */
-    if (flow() && state.view === 'grid') { state.view = 'list'; state.gridAsList = true; }
     var q = p.get('q');
-    if (q) { state.query = q; qInput.value = q; }
+    if (q) { state.query = q; qInput.value = q; qClear.hidden = false; }
   }
 
   /* ==============================================================
-     chrome wiring
+     chrome
      ============================================================== */
 
   function paintSegs() {
-    document.querySelectorAll('#viewSeg button').forEach(function (b) {
-      var on = b.dataset.view === state.view;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    document.querySelectorAll('#sortSeg button').forEach(function (b) {
-      var on = b.dataset.sort === state.sort;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
+    var theme = document.documentElement.dataset.theme || 'auto';
+    [['#viewSeg', 'view', state.view], ['#sortSeg', 'sort', state.sort], ['#themeSeg', 'theme', theme]]
+      .forEach(function (s) {
+        document.querySelectorAll(s[0] + ' button').forEach(function (b) {
+          var on = b.dataset[s[1]] === s[2];
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      });
   }
 
-  function setConsoleOpen(open) {
-    consoleEl.dataset.open = open ? 'true' : 'false';
-    $('consoleToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
-    $('consoleToggle').title = open ? 'collapse the index' : 'open the index';
+  function setView(v) {
+    if (VIEWS.indexOf(v) === -1 || v === state.view) return;
+    state.view = v;
+    try { localStorage.setItem('closet.view', v); } catch (e) {}
+    paintSegs();
+    refresh({ keepScroll: false });
   }
 
-  function consoleIsOpen() { return consoleEl.dataset.open === 'true'; }
+  function setTheme(t) {
+    var root = document.documentElement;
+    if (t === 'light' || t === 'dark') root.dataset.theme = t;
+    else delete root.dataset.theme;
+    try {
+      if (t === 'auto') localStorage.removeItem('closet.theme');
+      else localStorage.setItem('closet.theme', t);
+    } catch (e) {}
+    /* The browser chrome follows the page, not just the system. */
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    metas.forEach(function (m) {
+      if (t === 'auto') {
+        m.media = m.content === '#0d0d0f' ? '(prefers-color-scheme: dark)' : '(prefers-color-scheme: light)';
+      } else {
+        m.media = m.content === (t === 'dark' ? '#0d0d0f' : '#f4f3ef') ? 'all' : 'not all';
+      }
+    });
+    paintSegs();
+  }
+
+  function toggleMenu(force) {
+    var open = force != null ? force : menuEl.hidden;
+    menuEl.hidden = !open;
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menuBtn.classList.toggle('is-on', open);
+    if (open) {
+      var connect = $('menuConnect');
+      connect.textContent = state.signedIn ? 'sync settings' : 'sign in & sync';
+      if (sheetEl.hidden === false) toggleSheet(false);
+    }
+  }
+
+  function toggleSheet(force) {
+    var open = force != null ? force : sheetEl.hidden;
+    sheetEl.hidden = !open;
+    if (open) toggleMenu(false);
+  }
 
   function wireChrome() {
-    $('consoleToggle').addEventListener('click', function () {
-      setConsoleOpen(!consoleIsOpen());
-      /* the drawer changes how much canvas there is, so re-flow;
-         in flow it only floats over the column */
-      if (flow()) return;
-      layout();
-      frame(true);
-    });
-
     document.querySelectorAll('#viewSeg button').forEach(function (b) {
-      b.addEventListener('click', function () {
-        state.view = b.dataset.view;
-        state.gridAsList = false;   /* a choice, not a stand-in */
-        paintSegs();
-        refresh({ rerender: true });
-      });
+      b.addEventListener('click', function () { setView(b.dataset.view); });
     });
-
     document.querySelectorAll('#sortSeg button').forEach(function (b) {
       b.addEventListener('click', function () {
         state.sort = b.dataset.sort;
@@ -1154,95 +1112,71 @@
         refresh();
       });
     });
+    document.querySelectorAll('#themeSeg button').forEach(function (b) {
+      b.addEventListener('click', function () { setTheme(b.dataset.theme); });
+    });
 
-    $('shuffleBtn').addEventListener('click', function () {
-      layout({ shuffle: true });
-      frame(true);
+    menuBtn.addEventListener('click', function (ev) { ev.stopPropagation(); toggleMenu(); });
+    document.addEventListener('click', function (ev) {
+      if (!menuEl.hidden && !menuEl.contains(ev.target) && ev.target !== menuBtn) toggleMenu(false);
     });
-    $('fitBtn').addEventListener('click', function () { frame(true); });
-    tagClearEl.addEventListener('click', function () { state.tags = []; refresh(); });
-
-    document.querySelectorAll('[data-zoom]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        zoomBy(b.dataset.zoom === 'in' ? 1.25 : 1 / 1.25);
-      });
-    });
-    zoomValEl.addEventListener('click', function () {
-      var vp = viewportSize();
-      zoomAt(1, vp.w / 2, vp.h / 2);
-    });
+    $('helpBtn').addEventListener('click', function () { toggleSheet(true); });
+    $('sheetClose').addEventListener('click', function () { toggleSheet(false); });
 
     qInput.addEventListener('input', function (e) { setQuery(e.target.value); });
-    qInput.addEventListener('focus', function () {
-      if (state.compiled && !state.compiled.empty) resultsEl.classList.add('is-open');
-    });
-    /* Late enough that a click on a result still lands. */
-    qInput.addEventListener('blur', function () {
-      setTimeout(function () {
-        if (document.activeElement !== qInput) resultsEl.classList.remove('is-open');
-      }, 180);
-    });
     qInput.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); moveCursor(state.cursor + 1); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); moveCursor(state.cursor - 1); }
-      else if (e.key === 'Enter') { e.preventDefault(); gotoResult(state.cursor); }
-      else if (e.key === 'Escape') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        qInput.blur();
+        /* Enter opens the best match when there is exactly one. */
+        if (state.visible.length === 1) openEntry(state.visible[0]);
+        else if (state.visible.length) setActive(state.visible[0].__uid, true);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        qInput.blur();
+        if (state.visible.length) setActive(state.visible[0].__uid, true);
+      } else if (e.key === 'Escape') {
         e.preventDefault();
         if (qInput.value) setQuery('', { now: true });
         else qInput.blur();
       }
     });
+    qClear.addEventListener('click', function () { setQuery('', { now: true }); qInput.focus(); });
 
-    helpBtn.addEventListener('click', function () { toggleSheet(); });
-    $('sheetClose').addEventListener('click', function () { toggleSheet(false); });
-    $('lightboxClose').addEventListener('click', closeLightbox);
+    /* One listener for every tile and row. */
+    function onPick(ev) {
+      var node = ev.target.closest('.tile, .row');
+      if (!node || !node.dataset.uid) return;
+      var entry = byUid(node.dataset.uid);
+      if (entry) openEntry(entry);
+    }
+    colsEl.addEventListener('click', onPick);
+    listEl.addEventListener('click', onPick);
 
-    /* Observe the viewport, not the window: the pane can change size
-       without a window resize event, and starts at zero width. */
-    var lastW = 0, lastH = 0;
+    /* The column count follows the width; nothing else needs a redraw. */
+    var lastW = 0;
     var onResize = debounce(function () {
-      var vp = viewportSize();
-      if (!vp.w || (vp.w === lastW && vp.h === lastH)) return;
-      lastW = vp.w; lastH = vp.h;
-      layout();
-      if (!state.touched) frame(false);
+      var w = wallEl.clientWidth;
+      if (!w || w === lastW) return;
+      lastW = w;
+      if (state.view === 'grid' && columnCount() !== wall.n) refresh({ keepScroll: true });
+      else placeComposer();
     }, 120);
-
-    if (window.ResizeObserver) new ResizeObserver(onResize).observe(viewport);
+    if (window.ResizeObserver) new ResizeObserver(onResize).observe(wallEl);
     window.addEventListener('resize', onResize);
 
-    /* Rotating a tablet, or a window dragged across 720px: swap
-       between the column and the canvas. */
-    var onFlowChange = function () {
-      document.documentElement.classList.toggle('is-flow', flow());
-      if (flow()) {
-        if (state.view === 'grid') { state.view = 'list'; state.gridAsList = true; }
-        state.pan = { x: 0, y: 0 }; state.panTarget = { x: 0, y: 0 };
-        state.zoom = state.zoomTarget = 1;
-        state.vel.x = state.vel.y = 0;
-        applyTransform();
-      } else if (state.gridAsList && state.view === 'list') {
-        state.view = 'grid';
-      }
-      if (!flow()) state.gridAsList = false;
-      state.touched = false;
-      paintSegs();
-      refresh({ rerender: true, animate: false });
+    var onPhoneChange = function () {
+      if (addEl.classList.contains('is-sheet') && !phone()) closeSheet();
+      refresh({ keepScroll: true });
     };
-    /* On a phone the open drawer covers the column: a tap on the
-       column behind it puts it away (a scroll is not a click). */
-    viewport.addEventListener('click', function () {
-      if (flow() && consoleIsOpen() && document.activeElement !== qInput) setConsoleOpen(false);
-    });
+    if (phoneQuery.addEventListener) phoneQuery.addEventListener('change', onPhoneChange);
+    else if (phoneQuery.addListener) phoneQuery.addListener(onPhoneChange);
 
-    if (phoneQuery.addEventListener) phoneQuery.addEventListener('change', onFlowChange);
-    else if (phoneQuery.addListener) phoneQuery.addListener(onFlowChange);
-  }
-
-  function toggleSheet(force) {
-    var open = force != null ? force : sheetEl.hidden;
-    sheetEl.hidden = !open;
-    helpBtn.classList.toggle('is-on', open);
+    /* The header gets a hairline once the wall scrolls under it. */
+    var top = $('top');
+    var onScroll = function () { top.classList.toggle('is-scrolled', window.scrollY > 4); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
   }
 
   /* ==============================================================
@@ -1256,89 +1190,101 @@
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
   }
 
-  /* Nearest entry to the middle of the screen, used as the starting
-     point for arrow navigation. */
-  function nearestToCenter() {
-    var vp = viewportSize();
-    var cx = (vp.w / 2 - state.pan.x) / state.zoom;
-    var cy = (vp.h / 2 - state.pan.y) / state.zoom;
-    var best = null, bestD = Infinity;
-    state.visible.forEach(function (e) {
-      var node = state.nodes.get(e.__uid);
-      if (!node || e.__x == null) return;
-      var dx = e.__x + node.offsetWidth / 2 - cx;
-      var dy = e.__y + node.offsetHeight / 2 - cy;
-      var d = dx * dx + dy * dy;
-      if (d < bestD) { bestD = d; best = e.__uid; }
-    });
-    return best;
+  function byUid(uid) {
+    return state.visible.find(function (e) { return e.__uid === uid; }) ||
+      state.entries.find(function (e) { return e.__uid === uid; }) || null;
   }
 
+  function nodeOf(uid) {
+    var held = wall.els.get(uid);
+    if (!held) return null;
+    return state.view === 'grid' ? held.tile : held.row;
+  }
+
+  function setActive(uid, scroll) {
+    var prev = state.activeUid && nodeOf(state.activeUid);
+    if (prev) prev.classList.remove('is-active');
+    state.activeUid = uid;
+    var i = state.visible.findIndex(function (e) { return e.__uid === uid; });
+    if (i !== -1) drawThrough(i);
+    var next = uid && nodeOf(uid);
+    if (next) {
+      next.classList.add('is-active');
+      if (scroll) {
+        next.focus({ preventScroll: true });
+        next.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+      }
+    }
+  }
+
+  /* Arrow keys move to the nearest tile in that direction, by where
+     the tiles actually sit on screen. */
   function stepFocus(dir) {
     if (!state.visible.length) return;
-    if (!state.activeUid || !state.nodes.has(state.activeUid)) {
-      var first = nearestToCenter();
-      if (first) centerOn(first);
+    var cur = state.activeUid && nodeOf(state.activeUid);
+    if (!cur || !cur.isConnected) {
+      /* start with the first tile that is on screen */
+      var first = state.visible.slice(0, wall.drawn).find(function (e) {
+        var n = nodeOf(e.__uid);
+        if (!n || !n.isConnected) return false;
+        var r = n.getBoundingClientRect();
+        return r.bottom > 80 && r.top < window.innerHeight;
+      }) || state.visible[0];
+      setActive(first.__uid, true);
       return;
     }
-    var cur = state.visible.find(function (e) { return e.__uid === state.activeUid; });
-    var curNode = state.nodes.get(state.activeUid);
-    if (!cur || !curNode) return;
-
+    if (state.view === 'list') {
+      var i = state.visible.findIndex(function (e) { return e.__uid === state.activeUid; });
+      var j = clamp(i + (dir === 'down' || dir === 'right' ? 1 : -1), 0, state.visible.length - 1);
+      setActive(state.visible[j].__uid, true);
+      return;
+    }
+    if (dir === 'down') drawThrough(wall.drawn);
+    var a = cur.getBoundingClientRect();
+    var cx = a.left + a.width / 2, cy = a.top + a.height / 2;
     var vec = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir];
-    var cx = cur.__x + curNode.offsetWidth / 2;
-    var cy = cur.__y + curNode.offsetHeight / 2;
-
     var best = null, bestScore = Infinity;
-    state.visible.forEach(function (e) {
+    state.visible.slice(0, wall.drawn).forEach(function (e) {
       if (e.__uid === state.activeUid) return;
-      var node = state.nodes.get(e.__uid);
-      if (!node) return;
-      var dx = e.__x + node.offsetWidth / 2 - cx;
-      var dy = e.__y + node.offsetHeight / 2 - cy;
-      if (dx * vec[0] + dy * vec[1] <= 0) return;      // wrong direction
-      var offAxis = vec[0] !== 0 ? Math.abs(dy) : Math.abs(dx);
-      var score = Math.hypot(dx, dy) + offAxis * 1.4;  // prefer staying in lane
+      var n = nodeOf(e.__uid);
+      if (!n || !n.isConnected) return;
+      var r = n.getBoundingClientRect();
+      var dx = r.left + r.width / 2 - cx;
+      var dy = r.top + r.height / 2 - cy;
+      if (dx * vec[0] + dy * vec[1] <= 4) return;
+      var off = vec[0] !== 0 ? Math.abs(dy) : Math.abs(dx);
+      var score = Math.hypot(dx, dy) + off * 2;
       if (score < bestScore) { bestScore = score; best = e.__uid; }
     });
-    if (best) centerOn(best);
+    if (best) setActive(best, true);
   }
 
-  /* Enter on the held entry does the obvious thing for its type. */
-  function openActive() {
-    var entry = state.visible.find(function (e) { return e.__uid === state.activeUid; });
-    if (!entry) return;
-    if (entry.type === 'image') { openLightbox(entry); return; }
-    if (entry.url) { window.open(entry.url, '_blank', 'noopener'); return; }
-    var node = state.nodes.get(entry.__uid);
-    if (node && state.view === 'compact') {
-      node.firstChild.classList.toggle('is-open');
-      scheduleLayout();
-    }
+  function openEntry(entry, opts) {
+    var P = Panels();
+    if (!P || !entry) return;
+    setActive(entry.__uid, false);
+    P.open(entry, opts);
   }
 
   function focusSearch(seed) {
-    setConsoleOpen(true);
+    toggleMenu(false);
     qInput.focus();
     if (seed) setQuery(seed);
     else qInput.select();
   }
 
   window.addEventListener('keydown', function (e) {
-    if (!lightbox.hidden) {
-      if (e.key === 'Escape') { e.preventDefault(); closeLightbox(); }
-      return;
-    }
-
     var mod = e.ctrlKey || e.metaKey;
 
     if (mod && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); focusSearch(); return; }
 
     if (e.key === 'Escape') {
+      if (!menuEl.hidden) { toggleMenu(false); return; }
       if (!sheetEl.hidden) { toggleSheet(false); return; }
+      if (addEl.classList.contains('is-sheet')) { closeSheet(); return; }
       if (qInput.value) { setQuery('', { now: true }); qInput.blur(); return; }
       if (state.tags.length) { state.tags = []; refresh(); return; }
-      if (document.activeElement !== document.body) document.activeElement.blur();
+      if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
       return;
     }
 
@@ -1349,15 +1295,19 @@
       case 'ArrowRight': e.preventDefault(); stepFocus('right'); return;
       case 'ArrowUp':    e.preventDefault(); stepFocus('up');    return;
       case 'ArrowDown':  e.preventDefault(); stepFocus('down');  return;
-      case 'Enter':      e.preventDefault(); openActive();  return;
-      case '0':          e.preventDefault(); frame(true);   return;
-      case '+': case '=': e.preventDefault(); zoomBy(1.25); return;
-      case '-': case '_': e.preventDefault(); zoomBy(1 / 1.25); return;
-      case '\\':         e.preventDefault(); setConsoleOpen(!consoleIsOpen()); return;
-      case '?':          e.preventDefault(); toggleSheet(); return;
+      case 'Enter': case ' ': {
+        var held = state.activeUid && byUid(state.activeUid);
+        if (held) { e.preventDefault(); openEntry(held); }
+        return;
+      }
+      case '/': e.preventDefault(); focusSearch(); return;
+      case '?': e.preventDefault(); toggleSheet(); return;
     }
+    if (e.key === 'n' && canSave()) { e.preventDefault(); focusComposer(); return; }
+    if (e.key === 'r') { e.preventDefault(); var P = Panels(); if (P) P.resurface(); return; }
+    if (e.key === 'v') { e.preventDefault(); setView(state.view === 'grid' ? 'list' : 'grid'); return; }
 
-    /* Type anywhere to search — the README's original promise. */
+    /* Type anywhere to search. */
     if (e.key.length === 1 && /\S/.test(e.key)) {
       e.preventDefault();
       focusSearch(e.key);
@@ -1365,15 +1315,12 @@
   });
 
   /* ==============================================================
-     boot
+     where the entries come from
+       signed out   the published entries.json, plus anything saved
+                    in this browser that has not been pushed
+       signed in    the local copy in IndexedDB at once, then a pull
+                    of both repos (lib/vault.js), merged in
      ============================================================== */
-
-  /* ---------------- where the entries come from ----------------
-
-     signed out   the published entries.json, plus anything captured
-                  in this browser that has not been pushed
-     signed in    the local copy in IndexedDB at once, then a pull of
-                  both repos (lib/vault.js) and the result merged in */
 
   function fetchSite() {
     return fetch('entries.json', { cache: 'no-store' }).then(function (res) {
@@ -1430,13 +1377,9 @@
     }).catch(function () { return rows; });
   }
 
-  /* What a card is drawn from; equal signatures need no redraw. */
-  function signature(e) {
-    return JSON.stringify(Schema.compact(e)) + (e.__dirty ? '*' : '');
-  }
-
-  /* Replace the archive with `list`, keeping the nodes of entries
-     that did not change so nothing on screen reloads needlessly. */
+  /* Replace the archive with `list`. Unchanged entries keep their
+     objects (and so their tiles); changed ones get drawn afresh the
+     next time they are shown. */
   function setEntries(list) {
     var old = new Map(state.entries.map(function (e) { return [e.id, e]; }));
     var used = new Set();
@@ -1444,30 +1387,18 @@
       var uid = e.id;
       if (used.has(uid)) uid = e.id + '~' + i;
       used.add(uid);
-
       var prev = old.get(e.id);
-      if (prev && prev.__uid === uid && signature(prev) === signature(e)) {
+      if (prev && prev !== e && prev.__uid === uid && signature(prev) === signature(e)) {
         prev.__index = i;
-        old.delete(e.id);
         return prev;
       }
       e.__uid = uid;
       e.__index = i;
-      if (prev) old.delete(e.id);
-      if (state.rendered) {
-        /* Changed or new: draw it fresh. */
-        var node = state.nodes.get(uid);
-        if (node) node.replaceChild(buildCard(e), node.firstChild);
-        else world.appendChild(makeNode(e));
-      }
       return e;
     });
-    /* Gone since the last read. */
-    old.forEach(function (e) {
-      var node = state.nodes.get(e.__uid);
-      if (node) node.remove();
-      state.nodes.delete(e.__uid);
-    });
+    /* Tiles of entries that are gone. */
+    var live = new Set(next.map(function (e) { return e.__uid; }));
+    wall.els.forEach(function (_, uid) { if (!live.has(uid)) wall.els.delete(uid); });
     state.entries = next;
   }
 
@@ -1475,30 +1406,35 @@
     if (!state.store) return Promise.resolve();
     return readStore().then(function (list) {
       setEntries(list);
-      refresh({ recenter: !state.touched, animate: false });
+      countFacets();
+      refresh({ keepScroll: true });
       paintSync();
     });
   }
 
-  /* The pinned space opens first — unless the address already says
+  /* The pinned space opens first, unless the address already says
      what to show. */
   function applyPinnedSpace() {
     var P = Panels();
     if (!P || !P.pinnedSpace || state.query || state.tags.length || location.hash) return Promise.resolve();
     return P.pinnedSpace().then(function (space) {
-      if (space) { state.query = space.query; qInput.value = space.query; }
+      if (space) { state.query = space.query; qInput.value = space.query; qClear.hidden = false; }
     }).catch(function () {});
   }
 
   async function init() {
+    var asked = new URLSearchParams(location.search);
     showStatus('loading');
     wireChrome();
+    wireComposer();
+    watchMore();
     readUrl();
+    setTheme(document.documentElement.dataset.theme || 'auto');
     paintSegs();
-    setConsoleOpen(window.innerWidth > 720);
 
     state.store = await storeUsable();
     state.signedIn = !!(state.store && Vault && Vault.signedIn());
+    document.documentElement.classList.toggle('is-signed-in', state.signedIn);
 
     var list = [];
     try {
@@ -1514,31 +1450,33 @@
     }
 
     setEntries(list);
+    countFacets();
     await applyPinnedSpace();
-    document.querySelector('.search').classList.toggle('is-busy', !!state.query.trim());
-
-    if (!state.entries.length && !state.signedIn) {
-      showStatus('void');
-      countEl.textContent = '0 items';
-      return;
-    }
-
     showStatus(null);
-    refresh({ animate: false });
+    refresh({ top: false });
+    paintComposer();
     paintSync();
 
-    /* #some-entry-id deep link */
+    /* #some-entry-id opens that entry. */
     var hash = decodeURIComponent(location.hash.replace(/^#/, ''));
     if (hash) {
-      var target = state.visible.find(function (e) { return e.id === hash; });
-      if (target) {
-        requestAnimationFrame(function () { centerOn(target.__uid, { zoom: 1 }); });
-      }
+      var target = state.entries.find(function (e) { return e.id === hash; });
+      if (target) openEntry(target);
     }
 
-    /* Late-loading fonts change every card's height. */
+    /* The app icon's long-press shortcuts (manifest.webmanifest),
+       read before syncUrl() dropped them from the address bar. */
+    if (!hash && asked.get('add') === '1' && canSave()) requestAnimationFrame(focusComposer);
+    else if (!hash && asked.get('resurface') === '1') {
+      var P0 = Panels();
+      if (P0) P0.resurface();
+    }
+
+    /* Late-loading fonts change every note's height. */
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(function () { layout(); });
+      document.fonts.ready.then(function () {
+        if (state.view === 'grid' && wall.drawn <= PAGE) refresh({ keepScroll: true });
+      });
     }
 
     /* Signed in: what the repos hold now, both of them. */
@@ -1548,26 +1486,25 @@
   /* What panels.js works through. */
   window.ClosetCanvas = {
     entries: function () { return state.entries; },
+    visible: function () { return state.visible; },
     byId: function (id) { return state.entries.find(function (e) { return e.id === id; }) || null; },
     query: function () { return state.query; },
-    setQuery: function (q) { setConsoleOpen(true); setQuery(q, { now: true }); },
+    setQuery: function (q) { setQuery(q, { now: true }); },
+    toggleTag: function (t) { state.tags = [t]; setQuery('', { now: true }); },
+    clearFilters: function () { state.tags = []; setQuery('', { now: true }); },
     showSimilar: showSimilar,
-    centerOn: function (entry) {
-      if (!state.visible.some(function (e) { return e === entry; })) {
-        state.tags = [];
-        setQuery('', { now: true });
-      }
-      centerOn(entry.__uid, { zoom: Math.max(state.zoomTarget, 0.9) });
-    },
+    setActive: setActive,
+    open: openEntry,
     update: updateEntry,
     remove: deleteEntry,
     canEdit: canEdit,
+    canSave: canSave,
     signedIn: function () { return state.signedIn; },
     sync: function () { return runSync('sync'); },
     syncState: syncState,
-    openLightbox: openLightbox,
+    repaintChips: function () { paintChips(); paintMeta(); },
     match: function (q) { return Query.run(q, state.entries, { similar: similarMap }).entries; },
-    knownTags: function () { return Array.from(tagCounts().keys()).sort(); }
+    knownTags: function () { return Array.from(state.tagCounts.keys()).sort(); }
   };
 
   if (document.readyState === 'loading') {

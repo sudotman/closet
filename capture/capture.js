@@ -3,7 +3,10 @@
    The surface everything arrives through: the share sheet, the
    bookmarklet, a paste, a dropped file, or just typing.
 
-   Saving writes to IndexedDB; the push to GitHub follows and may
+   Something shared or sent by the bookmarklet is saved the moment
+   it arrives; tags are offered afterwards, never asked for first.
+   Saving writes to IndexedDB; the push to GitHub follows a few
+   seconds later (so undo and tags cost no extra commit) and may
    fail without losing anything.
    ------------------------------------------------------------------ */
 (function () {
@@ -28,7 +31,10 @@
     connectPanel: $('connectPanel'), repoLabel: $('repoLabel'),
     cfgSite: $('cfgSite'), cfgVault: $('cfgVault'), cfgBranch: $('cfgBranch'),
     cfgToken: $('cfgToken'), cfgRemember: $('cfgRemember'),
-    connectBtn: $('connectBtn'), forgetBtn: $('forgetBtn'), vaultNote: $('vaultNote')
+    connectBtn: $('connectBtn'), forgetBtn: $('forgetBtn'), vaultNote: $('vaultNote'),
+    saved: $('saved'), savedTitle: $('savedTitle'), savedTiles: $('savedTiles'),
+    savedChips: $('savedChips'), savedTagInput: $('savedTagInput'), savedKnown: $('savedKnown'),
+    savedUndo: $('savedUndo'), savedMore: $('savedMore'), compose: $('compose')
   };
 
   var state = {
@@ -38,7 +44,9 @@
     known: [],
     busy: false,
     seed: null,       // title/url handed over by the bookmarklet or share
-    draftSuffix: ''   // holds the typed draft's id still while you type
+    draftSuffix: '',  // holds the typed draft's id still while you type
+    saved: [],        // what the last save wrote, for tags and undo
+    pushTimer: null
   };
 
   /* ==============================================================
@@ -128,8 +136,8 @@
 
     if (!entries.length) {
       var empty = document.createElement('p');
-      empty.className = 'preview__empty u-mono';
-      empty.textContent = 'nothing staged';
+      empty.className = 'preview__empty';
+      empty.textContent = 'nothing yet';
       el.preview.appendChild(empty);
       el.kindTag.textContent = 'note';
       el.saveBtn.disabled = true;
@@ -149,7 +157,7 @@
         ? Object.assign({}, entry, { src: staged.url })
         : entry;
 
-      wrap.appendChild(Card.createCard(view, { lazyVideo: true, suggestions: true }));
+      wrap.appendChild(Card.createTile(view, { showPrivate: false }));
 
       /* Staged files can be taken back out; typed text just gets
          edited in place, so it needs no control. */
@@ -234,39 +242,19 @@
 
       el.recent.innerHTML = '';
       all.slice(0, 12).forEach(function (entry) {
-        var li = document.createElement('li');
-        var row = document.createElement('button');
-        row.type = 'button';
-        row.className = 'recent__row';
-
-        var sigil = document.createElement('span');
-        sigil.className = 'recent__sigil';
-        sigil.textContent = Card.sigilFor(entry);
-
-        var title = document.createElement('span');
-        title.className = 'recent__title';
-        title.textContent = Card.entryTitle(entry);
-
-        var flag = document.createElement('span');
-        flag.className = 'recent__flag';
+        var row = Card.createRow(entry, {});
+        row.tabIndex = 0;
+        row.setAttribute('role', 'link');
         var pub = Schema.isPublic(entry);
-        if (entry.__dirty) {
-          flag.dataset.flag = 'dirty';
-          flag.textContent = !pub && !Vault.config().vault ? 'this device' : 'unpushed';
-        }
-        else if (pub) { flag.dataset.flag = 'public'; flag.textContent = 'public'; }
-        else { flag.textContent = 'private'; }
-
-        row.append(sigil, title, flag);
-        row.addEventListener('click', function () {
-          /* The canvas deep-links by id; signed in, it shows private
-             entries too. */
+        var go = function () {
+          /* The canvas opens an entry from its id; signed in, it
+             shows private entries too. */
           if (pub || Vault.signedIn()) location.href = '../#' + encodeURIComponent(entry.id);
-          else toast('private — sign in to see it on the canvas');
-        });
-
-        li.appendChild(row);
-        el.recent.appendChild(li);
+          else toast('private: sign in to see it in the closet');
+        };
+        row.addEventListener('click', go);
+        row.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') go(); });
+        el.recent.appendChild(row);
       });
     });
   }
@@ -311,25 +299,26 @@
      saving
      ============================================================== */
 
-  function save() {
+  function save(opts) {
+    opts = opts || {};
     var entries = draft();
-    if (!entries.length) return;
+    if (!entries.length) return Promise.resolve();
 
     var blobs = state.files.map(function (f) { return f.blob; });
+    var urls = state.files.map(function (f) { return f.url; });
 
-    Capture.save(entries, blobs)
+    return Capture.save(entries, blobs)
       .then(function () {
-        var n = entries.length;
-        toast('saved ' + n + (n === 1 ? ' card' : ' cards'), 'ok');
         clearDraft();
+        showSaved(entries, urls, opts);
         return paintRecent();
       })
       .then(function () { return paintStatus(); })
       .then(function () {
-        /* Push straight away when we can; it is the common case and
-           it keeps CI's turnaround short. Failure is fine — the
-           entry is already saved and the flag survives. */
-        if (Vault.signedIn()) return quietPush();
+        /* Push shortly: soon enough that CI starts on it, late enough
+           that tags or an undo land in the same commit. Failure is
+           fine: the entry is already saved and the flag survives. */
+        schedulePush(opts.arrival ? 6000 : 3000);
       })
       .catch(function (err) {
         console.error(err);
@@ -337,27 +326,101 @@
       });
   }
 
-  function quietPush() {
-    state.busy = true;
-    paintStatus('busy');
-    return Vault.push()
-      .then(function (res) {
-        state.busy = false;
-        if (res.localOnly && !res.pushed) {
-          toast('saved here only — add a vault to sync private entries', '', 4000);
-        }
-        return paintStatus();
-      })
-      .catch(function (err) {
-        state.busy = false;
-        console.warn('[capture] push failed', err);
-        toast(err.message || 'push failed — saved locally', 'bad', 5000);
-        return paintStatus('error');
+  function schedulePush(wait) {
+    clearTimeout(state.pushTimer);
+    if (!Vault.signedIn()) return;
+    state.pushTimer = setTimeout(quietPush, wait || 0);
+  }
+
+  /* ---------- just saved: tags afterwards, and undo ---------- */
+
+  function showSaved(entries, urls, opts) {
+    state.saved = entries.slice();
+    var n = entries.length;
+    el.savedTitle.textContent = n === 1 ? 'saved' : 'saved ' + n + ' things';
+    el.savedTiles.innerHTML = '';
+    entries.forEach(function (entry, i) {
+      /* Staged bytes are in memory; show those rather than a path
+         that does not exist until the push. */
+      var view = urls[i] ? Object.assign({}, entry, { src: urls[i] }) : entry;
+      el.savedTiles.appendChild(Card.createTile(view, { showPrivate: false }));
+    });
+    paintSavedTags();
+    el.saved.hidden = false;
+    /* A share is done once it is saved; the composer is for more. */
+    el.compose.hidden = !!opts.arrival;
+    el.saved.scrollIntoView({ block: 'nearest' });
+  }
+
+  function savedTags() {
+    var seen = {};
+    state.saved.forEach(function (e) { (e.tags || []).forEach(function (t) { seen[t] = 1; }); });
+    return Object.keys(seen);
+  }
+
+  function paintSavedTags() {
+    var have = savedTags();
+    el.savedChips.innerHTML = '';
+    have.forEach(function (tag) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = tag;
+      b.title = 'remove';
+      b.addEventListener('click', function () {
+        retagSaved(function (tags) { return tags.filter(function (t) { return t !== tag; }); });
       });
+      el.savedChips.appendChild(b);
+    });
+    el.savedKnown.innerHTML = '';
+    state.known.filter(function (t) { return have.indexOf(t) === -1; }).slice(0, 12).forEach(function (tag) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = tag;
+      b.addEventListener('click', function () { retagSaved(function (tags) { return tags.concat(tag); }); });
+      el.savedKnown.appendChild(b);
+    });
+  }
+
+  /* Tags on what was just saved: rewritten in place, still unpushed. */
+  function retagSaved(fn) {
+    if (!state.saved.length) return;
+    state.saved.forEach(function (e) {
+      var next = fn((e.tags || []).slice());
+      e.tags = next.filter(function (t, i) { return t && next.indexOf(t) === i; });
+      e.updated = Schema.nowIso();
+      e.__dirty = true;
+    });
+    Promise.all(state.saved.map(function (e) { return Store.entries.put(e); }))
+      .then(function () {
+        paintSavedTags();
+        schedulePush(5000);
+        return paintRecent();
+      })
+      .catch(function (err) { toast(err.message, 'bad'); });
+  }
+
+  function undoSaved() {
+    var gone = state.saved;
+    if (!gone.length) return;
+    state.saved = [];
+    Promise.all(gone.map(function (e) { return Vault.remove(e); }))
+      .then(function () {
+        el.saved.hidden = true;
+        el.compose.hidden = false;
+        toast('taken back');
+        schedulePush(0);
+        return paintRecent();
+      })
+      .then(function () { return paintStatus(); })
+      .catch(function (err) { toast(err.message, 'bad'); });
+  }
+
+  function hideSaved() {
+    el.saved.hidden = true;
+    el.compose.hidden = false;
   }
 
   function clearDraft() {
-    state.files.forEach(function (f) { if (f.url) URL.revokeObjectURL(f.url); });
     state.text = '';
     state.files = [];
     state.seed = null;
@@ -402,6 +465,7 @@
 
   function wireInput() {
     el.field.addEventListener('input', function () {
+      if (!el.saved.hidden && el.field.value) hideSaved();
       state.text = el.field.value;
       schedulePaint();
     });
@@ -491,7 +555,19 @@
     });
 
     el.pub.addEventListener('change', schedulePaint);
-    el.saveBtn.addEventListener('click', save);
+    el.saveBtn.addEventListener('click', function () { save(); });
+
+    el.savedUndo.addEventListener('click', undoSaved);
+    el.savedMore.addEventListener('click', function () { hideSaved(); el.field.focus(); });
+    var addSavedTags = function () {
+      var add = Capture.normaliseTags(el.savedTagInput.value);
+      el.savedTagInput.value = '';
+      if (add.length) retagSaved(function (tags) { return tags.concat(add); });
+    };
+    el.savedTagInput.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ',') { ev.preventDefault(); addSavedTags(); }
+    });
+    el.savedTagInput.addEventListener('blur', addSavedTags);
     el.clearBtn.addEventListener('click', function () { clearDraft(); el.field.focus(); });
 
     el.syncBtn.addEventListener('click', function () {
@@ -573,6 +649,7 @@
     document.addEventListener('keydown', function (ev) {
       var mod = ev.metaKey || ev.ctrlKey;
       if (mod && ev.key === 'Enter') { ev.preventDefault(); save(); return; }
+      if (ev.key === 'Escape' && !el.saved.hidden && !isEditing()) { hideSaved(); return; }
       if (mod && (ev.key === 's' || ev.key === 'S')) {
         ev.preventDefault();
         el.syncBtn.click();
@@ -595,6 +672,12 @@
   /* ==============================================================
      arrivals: share sheet, bookmarklet, ?note=
      ============================================================== */
+
+  /* Save whatever arrived, with no button to press. */
+  function saveArrival() {
+    if (!draft().length) { paint(); return Promise.resolve(); }
+    return save({ arrival: true });
+  }
 
   function readIncoming() {
     var params = new URLSearchParams(location.search);
@@ -620,8 +703,6 @@
           });
           if (res.skipped) toast(res.skipped + ' shared file(s) skipped: only images, videos and PDFs', 'bad', 5000);
           if (!res.blobs.length && res.entries.length) {
-            /* A shared link or passage: put it in the field so it can
-               still be edited before it lands. */
             var e = res.entries[0];
             state.seed = {
               url: e.url || '', title: e.title || '',
@@ -630,8 +711,8 @@
             el.field.value = e.text || e.url || e.title || '';
             state.text = el.field.value;
           }
-          paint();
-          toast('shared — check it, then save');
+          /* Shared means saved. Tags, if any, come after. */
+          return saveArrival();
         });
       });
     }
@@ -649,8 +730,7 @@
       state.text = el.field.value;
       if (params.get('tags')) addTag(params.get('tags'));
       scrub();
-      paint();
-      return Promise.resolve();
+      return saveArrival();
     }
 
     if (params.get('note')) {
@@ -679,8 +759,8 @@
 
     Store.open()
       .then(function () { return seedFromFileIfEmpty(); })
-      .then(readIncoming)
       .then(paintRecent)
+      .then(readIncoming)
       .then(function () { return paintStatus(); })
       .then(function () {
         paint();
@@ -688,7 +768,11 @@
         if (location.hash === '#connect') {
           el.connectPanel.open = true;
           el.cfgToken.focus();
-        } else if (!state.text && !state.files.length) el.field.focus();
+        } else if (el.saved.hidden && !state.text && !state.files.length &&
+                   !window.matchMedia('(pointer: coarse)').matches) {
+          /* On a phone the keyboard would cover the page; wait for a tap. */
+          el.field.focus();
+        }
         /* Catch up with whatever CI wrote since last time. */
         if (Vault.signedIn()) {
           Vault.pull()

@@ -1,14 +1,14 @@
 {
   "name": "closet",
   "short_name": "closet",
-  "description": "A drifting canvas of things.",
+  "description": "Save anything, from anywhere. Find it again later.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone", "browser"],
-  "background_color": "#060608",
-  "theme_color": "#060608",
+  "display_override": ["standalone", "browser"],
+  "background_color": "#0d0d0f",
+  "theme_color": "#0d0d0f",
   "orientation": "any",
   "categories": ["productivity", "utilities"],
   "launch_handler": { "client_mode": "navigate-existing" },
@@ -40,17 +40,17 @@
 
   "shortcuts": [
     {
-      "name": "Capture",
-      "short_name": "capture",
-      "description": "Save something to the closet",
-      "url": "/capture/",
+      "name": "Save something",
+      "short_name": "save",
+      "description": "Save a link, a note or a picture",
+      "url": "/?add=1",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Quick note",
-      "short_name": "note",
-      "description": "Write something down",
-      "url": "/capture/?note=1",
+      "name": "Resurface",
+      "short_name": "resurface",
+      "description": "Old things, one at a time",
+      "url": "/?resurface=1",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {

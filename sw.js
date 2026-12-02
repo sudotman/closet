@@ -14,7 +14,7 @@
 
 importScripts('./lib/store.js');
 
-var VERSION = 'closet-v3';
+var VERSION = 'closet-v4';
 var SHELL = VERSION + '-shell';
 var MEDIA = VERSION + '-media';
 /* Private images fetched through the GitHub API by the page itself
@@ -175,12 +175,19 @@ self.addEventListener('fetch', function (event) {
   if (request.mode === 'navigate') {
     event.respondWith(
       networkFirst(request, SHELL).catch(function () {
-        return caches.match(at('capture/index.html'))
-          .then(function (hit) { return hit || caches.match(at('index.html')); })
+        /* The same page with any query (?add=1, ?q=…, the app's
+           shortcuts), then the canvas, then the capture page. */
+        return caches.match(request, { ignoreSearch: true })
+          .then(function (hit) {
+            if (hit) return hit;
+            var wantsCapture = url.pathname.indexOf(at('capture')) === 0;
+            return caches.match(at(wantsCapture ? 'capture/index.html' : 'index.html'));
+          })
+          .then(function (hit) { return hit || caches.match(at('capture/index.html')); })
           .then(function (hit) {
             return hit || new Response(
               '<!doctype html><meta charset=utf-8><title>closet · offline</title>' +
-              '<body style="background:#060608;color:#9d9da5;font:14px/1.6 ui-monospace,monospace;' +
+              '<body style="background:#0d0d0f;color:#a4a3aa;font:14px/1.6 ui-monospace,monospace;' +
               'display:grid;place-items:center;height:100vh;margin:0">' +
               'the closet is offline, and this page was never cached',
               { headers: { 'Content-Type': 'text/html; charset=utf-8' } }

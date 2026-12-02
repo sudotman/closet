@@ -1,21 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-themed>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>capture · closet</title>
+    <title>save · closet</title>
     <meta name="description" content="Save something to the closet." />
-    <meta name="theme-color" content="#060608" />
+    <meta name="theme-color" content="#f4f3ef" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0d0f" media="(prefers-color-scheme: dark)" />
     <meta name="robots" content="noindex" />
+
+    <script>
+      try {
+        var t = localStorage.getItem('closet.theme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
 
     <link rel="manifest" href="../manifest.webmanifest" />
     <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="closet" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
 
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="../card.css" />
@@ -28,107 +38,134 @@
     <script>window.CLOSET_BASE = '..';</script>
 
     <header class="bar">
-      <a class="bar__mark" href="../" title="the canvas">closet</a>
-      <span class="bar__sep" aria-hidden="true"></span>
-      <span class="u-label">capture</span>
+      <a class="bar__back" href="../" title="back to the closet">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4 L6 10 L12 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <span>closet</span>
+      </a>
 
       <div class="bar__spacer"></div>
 
-      <button type="button" class="chip chip--state" id="stateBtn" title="vault status">
+      <button type="button" class="chip chip--state" id="stateBtn" title="sync settings">
         <span class="chip__dot" id="stateDot" aria-hidden="true"></span>
-        <span id="stateText">local</span>
+        <span id="stateText">this browser</span>
       </button>
       <button type="button" class="ghost-btn" id="syncBtn" title="pull, then push (⌘S)">sync</button>
     </header>
 
     <main class="cap">
-      <!-- ---------- the one input ---------- -->
       <section class="cap__col">
-        <div class="drop" id="drop">
-          <textarea
-            id="field"
-            class="drop__field"
-            rows="5"
-            placeholder="paste a link · write a note · drop a file"
-            autocomplete="off"
-            spellcheck="true"
-            aria-label="what to save"
-          ></textarea>
-
-          <div class="drop__hint" id="dropHint" aria-hidden="true">
-            <span class="u-mono">release to stage</span>
-          </div>
-
-          <div class="drop__foot">
-            <label class="file-btn">
-              <input type="file" id="file" multiple hidden
-                     accept="image/*,video/*,application/pdf" />
-              <span class="u-mono">+ file</span>
-            </label>
-            <span class="u-leader" aria-hidden="true"></span>
-            <span class="u-mono drop__kind" id="kindTag">note</span>
-          </div>
-        </div>
-
-        <div class="field">
-          <span class="u-label">tags</span>
-          <div class="chips" id="chips"></div>
-          <input
-            id="tagInput"
-            class="chips__input"
-            type="text"
-            placeholder="add a tag, enter to commit"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <div class="chips chips--known" id="knownTags"></div>
-        </div>
-
-        <div class="cap__actions">
-          <label class="toggle">
-            <input type="checkbox" id="pub" />
-            <span class="toggle__box" aria-hidden="true"></span>
-            <span class="toggle__text">
-              publish to the canvas
-              <em class="toggle__note">otherwise private</em>
+        <!-- ---------- just saved (a share or the bookmarklet lands here) ---------- -->
+        <section class="saved" id="saved" hidden>
+          <div class="saved__head">
+            <span class="saved__tick" aria-hidden="true">
+              <svg viewBox="0 0 20 20"><path d="M5 10.5 L8.5 14 L15 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
-          </label>
-
-          <div class="cap__buttons">
-            <button type="button" class="ghost-btn" id="clearBtn">clear</button>
-            <button type="button" class="btn btn--primary" id="saveBtn" disabled>
-              save <kbd class="u-mono">⌘⏎</kbd>
-            </button>
+            <span class="saved__title" id="savedTitle">saved</span>
+            <span class="bar__spacer"></span>
+            <button type="button" class="ghost-btn" id="savedUndo">undo</button>
           </div>
-        </div>
+          <div class="saved__tiles" id="savedTiles"></div>
+          <div class="saved__tags">
+            <div class="chips" id="savedChips"></div>
+            <input id="savedTagInput" class="chips__input" type="text" placeholder="add tags, if you like"
+                   autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" />
+            <div class="chips chips--known" id="savedKnown"></div>
+          </div>
+          <div class="saved__foot">
+            <a class="btn" href="../" id="savedOpen">open the closet</a>
+            <button type="button" class="ghost-btn" id="savedMore">save something else</button>
+          </div>
+        </section>
+
+        <!-- ---------- the one input ---------- -->
+        <section class="compose" id="compose">
+          <h1 class="compose__title">save something</h1>
+          <div class="drop" id="drop">
+            <textarea
+              id="field"
+              class="drop__field"
+              rows="5"
+              placeholder="paste a link, write a note…"
+              autocomplete="off"
+              spellcheck="true"
+              aria-label="what to save"
+            ></textarea>
+
+            <div class="drop__hint" id="dropHint" aria-hidden="true">
+              <span>drop to add</span>
+            </div>
+
+            <div class="drop__foot">
+              <label class="file-btn">
+                <input type="file" id="file" multiple hidden
+                       accept="image/*,video/*,application/pdf" />
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5" /><circle cx="7.5" cy="8.5" r="1.4" fill="currentColor" /><path d="M4 14 L8.5 10.5 L11.5 13 L13.5 11.5 L16.5 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
+                <span>picture, video or pdf</span>
+              </label>
+              <span class="bar__spacer"></span>
+              <span class="drop__kind" id="kindTag">note</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="chips" id="chips"></div>
+            <input
+              id="tagInput"
+              class="chips__input"
+              type="text"
+              placeholder="tags (optional)"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <div class="chips chips--known" id="knownTags"></div>
+          </div>
+
+          <div class="cap__actions">
+            <label class="toggle">
+              <input type="checkbox" id="pub" />
+              <span class="toggle__box" aria-hidden="true"></span>
+              <span class="toggle__text">
+                publish
+                <em class="toggle__note">otherwise only you see it</em>
+              </span>
+            </label>
+
+            <div class="cap__buttons">
+              <button type="button" class="ghost-btn" id="clearBtn">clear</button>
+              <button type="button" class="btn btn--primary" id="saveBtn" disabled>
+                save <kbd>⌘⏎</kbd>
+              </button>
+            </div>
+          </div>
+        </section>
 
         <!-- ---------- connect ---------- -->
         <details class="panel" id="connectPanel">
           <summary class="panel__head">
-            <span class="u-label">vault</span>
-            <span class="u-leader" aria-hidden="true"></span>
-            <span class="u-mono panel__sub" id="repoLabel">—</span>
+            <span class="panel__title">sync</span>
+            <span class="panel__sub" id="repoLabel">—</span>
           </summary>
           <div class="panel__body">
             <p class="hint" id="vaultNote"></p>
 
             <label class="field">
-              <span class="u-label">site · public</span>
-              <input id="cfgSite" type="text" spellcheck="false" autocomplete="off"
+              <span class="field__label">site · public</span>
+              <input id="cfgSite" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
                      placeholder="owner/closet" />
             </label>
             <label class="field">
-              <span class="u-label">vault · private, optional</span>
-              <input id="cfgVault" type="text" spellcheck="false" autocomplete="off"
+              <span class="field__label">vault · private, optional</span>
+              <input id="cfgVault" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
                      placeholder="owner/closet-vault" />
             </label>
             <label class="field">
-              <span class="u-label">branch</span>
-              <input id="cfgBranch" type="text" spellcheck="false" autocomplete="off" />
+              <span class="field__label">branch</span>
+              <input id="cfgBranch" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" />
             </label>
 
             <label class="field">
-              <span class="u-label">token</span>
+              <span class="field__label">token</span>
               <input id="cfgToken" type="password" placeholder="github_pat_…"
                      spellcheck="false" autocomplete="off" />
               <p class="hint">
@@ -145,29 +182,27 @@
 
             <div class="panel__actions">
               <button type="button" class="ghost-btn" id="forgetBtn">sign out</button>
-              <button type="button" class="btn" id="connectBtn">connect</button>
+              <button type="button" class="btn btn--primary" id="connectBtn">connect</button>
             </div>
           </div>
         </details>
       </section>
 
-      <!-- ---------- what it will look like ---------- -->
+      <!-- ---------- what it will look like, and what came before ---------- -->
       <section class="cap__col cap__col--side">
         <div class="side__head">
-          <span class="u-label">preview</span>
-          <span class="u-leader" aria-hidden="true"></span>
-          <span class="u-mono side__count" id="previewCount"></span>
+          <span class="side__title">preview</span>
+          <span class="side__count" id="previewCount"></span>
         </div>
         <div class="preview" id="preview">
-          <p class="preview__empty u-mono">nothing staged</p>
+          <p class="preview__empty">nothing yet</p>
         </div>
 
         <div class="side__head">
-          <span class="u-label">recent</span>
-          <span class="u-leader" aria-hidden="true"></span>
-          <a class="u-mono side__count" href="../" id="totalCount"></a>
+          <span class="side__title">recent</span>
+          <a class="side__count" href="../" id="totalCount"></a>
         </div>
-        <ul class="recent" id="recent"></ul>
+        <div class="recent" id="recent"></div>
       </section>
     </main>
 
@@ -180,6 +215,7 @@
     <script src="../lib/vault.js"></script>
     <script src="../lib/enrich-local.js"></script>
     <script src="../card.js"></script>
+    <script src="../lib/private-media.js"></script>
     <script src="../lib/capture.js"></script>
     <script src="capture.js"></script>
   </body>

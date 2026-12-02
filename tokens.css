@@ -1,36 +1,46 @@
 /* ------------------------------------------------------------------
    closet · design tokens
-   One source of truth for the canvas (/) and the console (/admin).
+   One source of truth for the canvas (/), the capture page and the
+   console (/admin).
+
+   Dark is the default. A page that opts in with `data-themed` on
+   <html> also gets a light theme: from the system, or forced with
+   data-theme="light" | "dark" (the canvas's theme switch). The
+   console has not opted in yet, so it stays dark.
+
+   The older names (--ink-*, --surface*, --acid, --ice) are kept for
+   the console. New work uses the semantic names: --bg, --tile,
+   --accent and friends.
    ------------------------------------------------------------------ */
 
 :root {
   color-scheme: dark;
 
-  /* ink — the room the closet lives in */
+  /* ink: the room the closet lives in */
   --ink-900: #060608;
   --ink-800: #0a0a0d;
   --ink-700: #0e0e12;
   --ink-600: #141419;
   --ink-500: #1b1b21;
 
-  /* surfaces — glass laid over ink */
+  /* surfaces: glass laid over ink */
   --surface:     rgba(255, 255, 255, 0.040);
   --surface-hi:  rgba(255, 255, 255, 0.072);
   --surface-lo:  rgba(255, 255, 255, 0.022);
   --surface-inv: #f2f1ee;
 
-  /* hairlines — the whole system is drawn in 1px */
+  /* hairlines */
   --line:    rgba(255, 255, 255, 0.085);
   --line-hi: rgba(255, 255, 255, 0.190);
   --line-lo: rgba(255, 255, 255, 0.045);
 
-  /* text — a warm greyscale, never pure white */
+  /* text: a warm greyscale, never pure white */
   --fg:   #edecea;
-  --fg-2: #9d9da5;
-  --fg-3: #6b6b74;
-  --fg-4: #45454d;
+  --fg-2: #a4a3aa;
+  --fg-3: #74737c;
+  --fg-4: #4a4a52;
 
-  /* accents — lifted from the favicon's gradient */
+  /* accents, lifted from the favicon's gradient */
   --acid:      #b9ff66;
   --acid-soft: rgba(185, 255, 102, 0.14);
   --acid-line: rgba(185, 255, 102, 0.42);
@@ -38,13 +48,34 @@
   --ice-soft:  rgba(156, 214, 255, 0.12);
   --warn:      #ffb26b;
   --bad:       #ff7a6b;
+  --ok:        #b9ff66;
+
+  /* ---- semantic: what the canvas and capture page use ---- */
+  --bg:          #0d0d0f;
+  --bg-raised:   #141417;
+  --tile:        #18181b;
+  --tile-hi:     #1f1f23;
+  --tile-paper:  #1b1a18;          /* notes and quotes */
+  --well:        rgba(255, 255, 255, 0.05);   /* inputs, chips */
+  --well-hi:     rgba(255, 255, 255, 0.09);
+  --scrim:       rgba(6, 6, 8, 0.72);
+  --glass:       rgba(13, 13, 15, 0.78);
+  --accent:      #b9ff66;          /* text and icons on --bg */
+  --accent-fill: #b9ff66;          /* a filled button */
+  --accent-ink:  #0b0b0d;          /* text on --accent-fill */
+  --accent-soft: rgba(185, 255, 102, 0.16);
+  --link:        #9cd6ff;
+  --tile-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 10px 28px -18px rgba(0,0,0,0.9);
+  --tile-shadow-hi: 0 1px 0 rgba(255,255,255,0.06) inset, 0 22px 48px -22px rgba(0,0,0,0.95);
+  --pop-shadow:  0 24px 64px -18px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.06);
 
   /* type */
   --font-sans:    Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-display: "Space Grotesk", var(--font-sans);
+  --font-serif:   Newsreader, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --font-mono:    "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* micro-label: the recurring mono caps used for every section heading */
+  /* micro-label: mono caps, for the console's section headings */
   --label-size: 10px;
   --label-track: 0.16em;
 
@@ -55,20 +86,110 @@
   --t-med:    240ms;
   --t-slow:   480ms;
 
-  /* elevation */
+  /* elevation (console) */
   --lift-1: 0 1px 0 rgba(255,255,255,0.05) inset, 0 2px 10px -4px rgba(0,0,0,0.7);
   --lift-2: 0 1px 0 rgba(255,255,255,0.06) inset, 0 18px 44px -20px rgba(0,0,0,0.9);
   --lift-3: 0 1px 0 rgba(255,255,255,0.08) inset, 0 34px 80px -26px rgba(0,0,0,0.95);
 
-  /* radii — tight; this is a catalogue, not a widget */
+  /* radii */
   --r-xs: 3px;
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 14px;
+  --r-xl: 20px;
   --r-pill: 999px;
+  --r-tile: 14px;
 }
 
-/* ---------- primitives shared by both apps ---------- */
+/* ---------- light, for pages that opted in ---------- */
+
+@media (prefers-color-scheme: light) {
+  :root[data-themed]:not([data-theme="dark"]) {
+    color-scheme: light;
+    --ink-900: #f4f3ef;
+    --ink-800: #efeee9;
+    --ink-700: #e9e7e1;
+    --surface:    rgba(20, 18, 14, 0.035);
+    --surface-hi: rgba(20, 18, 14, 0.06);
+    --surface-lo: rgba(20, 18, 14, 0.02);
+    --line:    rgba(20, 18, 14, 0.10);
+    --line-hi: rgba(20, 18, 14, 0.20);
+    --line-lo: rgba(20, 18, 14, 0.06);
+    --fg:   #1c1b19;
+    --fg-2: #5f5c56;
+    --fg-3: #8c8981;
+    --fg-4: #b9b6ae;
+    --acid:      #4d8c00;
+    --acid-soft: rgba(110, 190, 20, 0.16);
+    --acid-line: rgba(77, 140, 0, 0.45);
+    --ice:       #1f6fb2;
+    --ice-soft:  rgba(31, 111, 178, 0.10);
+    --warn:      #b46000;
+    --bad:       #c8321f;
+    --ok:        #3f7d00;
+    --bg:          #f4f3ef;
+    --bg-raised:   #fbfaf8;
+    --tile:        #ffffff;
+    --tile-hi:     #ffffff;
+    --tile-paper:  #fffdf8;
+    --well:        rgba(20, 18, 14, 0.05);
+    --well-hi:     rgba(20, 18, 14, 0.09);
+    --scrim:       rgba(244, 243, 239, 0.78);
+    --glass:       rgba(244, 243, 239, 0.82);
+    --accent:      #3f7d00;
+    --accent-fill: #1c1b19;
+    --accent-ink:  #f4f3ef;
+    --accent-soft: rgba(110, 190, 20, 0.18);
+    --link:        #1f6fb2;
+    --tile-shadow: 0 1px 2px rgba(20,18,14,0.05), 0 10px 26px -18px rgba(20,18,14,0.30);
+    --tile-shadow-hi: 0 2px 4px rgba(20,18,14,0.05), 0 22px 44px -20px rgba(20,18,14,0.38);
+    --pop-shadow:  0 24px 64px -20px rgba(20,18,14,0.35), 0 0 0 1px rgba(20,18,14,0.07);
+  }
+}
+
+:root[data-themed][data-theme="light"] {
+  color-scheme: light;
+  --ink-900: #f4f3ef;
+  --ink-800: #efeee9;
+  --ink-700: #e9e7e1;
+  --surface:    rgba(20, 18, 14, 0.035);
+  --surface-hi: rgba(20, 18, 14, 0.06);
+  --surface-lo: rgba(20, 18, 14, 0.02);
+  --line:    rgba(20, 18, 14, 0.10);
+  --line-hi: rgba(20, 18, 14, 0.20);
+  --line-lo: rgba(20, 18, 14, 0.06);
+  --fg:   #1c1b19;
+  --fg-2: #5f5c56;
+  --fg-3: #8c8981;
+  --fg-4: #b9b6ae;
+  --acid:      #4d8c00;
+  --acid-soft: rgba(110, 190, 20, 0.16);
+  --acid-line: rgba(77, 140, 0, 0.45);
+  --ice:       #1f6fb2;
+  --ice-soft:  rgba(31, 111, 178, 0.10);
+  --warn:      #b46000;
+  --bad:       #c8321f;
+  --ok:        #3f7d00;
+  --bg:          #f4f3ef;
+  --bg-raised:   #fbfaf8;
+  --tile:        #ffffff;
+  --tile-hi:     #ffffff;
+  --tile-paper:  #fffdf8;
+  --well:        rgba(20, 18, 14, 0.05);
+  --well-hi:     rgba(20, 18, 14, 0.09);
+  --scrim:       rgba(244, 243, 239, 0.78);
+  --glass:       rgba(244, 243, 239, 0.82);
+  --accent:      #3f7d00;
+  --accent-fill: #1c1b19;
+  --accent-ink:  #f4f3ef;
+  --accent-soft: rgba(110, 190, 20, 0.18);
+  --link:        #1f6fb2;
+  --tile-shadow: 0 1px 2px rgba(20,18,14,0.05), 0 10px 26px -18px rgba(20,18,14,0.30);
+  --tile-shadow-hi: 0 2px 4px rgba(20,18,14,0.05), 0 22px 44px -20px rgba(20,18,14,0.38);
+  --pop-shadow:  0 24px 64px -20px rgba(20,18,14,0.35), 0 0 0 1px rgba(20,18,14,0.07);
+}
+
+/* ---------- primitives shared by every page ---------- */
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -86,7 +207,15 @@
 
 .u-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-/* dot leaders — the catalogue-drawer motif, used in indexes and lists */
+.u-sr {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* dot leaders: the catalogue-drawer motif, used in the console */
 .u-leader {
   flex: 1 1 auto;
   min-width: 8px;
@@ -96,19 +225,19 @@
 }
 
 :focus-visible {
-  outline: 1px solid var(--acid);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--r-xs);
 }
 
 ::selection { background: var(--acid); color: var(--ink-900); }
+:root[data-themed] ::selection { background: var(--accent-soft); color: var(--fg); }
 
 /* scrollbars, quietly */
 * { scrollbar-width: thin; scrollbar-color: var(--line-hi) transparent; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb { background: var(--line-hi); border-radius: 99px; }
-*::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
 
 @media (prefers-reduced-motion: reduce) {
   :root { --t-fast: 1ms; --t-med: 1ms; --t-slow: 1ms; }

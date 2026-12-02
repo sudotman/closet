@@ -1,324 +1,231 @@
 # closet
 
-A drifting canvas of things. Static files, no build step, served by GitHub Pages.
+**Save anything, from wherever you are, whenever it crosses your path.
+closet files it for you, and gives it back when you go looking, or when you've
+forgotten it was there.**
 
-**[Explore the closet](https://closet.satyam.lol/)** · **[Open the console](https://closet.satyam.lol/admin/)**
+**[Explore the closet](https://closet.satyam.lol/)** · **[Capture](https://closet.satyam.lol/capture/)** · **[Open the console](https://closet.satyam.lol/admin/)**
 
 ![The closet's spatial archive](docs/images/closet-overview.jpg)
 
+closet is a personal knowledge archive. It started as a page of links and
+grew into a PKMS for the things you *keep*: links, articles, quotes, images,
+screenshots, videos, PDFs, notes. Notes you write go in another tool. It keeps
+the parts of a PKMS that pay for themselves and drops the rest. There are no
+folders to maintain, no server to run, no app to install, and no format you
+can't leave.
+
 ---
 
-## Run it locally
+## The idea
+
+Five rules, and what each one costs to keep.
+
+| rule | how closet keeps it |
+|---|---|
+| **Saving takes a second.** If saving is slow, you stop doing it. | A save button in every place you already are: browser extension, share sheet, bookmarklet, iOS Shortcut, paste. A save lands on the device first, so the network never blocks it. |
+| **You never file anything.** Folders are a decision made at the worst moment. | CI classifies, titles, summarises, tags, reads text out of images, and checks links later. You can correct it, and you never have to. |
+| **Search is the navigation.** You remember fragments, not locations. | Find things by word, tag, kind, site, date, colour, text inside a picture, or "more like this". Saved searches (Spaces) replace folders. |
+| **Old things come back.** An archive you never revisit is a landfill. | Resurface shows old cards one at a time, least recently seen first. |
+| **It stays yours.** Private by default, readable forever. | Plain JSON and files in git repositories you own. Publishing is a per-entry choice. Cloning the repo is the export. |
+
+One constraint sits under all five: **no server and no build step.** GitHub
+holds the data, GitHub Actions does the work that needs a network or a model,
+and the browser does everything else. Every file in this repo is served
+exactly as it sits on disk.
+
+---
+
+## How it fits together
+
+```
+  save (anywhere) ──► this device ──push──► vault ───────────► site
+  extension, share     IndexedDB             private repo       this repo, on Pages
+  sheet, bookmarklet,  instant, works        every entry and    only what you chose
+  Shortcut, paste      offline               every file         to publish
+                                               │                   │
+                                               └─ CI enriches each, commits back
+                                                  (kind, tags, summary, OCR, sizes,
+                                                   search vectors, article text)
+
+  find · resurface · read · edit · publish ◄── canvas (/), console (/admin/)
+```
+
+| stage | where it happens | what you see |
+|---|---|---|
+| **Save** | the browser, at once | the card exists immediately, even offline |
+| **Sync** | the browser → GitHub API | the sync chip by the wordmark; failures retry, nothing is lost |
+| **Understand** | GitHub Actions, about a minute later | kind, tags (dashed until you accept them), summary, OCR |
+| **Find** | the canvas, in the browser | search, chips, Spaces, "more like this" |
+| **Revisit** | the canvas | Resurface, the reader in an open entry, dead links flagged |
+| **Publish** | canvas or console | the entry and its files are copied to the public site |
+
+---
+
+## Get started
+
+**Look at it locally.** Nothing to install, nothing to compile:
 
 ```bash
-python -m http.server 4000
+python -m http.server 4000      # http://localhost:4000 · console at /admin/
 ```
 
-Then open <http://localhost:4000>. The console lives at `/admin/`.
+**Make it yours.**
 
-There is nothing to install and nothing to compile — every file in this repo is
-served exactly as it sits on disk.
-
-## Deploy
-
-Push to `main`. Pages is enabled for the repository root, and the custom domain
-comes from `CNAME`.
-
----
-
-## The canvas
-
-| | |
-|---|---|
-| drag | pan |
-| scroll | pan · <kbd>⌘</kbd>/<kbd>ctrl</kbd>+scroll or pinch to zoom |
-| arrows | step between entries |
-| <kbd>⏎</kbd> | open the held entry |
-| <kbd>⌘K</kbd>, or just start typing | search |
-| <kbd>0</kbd> | frame everything |
-| <kbd>+</kbd> <kbd>−</kbd> | zoom |
-| <kbd>\\</kbd> | collapse the index drawer |
-| <kbd>esc</kbd> | back out of anything |
-
-Three ways to look at the same archive: **grid** (masonry), **list** (one wide
-column), **index** (a dense catalogue of collapsed rows).
-
-Filters are shareable. `?q=is:image`, `?tag=cyber,film`, `?view=list` and
-`?sort=title` are read on load and kept in the URL as you change them;
-`#some-entry-id` centres the canvas on one entry.
-
-### Search
-
-The search box filters the canvas as you type. Plain words must all appear
-somewhere — title, tags, summary, text, OCR, site, url — and title matches rank
-first. Add filters in any order; any of them takes a leading `-` to negate it:
-
-| | |
-|---|---|
-| `"two words"` · `-word` | exact phrase · must not appear |
-| `is:book` | kind or card type: `note quote image photo screenshot meme diagram link article product book recipe repo movie video pdf` — or a state: `private public dead unsynced untagged suggested` |
-| `tag:cyber` · `-tag:work` · `tag:cyb*` | your tags |
-| `site:youtube.com` | where it links, subdomains included |
-| `before:2025` · `after:2024-06` · `on:2025-03-14` · `after:30d` | when it was saved (`after:` includes the period named) |
-| `has:ocr` | `ocr summary text url image tags suggestions content palette author` |
-| `color:#c04` · `color:teal` | near the picture's palette; names cover a region of colour |
-| `like:<id>` | more like this — what the **≈** on every card does |
-
-There is no search index: a scan over a few thousand entries takes about a
-millisecond. "More like this" reads `index/vectors.bin`, which CI already
-writes, so no model runs in the browser. Typed words are not searched by
-meaning; add that only if plain words keep missing things.
-
-**Spaces** are saved searches: type a query, *save search*, name it. Pin one
-and the closet opens on it. They live in the vault as `spaces.json` (what you
-search for is private), or in the browser when there is no vault.
-
-**Resurface** (bottom left) shows old cards one at a time, the ones you have
-seen least recently first — keep (<kbd>→</kbd>) or delete (<kbd>⌫</kbd>).
-"Seen" is kept in the browser, not in git.
-
-### On your phone
-
-Install it: *Add to Home screen* (Chrome on Android, Safari on iPhone). Opened
-from the home screen on a phone, closet is your vault rather than the public
-canvas:
-
-- It opens as a **list, newest first** (a link can still ask for another view).
-- Until you sign in, a **sign in** chip by the wordmark takes you to the
-  capture page's connect panel and, once connected, straight back.
-- On iPhone the installed app keeps its own storage, separate from Safari, so
-  sign in once inside the app itself.
-- The capture page puts the text field first on small screens.
-
-`?app=1` shows the installed-app behaviour in a normal browser tab.
-
-### Signed in
-
-Sign in on `/capture/` (the token is shared) and the canvas changes:
-
-- It shows **everything** — the vault's private entries too, marked
-  `·private` — from the local copy at once, then from both repos.
-- Private images come through the GitHub API, only when their card nears the
-  screen, the small webp first, three at a time, and are cached in the browser
-  so each is fetched once. Fetching pauses if the hourly allowance (5,000
-  calls) runs low.
-- Each card gets **✎**: title, text, link, tags, published or private, delete.
-  Suggested tags show dashed on the card — click to accept, **×** to dismiss.
-  A dismissed tag is recorded on the entry (`dismissedTags`) and CI stops
-  suggesting it.
-- Edits save locally and push a moment later; the chip by the wordmark says
-  where things stand and syncs on click.
-- Articles CI archived get **¶**, a full-screen reader for the saved text
-  (vault only — public repos don't archive text).
-- Links that stopped answering are struck through and marked `·dead`
-  (`is:dead` finds them all).
-
-### Files
-
-| file | what it is |
-|---|---|
-| `index.html` · `styles.css` · `script.js` | the canvas |
-| `panels.js` | the canvas's panels: sync chip, spaces, inspector, reader, resurface |
-| `tokens.css` | design tokens — colour, type, motion. Shared. |
-| `card.css` · `card.js` | the card itself, shared by every surface |
-| `entries.json` | all the content |
-| `glossary.json` | one line per tag saying what it means; the tagger reads it |
-| `uploads/` | images, and anything else captured as a file |
-| `content/` | article text, one markdown file per entry, its pictures in `uploads/content/<id>/` (private vault only, even for published entries) |
-| `index/` | `vectors.bin` + `vectors.json` — one embedding per entry |
-| `admin/` | the console |
-| `capture/` | the capture surface |
-| `bookmarklet/` | the bookmarklet, and the iOS Shortcut recipe |
-| `lib/` | shared modules: schema, store, vault, capture, enrichment, query (search), similar (more like this), private-media |
-| `spaces.json` | saved searches — in the vault, never this repo |
-| `tools/enrich/` | the enrichment pipeline — runs in CI, never in a browser |
-| `scripts/` | `migrate.mjs`, `icons.mjs` |
-| `sw.js` · `manifest.webmanifest` | offline, installable, share target |
-
-`card.js` is the single renderer for an entry, which is why the console's
-preview is the real card rather than an approximation of it.
+1. **Host it.** Fork this repo, enable Pages for the repository root, and put
+   your domain in `CNAME`. Pushing to `main` deploys.
+2. **Make a vault** (recommended). A private repo, e.g. `closet-vault`, with a
+   README so it has a branch. Copy `tools/enrich/vault-workflow.yml` into it as
+   `.github/workflows/enrich.yml`. Without a vault, private saves stay in the
+   one browser that made them. They aren't backed up and they don't reach
+   your other devices.
+3. **Make a token.** A [fine-grained token](https://github.com/settings/personal-access-tokens/new)
+   for **only** the site and vault repos, with **Contents: Read and write** and
+   an expiry date. Add **Pull requests: Read and write** only if you want the
+   console to open PRs.
+4. **Connect.** On `/capture/` → vault, enter the vault and the token. A
+   public repo is refused. The canvas, console, capture page and installed
+   app all share this sign-in. The extension has its own copy.
+5. **Install the capture points you'll use** ([below](#save-from-wherever)).
 
 ---
 
-## Capture
+## Save from wherever
 
-`/capture/` is where things arrive. There is no type picker: paste or drop a
-url, text, an image, a video or a PDF and it decides what that is.
-
-| from | how |
+| where you are | how you save |
 |---|---|
-| **any desktop browser** | the [bookmarklet](https://closet.satyam.lol/bookmarklet/) — saves the page, or your selection as a quote |
-| **Android, desktop Chrome** | install closet, then share to it from anywhere |
-| **iOS** | a Shortcut, because Safari has no share targets — [the recipe](https://closet.satyam.lol/bookmarklet/) |
-| **anywhere** | paste or drop onto the page, or just type |
+| **desktop browser**: Chrome, Edge, Brave, Firefox, Zen, Safari | the [extension](extension/README.md): toolbar button or <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd>, <kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd> to save without opening anything, or right-click a page, link, image or selection |
+| **any browser, nothing installed** | the [bookmarklet](https://closet.satyam.lol/bookmarklet/), which saves the page or your selection as a quote |
+| **Android, desktop Chrome** | install closet as an app, then *Share → closet* from anywhere |
+| **iPhone, iPad** | a Shortcut in the share sheet, because Safari has no share targets ([the recipe](https://closet.satyam.lol/bookmarklet/)) |
+| **the closet itself** | signed in, or in the installed app: the first tile is a composer. Paste (<kbd>⌘V</kbd>) or drop a link, text, image, video or PDF **anywhere on the page** and it's saved, with an undo. On a phone, **+** opens the same composer, with a button that saves what's on the clipboard. |
+| **anywhere else** | `/capture/`: paste or drop a url, text, image, video or PDF, or just type |
 
-Captures are **private** unless you flip "publish to the canvas".
+There is no type picker. closet decides what you gave it. Selected text
+becomes a quote with the page's address. A page you've already saved is
+recognised and shown, not saved twice. Tracking parameters (`utm_*`,
+`fbclid`…) are stripped from urls.
 
-Saving writes to IndexedDB and returns; the push to GitHub follows and can fail
-without losing anything. In the browser, before any network: an image's size,
-palette, blurhash and EXIF date (never its GPS — anything on an entry can end
-up published), and for a url its domain, a kind guessed from its shape, and a
-title taken from the most word-like part of its path.
+**Everything is private** unless you flip "publish" (per save, or as the
+default in the extension's options).
 
-<kbd>⌘⏎</kbd> saves · <kbd>⌘S</kbd> syncs · <kbd>n</kbd> jumps to the note field
+**Nothing asks before it saves.** A share from another app, a bookmarklet
+click and a paste are saved the moment they arrive. Tags are offered
+afterwards ("add tags, if you like"), and every save has an undo. The push
+waits a few seconds, so tags and an undo land in the same commit.
+
+### …whenever
+
+A save is written to the browser's IndexedDB and returns. The push to GitHub
+follows, and it can fail without losing anything: the save waits in an
+outbox and goes out on the next sync. The service worker precaches the canvas
+and the capture page, so both open with no connection. An Android share made
+offline is parked by the worker and picked up when the page opens.
+
+Before any network request, the browser works out what it can on its own:
+
+- for an image: its size, palette, blurhash and EXIF date. It never keeps
+  GPS, because anything on an entry can end up published.
+- for a url: its domain, a kind guessed from its shape (YouTube → video,
+  `github.com/a/b` → repo…), and a title from the most word-like part of its
+  path
+
+On the canvas: <kbd>n</kbd> opens the composer, <kbd>⌘⏎</kbd> saves it. On
+`/capture/`: <kbd>⌘⏎</kbd> saves, <kbd>⌘S</kbd> syncs, <kbd>n</kbd> jumps
+to the note field. On small screens the text field comes first.
 
 ---
 
-## The vault
+## Understand: the filing you don't do
 
-Two repositories:
+`.github/workflows/enrich.yml` runs `tools/enrich/` whenever `entries.json`
+changes, weekly (to re-check links), or by hand. It enriches every entry
+behind `ENRICH_VERSION` and commits the result. The vault runs the same job
+by calling this workflow.
 
-```
-closet-vault (private, optional)        closet (this repo, public Pages)
-  every entry and every file              published entries and their files
-```
-
-A push goes to the vault first, then writes the published subset to the site.
-Publishing an entry later copies its files out of the vault; unpublishing
-removes the entry and its files from the site — after the vault has a copy of
-them. A new vault starts as a copy of the site's `entries.json` on its first
-push, and takes each older entry's files from the site the first time that
-entry changes.
-
-Deleting removes the entry from both repos, with any file nothing else uses.
-Until it is pushed, a delete is a tombstone in the browser, so a pull cannot
-bring the entry back.
-
-**Without a vault, private captures stay in that browser only** — not backed up,
-not on your other devices. The capture page says so. A private repository is
-the only place they can go: this repo can't hold them even if made private,
-because Pages would still serve `entries.json` to anyone.
-
-Setting one up:
-
-1. Create a private repo (e.g. `closet-vault`) with a README so it has a branch.
-2. Copy `tools/enrich/vault-workflow.yml` to `.github/workflows/enrich.yml` in it.
-3. Give your fine-grained token *Contents: read and write* on both repos.
-4. On `/capture/` → vault, enter it and connect. A public repo is refused.
-
-A push never overwrites `entries.json` with the browser's copy. It reads the
-file at the branch head, applies only the entries changed in this browser, and
-commits on that head; if CI or the console moved the branch meanwhile, it reads
-again and reapplies. Machine-written fields (`derived`) merge by whichever copy
-was enriched last.
-
-Sign-in is shared with the console.
-
----
-
-## Enrichment
-
-`.github/workflows/enrich.yml` runs `tools/enrich/` when `entries.json`
-changes (and weekly, to re-check links), enriches entries behind
-`ENRICH_VERSION`, and commits the result. The vault runs the same job by
-calling this workflow.
-
-| in the browser, at capture | in CI, after the push |
+| at save, in the browser | after the push, in CI |
 |---|---|
-| palette, dimensions, blurhash | fetch the page; title, author, summary from its metadata and Readability |
+| palette, dimensions, blurhash | fetches the page: title, author, summary from its metadata and Readability |
 | EXIF date | YouTube: the video's own title, channel, description, keywords, category |
 | domain, guessed title and kind | kind: site rules, then JSON-LD / `og:type`, then word count |
 | | tag suggestions |
 | | OCR on images |
 | | webp sizes at 640 and 1280 |
-| | `index/vectors.bin`: one embedding per entry, for search |
-| | full article text in `content/` — **private repos only** |
+| | `index/vectors.bin`: one embedding per entry, for "more like this" |
+| | full article text in `content/`, **private repos only** |
+| | weekly link check; unreachable links are marked dead |
 
-**No API key is needed.** Kinds come from rules, not a model:
+**No API key is needed.** The defaults are rules and small local models.
+
+### Kinds
+
+A **kind** is what a thing is: `note quote image photo screenshot meme diagram
+link article product book recipe repo movie post audio video pdf`. It's the
+corner label on the card, and `is:` in search. A kind is worked out in order:
 
 1. **Site rules**, shared by capture and CI (`DOMAIN_RULES` in
    `lib/enrich-local.js`): YouTube/Vimeo → video, GitHub/GitLab repos → repo,
-   Amazon/Etsy/eBay listings → product, Goodreads → book, IMDb/Letterboxd →
-   movie, Spotify/SoundCloud/Bandcamp → audio, Reddit/X/Bluesky/HN → post,
-   Wikipedia/arXiv/Substack/Medium → article. Add a line to cover a new site.
+   Amazon/Etsy/eBay → product, Goodreads → book, IMDb/Letterboxd → movie,
+   Spotify/SoundCloud/Bandcamp → audio, Reddit/X/Bluesky/HN → post,
+   Wikipedia/arXiv/Substack/Medium → article. One line covers a new site.
 2. The page's own **structured data** (JSON-LD `@type`, `og:type`).
-3. More than 400 words of readable prose → article; otherwise link.
+3. More than 400 words of readable prose → article. Otherwise it's a link.
 
-YouTube entries store only the video id, so CI reads YouTube's public oEmbed
-(title, channel) and the watch page (description, keywords, category). Your
-title stays; the video's own goes in `derived.originalTitle`, where search and
-the tagger read it.
+The card's **type**, meaning which renderer draws it, is set at save and
+never changes, so cards don't change shape under you. CI refines the kind,
+never the type, and never a title you wrote.
 
-**Tags** come from a local tagger (`lib/tags.mjs`), using an embedding model
-(all-MiniLM-L6-v2) run on the runner. Three signals, all limited to tags you
-already use:
+### Tags
 
-- **neighbours:** the three hand-tagged entries most like the new one vote
-- **habits:** a tag on nearly every entry of a kind (`video` on YouTube links)
-- **glossary:** `glossary.json` says in one line what each tag means to you.
-  Edit it freely; add a line when you add a tag. It's what lets a tag you've
-  used once or twice be suggested at all.
+**Tags are topics, not formats.** The kind already says video, photo or link.
+The current set is `cyber`, `film`, `games`, `history`, `home`, `music`,
+`philosophy`, `reading` and `work`. Each one is described in one line in
+`glossary.json`. Keep tags few and distinct. If two tags always appear
+together, neither you nor the tagger can tell them apart.
 
-`npm run eval-tags` checks it against your archive: hide each entry's tags,
-predict them, compare. Currently 88% precision, 72% recall. Made-up example entries per tag were tried and measured
-worse; descriptions are enough.
+The local tagger (`tools/enrich/lib/tags.mjs`, all-MiniLM-L6-v2 on the
+runner) only suggests tags you already use. It combines three signals:
 
-**Tags are topics, not formats.** Whether something is a video, a photo, a
-link or a note is its kind (the corner label, `is:video` in search), so no tag
-repeats it. The current set is `cyber`, `film`, `games`, `history`, `home`,
-`music`, `philosophy`, `reading`, `work`, each described in `glossary.json`. Keep tags
-few and distinct: two tags that always appear together can't be told apart,
-by you or by the tagger.
+- **neighbours:** the three hand-tagged entries most like this one vote
+- **habits:** a tag that's on nearly every entry of a kind
+- **glossary:** what each tag means, which lets a tag you've used only once or
+  twice still be suggested
 
-The scheme changed in December 2026. Old tags were mapped like this, so a
-search or link using one of them may need updating:
+It currently scores **88% precision and 72% recall** (`npm run eval-tags`:
+hide each entry's tags, predict them, compare). The tuning history and the
+December 2026 tag migration are in [docs/tagging.md](docs/tagging.md).
 
-| old | now |
-|---|---|
-| `life`, `wisdom` | `philosophy` |
-| `useful` | removed (always appeared with `cyber`) |
-| `social` | `work` |
-| `art` | `film` or `games`, per entry |
-| `video`, `photo`, `link`, `note` | removed: the entry's kind says this |
+Suggestions show **dashed** in an entry's detail view on the signed-in
+canvas (its tile carries a small **+n** badge), in the console and on the
+capture page, never on the public canvas. Click one to accept it, or
+**×** to dismiss it. A dismissed tag is recorded on the entry
+(`dismissedTags`) and is never suggested again. Accepted tags are what the
+tagger learns from.
 
-Tuning history, measured with `npm run eval-tags` on the same archive:
+**In bulk:** in `tools/enrich`, `npm run review-tags` writes `tag-review.txt`
+with one line per suggestion. Keep `[x]` to accept, change it to `[ ]` to
+dismiss, or delete the line to decide later. Then run
+`node review-tags.mjs --apply`.
 
-| setup | precision | recall |
-|---|---|---|
-| old 15 tags, neighbours only | 65% | 51% |
-| old tags, videos read properly | 70% | 51% |
-| old tags + glossary | 81% | 57% |
-| old tags + glossary + made-up examples | 70% | 55% (dropped) |
-| 8 topic tags, neighbours only | 72% | 46% |
-| 8 topic tags + glossary | 71% | 71% |
-| after a first review round, + `history` (current) | 88% | 72% |
-
-The old-tag numbers look better than they were: `video` on every YouTube link
-and `cyber`/`useful` always together were easy, uninformative hits.
-
-With `ANTHROPIC_API_KEY` in the repo's secrets, Claude writes the tags and
-summaries instead (model: `CLOSET_MODEL`, default `claude-opus-5-5`).
-
-**Reviewing suggestions in bulk.** `npm run review-tags` writes
-`tag-review.txt` with one line per suggestion. Keep `[x]` to accept, change to
-`[ ]` to dismiss, delete a line to decide later, then
-`node review-tags.mjs --apply`. Accepted tags become yours, which is what the
-tagger learns from. For a one-off pass with Claude over everything, run
-`node index.mjs --all` with `ANTHROPIC_API_KEY` set first (well under a dollar
-at this size), then review.
-
-Suggested tags show dashed in the console, on the capture page and on the
-signed-in canvas, never on the public one. Neither tagger suggests a tag you
-dismissed. CI never changes an entry's `type`, or a title you wrote — only one
-capture guessed from the url.
+**With Claude:** put `ANTHROPIC_API_KEY` in the repo's secrets and Claude
+writes the tags and summaries instead (model: `CLOSET_MODEL`, default
+`claude-opus-5-5`). One pass over everything with `node index.mjs --all` costs
+well under a dollar at this size.
 
 ### Images (optional)
 
-Set the repository variable `CLOSET_VISION` to `true` (or tick *vision* when
-running the workflow by hand) and CI also looks at pictures with CLIP
-(`clip-vit-base-patch32`, ~150 MB, cached like the text model):
+Set the repository variable `CLOSET_VISION` to `true`, or tick *vision* on a
+manual run, and CI also looks at pictures with CLIP (`clip-vit-base-patch32`,
+~150 MB, cached):
 
-- it tells a **photo**, **screenshot**, **meme** or **diagram** apart (the card
-  says `PHO` / `SCR` / `MEM` / `DIA`, and `is:screenshot` works); unsure, it
-  leaves the kind as `image`
-- it scores the picture against your tags, and a confident match joins the
-  text tagger's suggestions
+- It tells a **photo**, **screenshot**, **meme** or **diagram** apart
+  (`PHO` / `SCR` / `MEM` / `DIA`). When it's unsure, the kind stays `image`.
+- It scores the picture against your tags, and a confident match joins the
+  suggestions.
 
-It is off by default: keep it only if it beats the text tagger on your images.
-`npm run eval-vision` measures that the same way `eval-tags` does. On this
-archive's five hand-tagged images (8-tag scheme): text only 50% precision /
-43% recall, CLIP alone 60% / 43%, both 50% / 71%. Five images is too few to
-trust much; re-measure as the archive grows.
+It's off by default. Keep it on only if it beats the text tagger on your own
+images; `npm run eval-vision` measures that. Five hand-tagged images is too
+few to trust yet. See [docs/tagging.md](docs/tagging.md).
 
 ### Running it by hand
 
@@ -328,97 +235,259 @@ npm install
 node index.mjs --dry      # report, write nothing
 node index.mjs            # enrich what is stale
 node index.mjs --all      # redo everything
-npm run eval-tags         # how good are the local tag suggestions?
+npm run eval-tags         # how good are the tag suggestions?
+npm run eval-vision       # …with CLIP looking at the images too?
 npm run review-tags       # accept or dismiss suggestions in bulk
-npm run eval-vision       # …and with CLIP looking at the images?
 ```
 
 ---
 
-## Migrating
+## Find
 
-`scripts/migrate.mjs` brings `entries.json` to the current shape (and drops
-empty fields); it is idempotent.
+The canvas (`/`) is the archive: a big search box, a strip of chips under
+it, and a wall of tiles, newest first. Each tile is the thing itself (the
+picture, the video's frame, the note on a sheet of paper, the page's image)
+with its title and site underneath. Tiles are drawn forty at a time as you
+scroll, so the wall stays quick however much you save. **list** (in the
+**⋯** menu, or <kbd>v</kbd>) shows one row per thing instead, for going
+through a lot at once.
 
-```bash
-node scripts/migrate.mjs            # report
-node scripts/migrate.mjs --write    # apply
-node scripts/migrate.mjs --dates --write   # also backfill `created` from git
-```
+The chips are one tap each: **everything**, your Spaces, each kind you have
+(notes, images, links, articles, videos…), each tag, and colours. A kind
+or a colour chip is just a piece of the query (`is:image`, `color:teal`),
+so it shows in the search box and can be saved as a Space.
 
-`node scripts/icons.mjs` regenerates the PWA icons from `favicon.svg`.
+**Open** a tile and it fills the screen: the thing itself on the left (the
+picture at full size, the video playing, the note to write in, the archived
+article to read) and what's known about it on the right: title, link, tags
+and suggestions, published or private, kind, site, colours, text found in
+the picture. <kbd>←</kbd> <kbd>→</kbd> (or a swipe on a phone) go to the
+previous and next thing; <kbd>esc</kbd> or the back gesture closes it.
 
----
-
-## Content
-
-`entries.json` holds one array under `root`. Each entry:
-
-| field | notes |
+| | |
 |---|---|
-| `type` | which card draws it: `image` · `text` · `link` · `text_link` · `youtube` · `article` · `quote` · `pdf` · `video` |
-| `id` | stable slug, used by `#deep-links`. Generated if absent. |
-| `title` | the small label above the content |
-| `tags` | array of lowercase strings |
-| `dismissedTags` | suggestions you turned down; CI never offers them again |
-| per type | image: `src`, `alt` · text: `text` · link/article: `url`, `linkText` · text_link/quote: `text`, `url`, `linkText` · youtube: `youtubeId` · pdf/video: `src` |
-| `public` | only ever `false`, and only in the vault |
-| `created` · `updated` | when it was saved, and last edited by a person |
-| `source` | where a capture came from: `capture` · `share` · `bookmarklet` |
-| `derived` | written by machines only: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `srcset`, `dead`, `content`, `visionAt`, … Fields appear only when they have a value. |
+| <kbd>/</kbd>, <kbd>⌘K</kbd>, or just start typing | search |
+| arrows | move between tiles |
+| <kbd>⏎</kbd> | open the held tile |
+| <kbd>n</kbd> | save something |
+| <kbd>⌘V</kbd> | save what you copied |
+| <kbd>r</kbd> | resurface |
+| <kbd>v</kbd> | grid or list |
+| <kbd>?</kbd> | shortcuts |
+| <kbd>esc</kbd> | back out of anything |
 
-Order in the file is the order on the canvas, and the index number printed on
-each card.
+The **⋯** menu holds the view, the order (newest, oldest, yours, a–z) and
+the theme (auto, light, dark; remembered per browser).
+
+### Search
+
+Search filters the canvas as you type. Every plain word must appear somewhere:
+in the title, tags, summary, text, OCR, site or url. Title matches rank first.
+You can add filters in any order, and any filter can be negated with a
+leading `-`:
+
+| | |
+|---|---|
+| `"two words"` · `-word` | exact phrase · must not appear |
+| `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested` |
+| `tag:cyber` · `-tag:work` · `tag:cyb*` | your tags |
+| `site:youtube.com` | where it links, subdomains included |
+| `before:2025` · `after:2024-06` · `on:2025-03-14` · `after:30d` | when it was saved (`after:` includes the period named) |
+| `has:ocr` | `ocr summary text url image tags suggestions content palette author` |
+| `color:#c04` · `color:teal` | near the picture's palette. Colour names cover a region of colour. |
+| `like:<id>` | more like this. **≈ more like this** in an open entry does the same. |
+
+There's no search index, because a scan over a few thousand entries takes
+about a millisecond. "More like this" reads `index/vectors.bin`, which CI
+already writes, so no model runs in the browser. Typed words are not searched
+by meaning. Add that only if plain words keep missing things.
+
+**Searches are links.** `?q=is:image`, `?tag=cyber,film`, `?view=list` and
+`?sort=title` are read on load and kept in the URL as you change them.
+`#some-entry-id` opens that entry.
+
+**Spaces** are saved searches, and they replace folders. Type a query, choose
+*save as a space* under the chips, and name it. It becomes a chip of its
+own. Choose *open with this* and the closet opens on it. Spaces are
+stored in the vault as `spaces.json`, because what you search for is private.
+Without a vault they stay in the browser.
 
 ---
 
-## The console
+## Come back to it
 
-`/admin/` is a static page that talks to the GitHub API directly from your
-browser. No server, no Netlify Identity, no OAuth proxy — the previous Decap
-setup and its `admin/config.yml` are gone.
+- **Resurface** (bottom left, or <kbd>r</kbd>) shows old things one at a
+  time, the ones you've seen least recently first. Keep one with
+  <kbd>→</kbd>, open it with <kbd>⏎</kbd>, or delete it with <kbd>⌫</kbd>.
+  What you've "seen" is kept in the browser, not in git.
+- **The reader:** open an article and the text CI archived is right there
+  under it. It works for vault entries only, because public repos never
+  archive someone else's article.
+- **Dead links** are struck through and badged *dead link*. `is:dead`
+  finds them all.
 
-### Signing in
+---
 
-1. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
-   scoped to **this repository only**.
-2. Give it **Contents: Read and write**.
-3. Add **Pull requests: Read and write** if you want to open PRs instead of
-   committing straight to `main`.
-4. Paste it into the console. It is kept in `localStorage` (or only for the tab,
-   if you untick "keep me signed in") and sent nowhere but `api.github.com`.
+## Edit and publish
 
-A browser-held token is readable by anything that can run script on the page.
-Scope it to one repository, and revoke it if you are ever unsure. A classic
-token with the `repo` scope also works, but grants far more than this needs.
+### On the canvas
 
-### What it does
+Signed in, the canvas becomes your whole archive:
 
-- **Edit** every field, with the form shaped by the entry's type.
-- **Preview** the real card, live, beside the form.
-- **Reorder** by dragging a row's grip, or <kbd>alt</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd>.
-- **Tags** as chips, with every existing tag one click away.
-- **Images**: drop one in. It is staged locally, shown in the preview
-  immediately, and committed alongside `entries.json` when you publish — so a
-  pull request never points at a file that isn't there yet.
-- **YouTube**: paste any watch, share, shorts or embed URL; the id is extracted.
-- **Review** a field-level diff of everything you changed before it leaves the
-  browser.
-- **Publish** as a direct commit, or as a new branch with a pull request opened
-  against `main`.
-- **Drafts** survive a refresh; unpublished work is kept in `localStorage`.
-- **Offline**: skip the token entirely to edit the local `entries.json`, review
-  the diff, and download or copy the result.
+- It shows **everything**, including private entries (badged *private*),
+  from the local copy at once, then merged from both repos.
+- Private images come through the GitHub API only when their card nears the
+  screen: the small webp first, three at a time, each cached so it's fetched
+  only once. Fetching pauses when the hourly API allowance (5,000 calls) runs
+  low.
+- Open any tile to edit it in place: the title, the note itself, the link
+  or description, tags (accept or dismiss suggestions), published or
+  private, or delete.
+- Edits are saved locally and pushed a moment later. The chip by the search
+  box shows where things stand (synced, *n to sync*, offline, failed), and
+  clicking it syncs. Coming back to the tab after a few minutes pulls what
+  CI wrote meanwhile; coming back online pushes what waited.
 
-Before writing, the console re-reads `entries.json` and refuses to publish if
-the blob changed since you loaded it, so two tabs cannot quietly overwrite each
-other.
+### The console
 
-**With a vault** configured for this site (on `/capture/`), the console edits
-the vault — private entries included — and publishes through the same sync as
-everything else: changed entries go to the vault, the published ones to the
-site, merged entry by entry onto whatever is there, with your order kept. Pull
-requests are not offered in this mode.
+`/admin/` is a static page that talks to the GitHub API straight from your
+browser.
+
+- **Edit** every field, in a form shaped by the entry's type, with a live
+  **preview** of the real card beside it.
+- **Reorder** by dragging a row's grip, or with <kbd>alt</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd>.
+  Order in `entries.json` is order on the canvas.
+- **Tags** are chips, with every existing tag one click away.
+- **Images:** drop one in. It's staged locally, shown at once, and committed
+  together with `entries.json`, so a commit never points at a file that isn't
+  there yet.
+- **YouTube:** paste any watch, share, shorts or embed URL and the id is
+  extracted.
+- **Review** a field-level diff before anything leaves the browser, then
+  **publish** it as a direct commit, or as a branch with a pull request.
+- **Drafts** survive a refresh. **Offline:** skip the token to edit a local
+  `entries.json`, then download or copy the result.
+
+Before writing, it re-reads `entries.json` and refuses to publish if that
+changed since you loaded it. With a vault configured, the console edits the
+vault, private entries included, and publishes through the same sync as
+everything else. Pull requests aren't offered in that mode.
 
 <kbd>⌘S</kbd> opens review · <kbd>⌘K</kbd> jumps to the filter.
 
+The token is kept in `localStorage`, or only for the tab if you untick
+"keep me signed in". It is sent nowhere but `api.github.com`.
+
+### On your phone
+
+Install closet from the home screen (*Add to Home screen* in Chrome on
+Android or Safari on iPhone). The installed app is **your vault, not the
+public canvas**: two columns of tiles, newest first, a **+** to save, and a
+**sign in** chip until you've connected. Things saved before you sign in
+stay on the phone (the chip counts them) and go out once you do.
+
+- **Share → closet** from any app (Android) saves at once and shows what
+  was saved, with tags to add and an undo.
+- **+** opens the composer as a sheet: type, pick a photo, or **paste** the
+  clipboard in one tap.
+- Long-press the app icon for **save something** and **resurface**.
+- An open entry closes with the back gesture; swipe sideways for the next.
+- It works offline: the wall comes from the phone's copy, saves queue, and
+  the chip says *offline* until the connection is back.
+
+On iPhone the installed app keeps its own storage, separate from Safari, so
+sign in inside the app itself. `?app=1` previews this in a normal tab.
+
+---
+
+## Where your data lives
+
+| copy | holds | why |
+|---|---|---|
+| **this device** (IndexedDB) | a cache of everything, plus saves and edits not yet pushed | instant saves, offline |
+| **the vault** (private repo) | every entry and every file | the archive itself, backed up and on every device |
+| **the site** (this repo) | published entries and their files | the public canvas |
+
+This repo can't hold private entries even if you made it private, because
+Pages would still serve `entries.json` to anyone.
+
+**Sync never overwrites.** A push reads `entries.json` at the branch head,
+applies only the entries changed on this device, and commits onto that head.
+If CI or another device moved the branch in the meantime, it reads again and
+reapplies. A pull merges both repos and leaves unsent work alone.
+Machine-written fields (`derived`) merge by whichever copy was enriched last.
+If two devices edit the *same* entry before syncing, the last push wins.
+
+**Publishing** copies an entry's files out of the vault to the site.
+**Unpublishing** removes them from the site, but only after the vault has a
+copy. **Deleting** removes the entry from both repos, along with any file
+nothing else uses. Until it's pushed, a delete is a tombstone, so a pull can't
+bring the entry back. A new vault starts as a copy of the site's
+`entries.json`.
+
+### An entry
+
+`entries.json` is `{ "root": [ … ] }`. Each entry looks like this:
+
+| field | |
+|---|---|
+| `type` | which card draws it: `image` · `text` · `link` · `text_link` · `youtube` · `article` · `quote` · `pdf` · `video` |
+| `id` | a stable slug, used by `#deep-links`. Generated if absent. |
+| `title` | the small label above the content |
+| `tags` · `dismissedTags` | your tags · suggestions you turned down |
+| per type | image: `src`, `alt` · text: `text` · link/article: `url`, `linkText` · text_link/quote: `text`, `url`, `linkText` · youtube: `youtubeId` · pdf/video: `src` |
+| `public` | only ever `false`, and only in the vault. Absent means published. |
+| `created` · `updated` | when it was saved · when a person last edited it |
+| `source` | where it came from: `capture` · `share` · `bookmarklet` |
+| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `srcset`, `dead`, `content`, `visionAt`, … Fields appear only when they have a value. |
+
+Alongside it are `uploads/` (files, plus generated `@640`/`@1280` webp
+sizes), `index/` (embeddings), `content/` (article text as markdown, vault
+only), `spaces.json` (vault only) and `glossary.json`.
+
+---
+
+## The code
+
+| path | what |
+|---|---|
+| `index.html` · `script.js` · `panels.js` · `styles.css` | the canvas (wall, chips, search, composer), and its panels: detail view with the reader, Spaces, Resurface, sync chip |
+| `card.js` · `card.css` | the one renderer for an entry, shared by every surface: the full card (console), the tile (canvas, capture) and the list row |
+| `tokens.css` | design tokens: colour, type, motion. Light and dark for pages marked `data-themed` (the canvas and the capture page); the console is dark only. |
+| `capture/` | the capture page |
+| `admin/` | the console. `admin/github.js` is the GitHub client everything shares. |
+| `bookmarklet/` | the bookmarklet and the iOS Shortcut recipe |
+| `extension/` | the browser extension ([its README](extension/README.md)) |
+| `lib/` | shared modules: `schema`, `store`, `vault`, `capture`, `enrich-local`, `query`, `similar`, `private-media`, `blurhash` |
+| `tools/enrich/` | the enrichment pipeline. It runs in CI, never in a browser. |
+| `scripts/` | `migrate.mjs` · `icons.mjs` · `extension.mjs` |
+| `sw.js` · `manifest.webmanifest` | offline, installable, share target |
+| `docs/` | [the plan](docs/parity-plan.md) · [what's next](docs/tbd.md) · [tagging notes](docs/tagging.md) |
+
+### Maintenance
+
+```bash
+node scripts/migrate.mjs                    # report entries not in the current shape
+node scripts/migrate.mjs --write            # fix them (idempotent)
+node scripts/migrate.mjs --dates --write    # also backfill `created` from git
+node scripts/icons.mjs                      # PWA icons from favicon.svg
+node scripts/extension.mjs                  # refresh extension/vendor/ after changing lib/, card.js or admin/github.js
+node scripts/extension.mjs --check          # exit 1 if it's stale
+```
+
+Bump `ENRICH_VERSION` in `lib/schema.js` to make CI redo every entry.
+
+---
+
+## Trade-offs, on purpose
+
+| trade-off | why it stays |
+|---|---|
+| **The GitHub token lives in the browser.** Anything that runs script on the page, or anyone with your unlocked device, can read and write both repos. | Limit the damage instead: a fine-grained token for just the two repos, *Contents* only, with an expiry date. Untick "keep me signed in" on devices that aren't yours. The site loads no third-party scripts, and must not start. This is a design for one person, not one to hand to others. |
+| **Enrichment takes a minute or two.** | The card appears at once from the device's copy. The enriched version arrives on the next sync. |
+| **The same entry edited on two devices before syncing: the last push wins.** | That's rare with one person. Edits to different entries merge fine. |
+| **Published entries are enriched twice**, once in each repo. | It costs only Actions minutes, and a run takes a few minutes at most. |
+| **One `entries.json` per repo.** | At ~600 bytes an entry, it's fine until about 5,000 entries. |
+
+What's next, and why: [docs/tbd.md](docs/tbd.md) (offline article copies,
+highlights, faster iOS saves) and [docs/parity-plan.md](docs/parity-plan.md).

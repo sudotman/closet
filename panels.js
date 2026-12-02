@@ -2,14 +2,16 @@
    closet · panels.js
    Everything on the canvas that is not the wall itself:
 
-     sync chip    the state of this browser against GitHub
+     detail       one thing, open: itself on the left (the picture,
+                  the video, the note to edit, the archived article)
+                  and what is known about it on the right: title,
+                  tags and suggestions, published or private, facts
      spaces       saved searches; one can be pinned to open first
-     inspector    edit one entry — tags, suggestions, title, text,
-                  published or private, delete
-     reader       an article's archived text, full screen (vault only)
-     resurface    old cards one at a time, least recently seen first
+     resurface    old things one at a time, least recently seen first
+     sync chip    the state of this browser against GitHub
+     toast        one line, sometimes with an undo
 
-   Talks to the canvas only through window.ClosetCanvas (script.js).
+   Talks to the wall only through window.ClosetCanvas (script.js).
    ------------------------------------------------------------------ */
 (function () {
   'use strict';
@@ -52,25 +54,32 @@
     return isNaN(t) ? '' : new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
+  function hasVault() { return !!(Vault && Vault.config().vault); }
+
   /* ==============================================================
      toast
      ============================================================== */
 
   var toastTimer = null;
-  function toast(msg, kind, ms) {
+  function toast(msg, kind, ms, action) {
     var t = $('toast');
-    t.textContent = msg;
-    t.className = 'toast u-mono' + (kind ? ' is-' + kind : '');
+    $('toastMsg').textContent = msg;
+    t.className = 'toast' + (kind ? ' is-' + kind : '');
+    var act = $('toastAct');
+    act.hidden = !action;
+    act.onclick = null;
+    if (action) {
+      act.textContent = action.label;
+      act.onclick = function () { t.hidden = true; action.fn(); };
+    }
     t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.hidden = true; }, ms || 3200);
   }
 
   /* ==============================================================
-     sync chip — shown only once there is something to say: signed
-     in, work in this browser not pushed yet, or the installed app
-     not signed in yet (then it offers sign-in). A visitor to the
-     public site never sees it.
+     sync chip: shown only once there is something to say. A visitor
+     to the public site never sees it.
      ============================================================== */
 
   function paintSync(s) {
@@ -81,22 +90,25 @@
     var kind, label, title;
     if (!s.signedIn && !s.dirty) {
       kind = 'warn'; label = 'sign in';
-      title = 'sign in to see your vault: private entries, editing, sync';
+      title = 'sign in to see your vault: private things, editing, sync';
     } else if (!s.signedIn) {
-      kind = 'warn'; label = s.dirty + ' local';
-      title = s.dirty + ' saved in this browser only. Sign in on the capture page to push them.';
+      kind = 'warn'; label = s.dirty + ' on this device';
+      title = s.dirty + ' saved in this browser only. Sign in to push them.';
+    } else if (s.offline) {
+      kind = 'warn'; label = s.dirty ? 'offline · ' + s.dirty + ' waiting' : 'offline';
+      title = 'no connection. Saves stay here and go out when you are back online.';
     } else if (s.busy) {
       kind = 'busy'; label = 'syncing';
       title = 'talking to GitHub…';
     } else if (s.error) {
       kind = 'bad'; label = 'sync failed';
-      title = (s.error.message || String(s.error)) + ' — click to retry';
+      title = (s.error.message || String(s.error)) + ': click to retry';
     } else if (s.dirty) {
       kind = 'warn'; label = s.dirty + ' to sync';
-      title = s.dirty + ' change' + (s.dirty === 1 ? '' : 's') + ' not on GitHub yet — click to sync';
+      title = s.dirty + ' change' + (s.dirty === 1 ? '' : 's') + ' not on GitHub yet: click to sync';
     } else {
       kind = 'ok'; label = 'synced';
-      title = 'in sync' + (s.vault ? ' with ' + s.vault + ' and the site' : ' with the site (no vault: private entries stay here)') +
+      title = 'in sync' + (s.vault ? ' with ' + s.vault + ' and the site' : ' with the site (no vault: private things stay here)') +
         (s.last ? ' · ' + ago(new Date(s.last).toISOString()) : '');
     }
     chip.dataset.kind = kind;
@@ -120,19 +132,19 @@
     return Vault.spaces().then(function (list) {
       spaces.list = list;
       spaces.loaded = true;
-      paintSpaces();
+      if (C()) C().repaintChips();
       return list;
     }).catch(function () { return []; });
   }
 
   function saveSpaces(list) {
     spaces.list = list;
-    paintSpaces();
+    C().repaintChips();
     return Vault.setSpaces(list).then(function (r) {
       spaces.list = r.list;
-      paintSpaces();
+      C().repaintChips();
     }).catch(function (err) {
-      toast('space kept here; not synced: ' + err.message, 'bad', 5000);
+      toast('space kept here, not synced: ' + err.message, 'bad', 5000);
     });
   }
 
@@ -142,354 +154,327 @@
     });
   }
 
-  function paintSpaces() {
-    var canvas = C();
-    if (!canvas) return;
-    var q = canvas.query().trim();
-    var list = spaces.list;
-    var drawer = $('spacesDrawer');
-    var listEl = $('spaceList');
-    var formOpen = !$('spaceForm').hidden;
-    var exists = list.some(function (s) { return s.query === q; });
-
-    drawer.hidden = !list.length && !q && !formOpen;
-    $('spaceSave').hidden = !q || exists || formOpen;
-
-    var note = $('spacesNote');
-    var noVault = !(Vault && Vault.config().vault && C().signedIn());
-    note.hidden = !list.length || !noVault;
-    note.textContent = 'kept in this browser · a vault syncs them';
-
-    listEl.innerHTML = '';
-    list.forEach(function (space, i) {
-      var li = el('li', 'space-row');
-      var on = space.query === q;
-      var go = button('tag-row' + (on ? ' is-on' : ''), null, space.query, function () {
-        canvas.setQuery(on ? '' : space.query);
-      });
-      var pin = el('span', 'space-row__pin' + (space.pinned ? ' is-pinned' : ''), space.pinned ? '◆' : '◇');
-      var name = el('span', 'tag-row__name', space.name);
-      var leader = el('span', 'u-leader');
-      var count = el('span', 'tag-row__count', String(canvas.match(space.query).length).padStart(2, '0'));
-      go.append(pin, name, leader, count);
-
-      var pinBtn = button('space-row__act', space.pinned ? 'unpin' : 'pin',
+  /* What you can do with the search that is on: save it, or pin or
+     forget the space it already is. */
+  function paintMeta(host, q) {
+    host.innerHTML = '';
+    var form = $('spaceForm');
+    if (!form.hidden) return;
+    var i = spaces.list.findIndex(function (s) { return s.query === q; });
+    if (q && i === -1 && window.ClosetStore) {
+      host.appendChild(button('text-btn', 'save as a space', 'keep this search, like a folder that fills itself', function () {
+        form.hidden = false;
+        host.innerHTML = '';
+        var input = $('spaceName');
+        input.value = q.replace(/^like:.*/, 'more like this').slice(0, 40);
+        input.focus();
+        input.select();
+      }));
+    } else if (i !== -1) {
+      var space = spaces.list[i];
+      host.appendChild(button('text-btn', space.pinned ? '◆ opens first' : '◇ open with this',
         space.pinned ? 'stop opening with this space' : 'open the closet on this space', function () {
-          saveSpaces(list.map(function (s, j) {
+          saveSpaces(spaces.list.map(function (s, j) {
             var copy = Object.assign({}, s);
             copy.pinned = j === i ? !s.pinned : false;
             return copy;
           }));
-        });
-      var del = button('space-row__act space-row__act--del', '×', 'forget this space', function () {
-        saveSpaces(list.filter(function (_, j) { return j !== i; }));
-      });
-      del.setAttribute('aria-label', 'forget ' + space.name);
-      li.append(go, pinBtn, del);
-      listEl.appendChild(li);
-    });
+        }));
+      host.appendChild(button('text-btn', 'forget space', 'forget ' + space.name, function () {
+        saveSpaces(spaces.list.filter(function (_, j) { return j !== i; }));
+      }));
+    }
+    host.appendChild(button('text-btn', 'clear', 'show everything', function () { C().clearFilters(); }));
   }
-
-  $('spaceSave').addEventListener('click', function () {
-    var form = $('spaceForm');
-    form.hidden = false;
-    var input = $('spaceName');
-    input.value = C().query().trim().replace(/^like:.*/, 'more like this').slice(0, 40);
-    paintSpaces();
-    input.focus();
-    input.select();
-  });
 
   $('spaceForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var name = $('spaceName').value.trim();
     var query = C().query().trim();
     $('spaceForm').hidden = true;
-    if (!name || !query) { paintSpaces(); return; }
+    if (!name || !query) { C().repaintChips(); return; }
     saveSpaces(spaces.list.concat([{ name: name, query: query }]));
     toast('saved “' + name + '”', 'ok');
   });
-
+  function cancelSpace() { $('spaceForm').hidden = true; C().repaintChips(); }
+  $('spaceCancel').addEventListener('click', cancelSpace);
   $('spaceName').addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape') {
-      ev.preventDefault();
-      ev.stopPropagation();
-      $('spaceForm').hidden = true;
-      paintSpaces();
-    }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancelSpace(); }
   });
 
   /* ==============================================================
-     inspector
+     detail
      ============================================================== */
 
-  var inspecting = null;   /* entry id */
-  var confirmDelete = false;
+  var detail = {
+    id: null,
+    pushed: false,      // we added a history entry, so back closes us
+    confirm: false,     // delete asked once
+    reading: false
+  };
+  var texts = new Map();
 
-  function current() {
-    return inspecting ? C().byId(inspecting) : null;
+  function current() { return detail.id ? C().byId(detail.id) : null; }
+  function isOpen() { return !$('detail').hidden; }
+
+  function open(entry, opts) {
+    opts = opts || {};
+    var was = isOpen();
+    detail.id = entry.id;
+    detail.confirm = false;
+    paintDetail();
+    $('detail').hidden = false;
+    document.documentElement.classList.add('has-detail');
+    $('detail').scrollTop = 0;
+    $('detailStage').scrollTop = 0;
+    $('detailSide').scrollTop = 0;
+
+    /* A link to this entry, and the back gesture closes it. */
+    var hash = '#' + encodeURIComponent(entry.id);
+    if (!was && !opts.fromHash) {
+      history.pushState({ closet: 'detail' }, '', location.pathname + location.search + hash);
+      detail.pushed = true;
+    } else {
+      history.replaceState(history.state, '', location.pathname + location.search + hash);
+    }
+    if (!was) $('detailClose').focus({ preventScroll: true });
   }
 
-  function inspect(entry) {
-    if (!C().canEdit()) { toast('sign in on the capture page to edit', 'bad'); return; }
-    inspecting = entry.id;
-    confirmDelete = false;
-    paintInspector();
-    $('inspector').hidden = false;
-    document.body.classList.add('is-inspecting');
-    var first = $('inspector').querySelector('input, textarea');
-    if (first && window.matchMedia('(pointer: fine)').matches) first.focus();
+  function close(fromPop) {
+    if (!isOpen()) return;
+    var id = detail.id;
+    $('detail').hidden = true;
+    $('detailStage').innerHTML = '';   /* stops a playing video */
+    document.documentElement.classList.remove('has-detail');
+    detail.id = null;
+    if (!fromPop) {
+      if (detail.pushed) history.back();
+      else history.replaceState(history.state, '', location.pathname + location.search);
+    }
+    detail.pushed = false;
+    var e = C().byId(id);
+    if (e) C().setActive(e.__uid, true);
   }
 
-  function closeInspector() {
-    inspecting = null;
-    $('inspector').hidden = true;
-    document.body.classList.remove('is-inspecting');
+  window.addEventListener('popstate', function () {
+    if (isOpen() && !(history.state && history.state.closet === 'detail')) close(true);
+  });
+
+  function step(dir) {
+    var list = C().visible();
+    var i = list.findIndex(function (e) { return e.id === detail.id; });
+    if (i === -1) return;
+    var next = list[i + dir];
+    if (next) open(next);
   }
 
-  /* Apply a change through the canvas, then redraw the inspector —
+  /* Apply a change through the canvas, then redraw the side panel,
      keeping focus where it was when that is the tag field. */
   function change(fn, opts) {
     var entry = current();
     if (!entry) return Promise.resolve();
     return C().update(entry, fn).then(function () {
       if (opts && opts.quiet) return;
-      var refocus = document.activeElement && document.activeElement.id === 'inTagInput';
-      paintInspector();
-      if (refocus) $('inTagInput').focus();
+      var refocus = document.activeElement && document.activeElement.id === 'dTagInput';
+      paintSide();
+      if (refocus) $('dTagInput').focus();
     }).catch(function (err) { toast(err.message, 'bad'); });
   }
 
-  function field(label, control, hint) {
-    var wrap = el('label', 'in-field');
-    wrap.appendChild(el('span', 'in-field__label u-label', label));
-    wrap.appendChild(control);
-    if (hint) wrap.appendChild(el('span', 'in-field__hint', hint));
+  function paintDetail() {
+    var entry = current();
+    if (!entry) { close(); return; }
+    detail.reading = false;
+    paintStage(entry);
+    paintSide();
+    var list = C().visible();
+    var i = list.findIndex(function (e) { return e.id === entry.id; });
+    $('detailPrev').disabled = i <= 0;
+    $('detailNext').disabled = i === -1 || i >= list.length - 1;
+    $('detail').dataset.type = Card.renderType(entry);
+  }
+
+  /* ---------------- the stage: the thing itself ---------------- */
+
+  function autosize(t) {
+    t.style.height = 'auto';
+    t.style.height = t.scrollHeight + 'px';
+  }
+
+  /* A text field that saves itself when you stop typing or leave it. */
+  function liveText(entry, key, cls, placeholder) {
+    var t = el('textarea', cls);
+    t.value = entry[key] || '';
+    t.placeholder = placeholder || '';
+    t.spellcheck = true;
+    t.rows = 1;
+    var timer = null;
+    var commit = function () {
+      clearTimeout(timer);
+      var v = t.value;
+      var e = current();
+      if (!e || (e[key] || '') === v) return;
+      change(function (x) { if (v.trim()) x[key] = v; else delete x[key]; }, { quiet: true });
+    };
+    t.addEventListener('input', function () {
+      autosize(t);
+      clearTimeout(timer);
+      timer = setTimeout(commit, 900);
+    });
+    t.addEventListener('blur', commit);
+    requestAnimationFrame(function () { autosize(t); });
+    return t;
+  }
+
+  function stageImage(entry, path) {
+    var wrap = el('div', 'd-media');
+    var img = el('img', 'd-img');
+    img.alt = entry.alt || entry.title || '';
+    img.decoding = 'async';
+    var M = window.ClosetMedia;
+    Card.paintPlaceholder(wrap, entry);
+    img.addEventListener('load', function () { wrap.classList.add('is-loaded'); });
+    img.addEventListener('error', function () {
+      wrap.classList.add('is-broken');
+      wrap.appendChild(el('p', 'd-broken', entry.public === false ? 'the private copy is not reachable right now' : 'the picture is not there'));
+    });
+    if (M && M.handles(entry, path)) {
+      M.url(entry, path, 'full').then(function (u) {
+        if (u) img.src = u; else img.dispatchEvent(new Event('error'));
+      }).catch(function () { img.dispatchEvent(new Event('error')); });
+    } else {
+      img.src = Card.resolveSrc(path);
+    }
+    /* Click to see it at its own size. */
+    img.addEventListener('click', function () { wrap.classList.toggle('is-zoomed'); });
+    wrap.appendChild(img);
     return wrap;
   }
 
-  function textControl(entry, key, multiline) {
-    var c = el(multiline ? 'textarea' : 'input', 'in-input');
-    if (!multiline) c.type = key === 'url' ? 'url' : 'text';
-    else c.rows = Math.min(10, Math.max(3, String(entry[key] || '').split('\n').length + 1));
-    c.value = entry[key] || '';
-    c.spellcheck = key !== 'url';
-    var commit = function () {
-      var v = c.value;
-      if ((entry[key] || '') === v) return;
-      change(function (e) {
-        if (v.trim()) e[key] = v; else delete e[key];
-      }, { quiet: true });
-    };
-    c.addEventListener('change', commit);
-    c.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter' && (!multiline || ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); c.blur(); }
-    });
-    return c;
+  function linkButton(href, text, cls) {
+    var a = el('a', cls || 'pill-btn', text);
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    return a;
   }
 
-  function paintInspector() {
-    var box = $('inspector');
-    var entry = current();
-    if (!entry) { closeInspector(); return; }
+  function paintStage(entry) {
+    var stage = $('detailStage');
+    stage.innerHTML = '';
+    var rt = Card.renderType(entry);
     var d = entry.derived || {};
-    var vault = Vault && Vault.config().vault;
-    box.innerHTML = '';
+    var edit = C().canEdit();
 
-    /* head */
-    var head = el('div', 'in-head');
-    head.appendChild(el('span', 'card__sigil u-mono', Card.sigilFor(entry)));
-    head.appendChild(el('span', 'in-head__id u-mono', entry.id));
-    if (entry.__dirty) head.appendChild(el('span', 'in-head__dirty u-mono', 'unsynced'));
-    head.appendChild(button('sheet__close', '×', 'close (esc)', closeInspector));
-    box.appendChild(head);
+    if (rt === 'image') {
+      stage.appendChild(stageImage(entry, entry.src));
+      return;
+    }
 
-    var body = el('div', 'in-body');
-    box.appendChild(body);
+    if (rt === 'youtube') {
+      var id = Card.parseYouTubeId(entry.youtubeId);
+      var box = el('div', 'd-video');
+      var frame = el('iframe');
+      frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+      frame.allowFullscreen = true;
+      frame.title = entry.title || 'video';
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + id + '?rel=0';
+      box.appendChild(frame);
+      stage.appendChild(box);
+      return;
+    }
 
-    /* text fields this type has */
-    var fields = Card.typeInfo(entry.type).fields;
-    body.appendChild(field('title', textControl(entry, 'title')));
-    if (fields.indexOf('text') !== -1) body.appendChild(field('text', textControl(entry, 'text', true)));
-    if (fields.indexOf('url') !== -1) body.appendChild(field('link', textControl(entry, 'url')));
-    if (fields.indexOf('alt') !== -1) body.appendChild(field('description', textControl(entry, 'alt')));
+    if (rt === 'video') {
+      var vbox = el('div', 'd-video d-video--file');
+      var vid = document.createElement('video');
+      vid.controls = true;
+      vid.playsInline = true;
+      vid.preload = 'metadata';
+      var M = window.ClosetMedia;
+      if (M && M.handles(entry, entry.src)) {
+        M.url(entry, entry.src, 'full').then(function (u) { if (u) vid.src = u; });
+      } else vid.src = Card.resolveSrc(entry.src);
+      vbox.appendChild(vid);
+      stage.appendChild(vbox);
+      return;
+    }
 
-    /* tags */
-    var tagsBox = el('div', 'in-tags');
-    (entry.tags || []).forEach(function (t) {
-      var chip = el('span', 'in-chip');
-      chip.appendChild(el('span', null, t));
-      var x = button('in-chip__x', '×', 'remove ' + t, function () {
-        change(function (e) { e.tags = e.tags.filter(function (x) { return x !== t; }); });
-      });
-      chip.appendChild(x);
-      tagsBox.appendChild(chip);
-    });
-    var tagInput = el('input', 'in-chip-input');
-    tagInput.id = 'inTagInput';
-    tagInput.placeholder = entry.tags.length ? 'add' : 'add a tag';
-    tagInput.setAttribute('list', 'inTagList');
-    tagInput.autocomplete = 'off';
-    tagInput.spellcheck = false;
-    var dl = el('datalist');
-    dl.id = 'inTagList';
-    C().knownTags().forEach(function (t) {
-      if (entry.tags.indexOf(t) === -1) { var o = el('option'); o.value = t; dl.appendChild(o); }
-    });
-    tagInput.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter' || ev.key === ',') {
-        ev.preventDefault();
-        var raw = tagInput.value;
-        tagInput.value = '';
-        var add = raw.split(',').map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
-        if (!add.length) return;
-        change(function (e) {
-          add.forEach(function (t) {
-            if (e.tags.indexOf(t) === -1) e.tags.push(t);
-            if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== t; });
-          });
-        });
-      } else if (ev.key === 'Backspace' && !tagInput.value && entry.tags.length) {
-        change(function (e) { e.tags = e.tags.slice(0, -1); });
+    if (rt === 'text' || rt === 'text_link' || rt === 'quote') {
+      var sheet = el('div', 'd-sheet' + (rt === 'quote' ? ' d-sheet--quote' : ''));
+      if (edit) {
+        var t = liveText(entry, 'text', 'd-sheet__text', 'write something…');
+        sheet.appendChild(t);
+      } else {
+        sheet.appendChild(el('div', 'd-sheet__text', entry.text || ''));
       }
-    });
-    tagsBox.append(tagInput, dl);
-    body.appendChild(field('tags', tagsBox));
-
-    /* suggestions from CI */
-    var sugg = Schema.suggestedTags(entry);
-    if (sugg.length) {
-      var sBox = el('div', 'in-tags in-tags--suggested');
-      sugg.forEach(function (t) {
-        var chip = el('span', 'in-chip in-chip--auto');
-        chip.appendChild(button('in-chip__yes', '+ ' + t, 'add “' + t + '”', function () {
-          change(function (e) { if (e.tags.indexOf(t) === -1) e.tags.push(t); });
-        }));
-        chip.appendChild(button('in-chip__x', '×', 'dismiss “' + t + '” — it will not be suggested again', function () {
-          change(function (e) {
-            e.dismissedTags = (e.dismissedTags || []).filter(function (x) { return x !== t; }).concat(t);
-          });
-        }));
-        sBox.appendChild(chip);
-      });
-      if (sugg.length > 1) {
-        sBox.appendChild(button('in-link u-mono', 'accept all', null, function () {
-          change(function (e) { sugg.forEach(function (t) { if (e.tags.indexOf(t) === -1) e.tags.push(t); }); });
-        }));
+      if (entry.url) {
+        var src = linkButton(entry.url, (entry.linkText || Card.siteOf(entry) || entry.url) + ' ↗', 'd-sheet__link');
+        sheet.appendChild(src);
       }
-      body.appendChild(field('suggested', sBox));
-    }
-    if ((entry.dismissedTags || []).length) {
-      var dBox = el('div', 'in-dismissed u-mono');
-      dBox.appendChild(el('span', null, 'dismissed: '));
-      entry.dismissedTags.forEach(function (t, i) {
-        if (i) dBox.appendChild(document.createTextNode(' · '));
-        dBox.appendChild(button('in-link', t, 'let CI suggest “' + t + '” again', function () {
-          change(function (e) { e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== t; }); });
-        }));
-      });
-      body.appendChild(dBox);
+      stage.appendChild(sheet);
+      return;
     }
 
-    /* published / private */
-    var pub = Schema.isPublic(entry);
-    var seg = el('div', 'seg in-seg');
-    [['published', true], ['private', false]].forEach(function (opt) {
-      var b = button(pub === opt[1] ? 'is-on' : '', opt[0], null, function () {
-        if (pub === opt[1]) return;
-        change(function (e) {
-          if (opt[1]) delete e.public; else e.public = false;
-        }).then(function () {
-          toast(opt[1] ? 'published — on the site after the next sync'
-            : vault ? 'private — leaves the site on the next sync'
-              : 'private — with no vault it stays in this browser', 'ok', 4200);
-        });
-      });
-      b.setAttribute('aria-pressed', pub === opt[1] ? 'true' : 'false');
-      seg.appendChild(b);
-    });
-    body.appendChild(field('visibility', seg,
-      pub ? 'On the public site.' : vault ? 'In the vault only.' : 'In this browser only — there is no vault to hold it.'));
-
-    /* what CI worked out */
-    var facts = [
-      ['kind', Schema.kindOf(entry)],
-      ['site', d.site],
-      ['author', d.author],
-      ['words', d.words ? d.words.toLocaleString() : ''],
-      ['saved', day(entry.created)],
-      ['edited', entry.updated ? ago(entry.updated) : ''],
-      ['enriched', d.enrichedAt ? ago(d.enrichedAt) : 'not yet'],
-      ['link', d.dead ? 'dead — the page no longer answers' : '']
-    ].filter(function (f) { return f[1]; });
-    var dlFacts = el('dl', 'in-facts');
-    facts.forEach(function (f) {
-      var row = el('div');
-      row.appendChild(el('dt', 'u-label', f[0]));
-      var dd = el('dd', f[0] === 'link' ? 'is-bad' : null, f[1]);
-      row.appendChild(dd);
-      dlFacts.appendChild(row);
-    });
-    if (d.summary) {
-      var row = el('div', 'in-facts__summary');
-      row.appendChild(el('dt', 'u-label', 'summary'));
-      row.appendChild(el('dd', null, d.summary));
-      dlFacts.appendChild(row);
+    if (rt === 'pdf') {
+      var href = Card.resolveSrc(entry.src || entry.url || '');
+      var served = entry.src && entry.public !== false && !entry.__dirty;
+      if (served) {
+        var pdf = el('iframe', 'd-pdf');
+        pdf.title = Card.entryTitle(entry);
+        pdf.src = href;
+        stage.appendChild(pdf);
+      } else {
+        var plate = el('div', 'd-page');
+        plate.appendChild(el('span', 'tile__doc-mark', 'PDF'));
+        plate.appendChild(el('h2', 'd-page__title', Card.entryTitle(entry)));
+        if (entry.url) plate.appendChild(linkButton(entry.url, 'open the pdf ↗'));
+        stage.appendChild(plate);
+      }
+      return;
     }
-    body.appendChild(dlFacts);
 
-    /* actions */
-    var acts = el('div', 'in-acts');
-    acts.appendChild(button('ghost-btn', '≈ similar', 'more like this', function () { C().showSimilar(entry); }));
-    if (d.content && vault) acts.appendChild(button('ghost-btn', '¶ read', 'archived text', function () { read(entry); }));
-    if (entry.url) {
-      var open = el('a', 'ghost-btn', 'open ↗');
-      open.href = entry.url;
-      open.target = '_blank';
-      open.rel = 'noopener noreferrer';
-      acts.appendChild(open);
+    /* A page: its picture, its name, what it says, and the archived
+       copy when there is one. */
+    var page = el('div', 'd-page');
+    var pic = Card.pictureOf(entry);
+    if (pic) {
+      var hero = stageImage(entry, pic.path);
+      hero.classList.add('d-media--hero');
+      page.appendChild(hero);
     }
-    acts.appendChild(button('ghost-btn', 'find', 'centre it on the canvas', function () { C().centerOn(entry); }));
-    body.appendChild(acts);
+    var site = el('p', 'd-page__site', [Card.siteOf(entry), d.author, d.words ? Math.max(1, Math.round(d.words / 220)) + ' min read' : '']
+      .filter(Boolean).join(' · '));
+    page.appendChild(site);
+    /* With a picture, the title is the side panel's job; without
+       one, the page's name is the thing to look at. */
+    if (!pic) {
+      page.classList.add('d-page--plate');
+      page.appendChild(el('h2', 'd-page__title', Card.entryTitle(entry)));
+      if (d.summary) page.appendChild(el('p', 'd-page__sum', d.summary));
+    }
+    var acts = el('div', 'd-page__acts');
+    if (entry.url) acts.appendChild(linkButton(entry.url, 'open ' + (Card.siteOf(entry) || 'the page') + ' ↗', 'pill-btn pill-btn--primary'));
+    page.appendChild(acts);
+    stage.appendChild(page);
 
-    var danger = el('div', 'in-danger');
-    if (!confirmDelete) {
-      danger.appendChild(button('ghost-btn ghost-btn--bad', 'delete', 'delete from both repos', function () {
-        confirmDelete = true;
-        paintInspector();
-      }));
-    } else {
-      danger.appendChild(el('p', 'in-danger__note',
-        'Delete “' + Card.entryTitle(entry) + '”' + (vault ? ' from the vault' : '') +
-        (pub ? (vault ? ' and the site' : ' from the site') : '') +
-        ', with any file only it uses? Git history keeps a copy; nothing else does.'));
-      danger.appendChild(button('ghost-btn', 'keep it', null, function () { confirmDelete = false; paintInspector(); }));
-      danger.appendChild(button('ghost-btn ghost-btn--bad', 'delete for good', null, function () {
-        var e = current();
-        closeInspector();
-        C().remove(e).then(function () { toast('deleted — gone from GitHub after the sync', 'ok'); })
-          .catch(function (err) { toast(err.message, 'bad'); });
-      }));
+    if (d.content && C().signedIn() && hasVault()) {
+      var body = el('div', 'reader');
+      page.appendChild(body);
+      loadReader(entry, body);
     }
-    body.appendChild(danger);
   }
 
-  /* ==============================================================
-     reader
-     ============================================================== */
-
-  var texts = new Map();
+  /* ---------------- the archived article ---------------- */
 
   /* Readability's text, as written by tools/enrich: a title line, a
      quoted provenance line, then paragraphs. Rendered as plain
-     blocks — never as HTML. */
+     blocks, never as HTML. */
   function renderText(host, text) {
     var lines = String(text).replace(/\r/g, '').split('\n');
     var para = [];
     var quote = [];
     var list = null;
     var first = true;
-
     var figure = null;   /* the last picture, until text follows it */
 
     function flush() {
@@ -551,32 +536,9 @@
     flush();
   }
 
-  function read(entry) {
+  function loadReader(entry, host) {
     var d = entry.derived || {};
-    if (!d.content) { toast('no archived text for this one', 'bad'); return; }
-    var page = $('readerPage');
-    page.innerHTML = '';
-    var head = el('header', 'reader__head');
-    head.appendChild(el('p', 'reader__site u-mono',
-      [d.site || Card.hostOf(entry.url), d.author, d.words ? Math.max(1, Math.round(d.words / 220)) + ' min' : '']
-        .filter(Boolean).join(' · ')));
-    head.appendChild(el('h1', 'reader__title', Card.entryTitle(entry)));
-    if (entry.url) {
-      var src = el('a', 'reader__src u-mono', 'original ↗');
-      src.href = entry.url;
-      src.target = '_blank';
-      src.rel = 'noopener noreferrer';
-      head.appendChild(src);
-    }
-    page.appendChild(head);
-    var body = el('div', 'reader__body');
-    body.appendChild(el('p', 'reader__loading u-mono', 'fetching the archived copy…'));
-    page.appendChild(body);
-
-    $('reader').hidden = false;
-    $('reader').scrollTop = 0;
-    $('readerClose').focus();
-
+    host.appendChild(el('p', 'reader__loading', 'fetching the archived copy…'));
     var got = texts.has(d.content) ? Promise.resolve(texts.get(d.content))
       : Vault.readPrivate(d.content).then(function (blob) {
         if (!blob) throw new Error('the archived copy is not in the vault');
@@ -584,19 +546,315 @@
       }).then(function (t) { texts.set(d.content, t); return t; });
 
     got.then(function (text) {
-      body.innerHTML = '';
-      renderText(body, text);
+      if (detail.id !== entry.id) return;
+      host.innerHTML = '';
+      host.appendChild(el('p', 'reader__label', 'archived copy'));
+      renderText(host, text);
     }).catch(function (err) {
-      body.innerHTML = '';
-      body.appendChild(el('p', 'reader__loading u-mono', err.message));
+      host.innerHTML = '';
+      host.appendChild(el('p', 'reader__loading', err.message));
     });
   }
 
-  function closeReader() { $('reader').hidden = true; }
-  $('readerClose').addEventListener('click', closeReader);
+  /* ---------------- the side: what is known about it ---------------- */
+
+  function section(label, body, cls) {
+    var s = el('section', 'd-sec' + (cls ? ' ' + cls : ''));
+    if (label) s.appendChild(el('h3', 'd-sec__label', label));
+    s.appendChild(body);
+    return s;
+  }
+
+  function paintSide() {
+    var side = $('detailSide');
+    var entry = current();
+    if (!entry) return;
+    var d = entry.derived || {};
+    var edit = C().canEdit();
+    var vault = hasVault();
+    var rt = Card.renderType(entry);
+    side.innerHTML = '';
+
+    /* what it is, and when */
+    var top = el('p', 'd-kicker');
+    top.appendChild(el('span', 'd-kicker__kind', Schema.kindOf(entry)));
+    if (entry.created) top.appendChild(el('span', null, 'saved ' + day(entry.created)));
+    if (entry.public === false && C().signedIn()) top.appendChild(el('span', 'd-badge', 'private'));
+    if (entry.__dirty) top.appendChild(el('span', 'd-badge d-badge--warn', 'not synced'));
+    if (d.dead) top.appendChild(el('span', 'd-badge d-badge--bad', 'dead link'));
+    side.appendChild(top);
+
+    /* title */
+    if (edit) {
+      var title = liveText(entry, 'title', 'd-title', Card.entryTitle(entry));
+      title.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); title.blur(); }
+      });
+      side.appendChild(title);
+    } else {
+      side.appendChild(el('h2', 'd-title', Card.entryTitle(entry)));
+    }
+
+    /* where it lives */
+    if (entry.url) {
+      var src = el('a', 'd-url');
+      src.href = entry.url;
+      src.target = '_blank';
+      src.rel = 'noopener noreferrer';
+      if (d.favicon) {
+        var fav = el('img', 'tile__fav');
+        fav.alt = '';
+        fav.addEventListener('error', function () { fav.remove(); });
+        Card.setImage(fav, entry, d.favicon, 'icon');
+        src.appendChild(fav);
+      }
+      src.appendChild(el('span', null, entry.url.replace(/^https?:\/\/(www\.)?/, '')));
+      src.appendChild(el('span', 'd-url__arrow', '↗'));
+      side.appendChild(src);
+    }
+
+    /* what the machines read off it */
+    var plate = (rt === 'article' || rt === 'link') && !Card.pictureOf(entry);
+    if (d.summary && !plate) side.appendChild(el('p', 'd-summary', d.summary));
+
+    /* tags */
+    var tags = el('div', 'd-tags');
+    (entry.tags || []).forEach(function (t) {
+      var chipEl = el('span', 'd-tag');
+      chipEl.appendChild(button('d-tag__name', '#' + t, 'everything tagged ' + t, function () {
+        close();
+        C().toggleTag(t);
+      }));
+      if (edit) {
+        var x = button('d-tag__x', '×', 'remove ' + t, function () {
+          change(function (e) { e.tags = e.tags.filter(function (y) { return y !== t; }); });
+        });
+        x.setAttribute('aria-label', 'remove ' + t);
+        chipEl.appendChild(x);
+      }
+      tags.appendChild(chipEl);
+    });
+    if (edit) {
+      var input = el('input', 'd-tag-input');
+      input.id = 'dTagInput';
+      input.placeholder = (entry.tags || []).length ? 'add a tag' : 'add tags';
+      input.setAttribute('list', 'dTagList');
+      input.autocomplete = 'off';
+      input.autocapitalize = 'off';
+      input.spellcheck = false;
+      input.enterKeyHint = 'done';
+      var dl = el('datalist');
+      dl.id = 'dTagList';
+      C().knownTags().forEach(function (t) {
+        if (entry.tags.indexOf(t) === -1) { var o = el('option'); o.value = t; dl.appendChild(o); }
+      });
+      var commitTags = function () {
+        var add = input.value.split(',').map(function (s) { return s.trim().toLowerCase().replace(/^#/, ''); }).filter(Boolean);
+        input.value = '';
+        if (!add.length) return;
+        change(function (e) {
+          add.forEach(function (t) {
+            if (e.tags.indexOf(t) === -1) e.tags.push(t);
+            if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== t; });
+          });
+        });
+      };
+      input.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ',') { ev.preventDefault(); commitTags(); }
+        else if (ev.key === 'Backspace' && !input.value && entry.tags.length) {
+          change(function (e) { e.tags = e.tags.slice(0, -1); });
+        }
+      });
+      input.addEventListener('change', commitTags);
+      tags.append(input, dl);
+    }
+    if ((entry.tags || []).length || edit) side.appendChild(section('tags', tags));
+
+    /* suggestions from CI: never shown to a visitor */
+    var sugg = C().signedIn() ? Schema.suggestedTags(entry) : [];
+    if (sugg.length && edit) {
+      var sBox = el('div', 'd-tags');
+      sugg.forEach(function (t) {
+        var chipEl = el('span', 'd-tag d-tag--sugg');
+        chipEl.appendChild(button('d-tag__name', '+ ' + t, 'add “' + t + '”', function () {
+          change(function (e) { if (e.tags.indexOf(t) === -1) e.tags.push(t); });
+        }));
+        var no = button('d-tag__x', '×', 'dismiss “' + t + '”: it will not be suggested again', function () {
+          change(function (e) {
+            e.dismissedTags = (e.dismissedTags || []).filter(function (x) { return x !== t; }).concat(t);
+          });
+        });
+        no.setAttribute('aria-label', 'dismiss ' + t);
+        chipEl.appendChild(no);
+        sBox.appendChild(chipEl);
+      });
+      if (sugg.length > 1) {
+        sBox.appendChild(button('text-btn', 'accept all', null, function () {
+          change(function (e) { sugg.forEach(function (t) { if (e.tags.indexOf(t) === -1) e.tags.push(t); }); });
+        }));
+      }
+      side.appendChild(section('suggested', sBox));
+    }
+    if (edit && (entry.dismissedTags || []).length) {
+      var dBox = el('p', 'd-dismissed');
+      dBox.appendChild(document.createTextNode('dismissed: '));
+      entry.dismissedTags.forEach(function (t, i) {
+        if (i) dBox.appendChild(document.createTextNode(' · '));
+        dBox.appendChild(button('text-btn', t, 'let CI suggest “' + t + '” again', function () {
+          change(function (e) { e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== t; }); });
+        }));
+      });
+      side.appendChild(dBox);
+    }
+
+    /* text fields a picture or a page has that the stage does not edit */
+    if (edit && rt === 'image') {
+      side.appendChild(section('description', liveText(entry, 'alt', 'd-field', 'what is in the picture')));
+    }
+    if (edit && entry.url !== undefined && (rt === 'article' || rt === 'link' || rt === 'pdf')) {
+      var u = liveText(entry, 'url', 'd-field d-field--url', 'https://…');
+      u.spellcheck = false;
+      side.appendChild(section('link', u));
+    }
+
+    /* published or private */
+    if (edit) {
+      var pub = Schema.isPublic(entry);
+      var seg = el('div', 'seg d-seg');
+      [['private', false], ['published', true]].forEach(function (opt) {
+        var b = button(pub === opt[1] ? 'is-on' : '', opt[0], null, function () {
+          if (pub === opt[1]) return;
+          change(function (e) {
+            if (opt[1]) delete e.public; else e.public = false;
+          }).then(function () {
+            toast(opt[1] ? 'published: on the site after the next sync'
+              : vault ? 'private: leaves the site on the next sync'
+                : 'private: with no vault it stays in this browser', 'ok', 4200);
+          });
+        });
+        b.setAttribute('aria-pressed', pub === opt[1] ? 'true' : 'false');
+        seg.appendChild(b);
+      });
+      var vis = el('div');
+      vis.appendChild(seg);
+      vis.appendChild(el('p', 'd-hint', pub ? 'anyone can see it on the site.'
+        : vault ? 'only in your vault.' : 'only in this browser: there is no vault to hold it.'));
+      side.appendChild(section('who sees it', vis));
+    }
+
+    /* what CI worked out */
+    var facts = [
+      ['site', d.site],
+      ['author', d.author],
+      ['length', d.words ? d.words.toLocaleString() + ' words' : ''],
+      ['taken', d.taken ? day(d.taken) : ''],
+      ['saved', day(entry.created)],
+      ['edited', entry.updated && entry.updated !== entry.created ? ago(entry.updated) : ''],
+      ['understood', C().signedIn() ? (d.enrichedAt ? ago(d.enrichedAt) : 'not yet, CI is on it') : '']
+    ].filter(function (f) { return f[1]; });
+    if (d.palette && d.palette.length) facts.push(['colours', d.palette]);
+    if (facts.length) {
+      var dl2 = el('dl', 'd-facts');
+      facts.forEach(function (f) {
+        var row = el('div');
+        row.appendChild(el('dt', null, f[0]));
+        var dd = el('dd');
+        if (f[0] === 'colours') {
+          f[1].slice(0, 6).forEach(function (hex) {
+            dd.appendChild(button('d-swatch', '', 'things in this colour', function () {
+              close();
+              C().setQuery('color:' + hex);
+            })).style.background = hex;
+          });
+        } else dd.textContent = f[1];
+        row.appendChild(dd);
+        dl2.appendChild(row);
+      });
+      side.appendChild(section('about', dl2));
+    }
+    if (d.ocr && C().signedIn()) {
+      var ocr = el('p', 'd-ocr', d.ocr.length > 600 ? d.ocr.slice(0, 600) + '…' : d.ocr);
+      side.appendChild(section('text in the picture', ocr));
+    }
+
+    /* actions */
+    var acts = el('div', 'd-acts');
+    acts.appendChild(button('pill-btn', '≈ more like this', 'things like this one', function () {
+      var e = current();
+      close();
+      C().showSimilar(e);
+    }));
+    var shareUrl = location.origin + location.pathname + '#' + encodeURIComponent(entry.id);
+    if (navigator.share && Schema.isPublic(entry)) {
+      acts.appendChild(button('pill-btn', 'share', 'share a link to this', function () {
+        navigator.share({ title: Card.entryTitle(entry), url: entry.url || shareUrl }).catch(function () {});
+      }));
+    } else if (navigator.clipboard) {
+      acts.appendChild(button('pill-btn', 'copy link', entry.url ? 'copy the link it points to' : 'copy a link to this', function () {
+        navigator.clipboard.writeText(entry.url || shareUrl).then(function () { toast('copied', 'ok', 1500); });
+      }));
+    }
+    side.appendChild(acts);
+
+    if (edit) {
+      var danger = el('div', 'd-danger');
+      if (!detail.confirm) {
+        danger.appendChild(button('text-btn text-btn--bad', 'delete', 'delete from both repos', function () {
+          detail.confirm = true;
+          paintSide();
+        }));
+      } else {
+        danger.appendChild(el('p', 'd-hint',
+          'delete “' + Card.entryTitle(entry) + '”' + (vault ? ' from the vault' : '') +
+          (Schema.isPublic(entry) ? (vault ? ' and the site' : ' from the site') : '') +
+          ', with any file only it uses? git history keeps a copy; nothing else does.'));
+        danger.appendChild(button('pill-btn', 'keep it', null, function () { detail.confirm = false; paintSide(); }));
+        danger.appendChild(button('pill-btn pill-btn--bad', 'delete for good', null, function () {
+          var e = current();
+          var list = C().visible();
+          var i = list.findIndex(function (x) { return x.id === e.id; });
+          var after = list[i + 1] || list[i - 1] || null;
+          C().remove(e).then(function () {
+            toast('deleted: gone from GitHub after the sync', 'ok');
+            if (after) open(after); else close();
+          }).catch(function (err) { toast(err.message, 'bad'); });
+        }));
+      }
+      side.appendChild(danger);
+    } else if (!C().signedIn() && window.ClosetStore && document.documentElement.classList.contains('is-app')) {
+      side.appendChild(el('p', 'd-hint', 'sign in to edit, tag and publish.'));
+    }
+  }
+
+  $('detailClose').addEventListener('click', function () { close(); });
+  $('detailPrev').addEventListener('click', function () { step(-1); });
+  $('detailNext').addEventListener('click', function () { step(1); });
+  /* A click on the empty stage around a picture closes, like a lightbox. */
+  $('detailStage').addEventListener('click', function (ev) {
+    if (ev.target === $('detailStage')) close();
+  });
+
+  /* Swipe left and right on a phone to go through things. */
+  (function () {
+    var x0 = null, y0 = null;
+    var stage = $('detailStage');
+    stage.addEventListener('touchstart', function (ev) {
+      if (ev.touches.length !== 1) { x0 = null; return; }
+      x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY;
+    }, { passive: true });
+    stage.addEventListener('touchend', function (ev) {
+      if (x0 == null) return;
+      var t = ev.changedTouches[0];
+      var dx = t.clientX - x0, dy = t.clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6 && !ev.target.closest('textarea, iframe, video')) {
+        step(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+  })();
 
   /* ==============================================================
-     resurface — "seen" lives in this browser, not in git
+     resurface: "seen" lives in this browser, not in git
      ============================================================== */
 
   var SEEN = 'closet.seen.v1';
@@ -627,6 +885,7 @@
     rs.queue = keyed.map(function (k) { return k.e; });
     rs.at = 0;
     $('resurface').hidden = false;
+    document.documentElement.classList.add('has-detail');
     showResurfaced();
   }
 
@@ -636,9 +895,10 @@
     stage.innerHTML = '';
     var entry = rs.queue[rs.at];
     var canEdit = C().canEdit();
-    $('resurfaceDelete').hidden = !canEdit;
-    $('resurfaceDelete').textContent = 'delete';
-    $('resurfaceDelete').classList.remove('ghost-btn--bad');
+    var del = $('resurfaceDelete');
+    del.hidden = !canEdit;
+    del.textContent = 'delete';
+    del.classList.remove('pill-btn--bad');
 
     if (!entry) {
       stage.appendChild(el('p', 'resurface__done', 'that’s everything for now'));
@@ -649,22 +909,25 @@
     }
     $('resurfaceActs').hidden = false;
     var seen = seenMap()[entry.id];
-    $('resurfaceCount').textContent = (rs.at + 1) + ' / ' + rs.queue.length;
+    $('resurfaceCount').textContent = (rs.at + 1) + ' of ' + rs.queue.length;
     $('resurfaceWhen').textContent = 'saved ' + (ago(entry.created) || 'at some point') +
       ' · ' + (seen ? 'last seen ' + ago(new Date(seen).toISOString()) : 'not seen here before');
 
-    var card = Card.createCard(entry, {
-      interactive: true,
-      onImageClick: function (e) { C().openLightbox(e); },
-      suggestions: false
-    });
-    card.classList.add('resurface__card');
-    stage.appendChild(card);
+    var tile = Card.createTile(entry, { showPrivate: C().signedIn() });
+    tile.classList.add('resurface__tile');
+    tile.addEventListener('click', openResurfaced);
+    stage.appendChild(tile);
     markSeen(entry.id);
-    $('resurfaceKeep').focus();
+    $('resurfaceKeep').focus({ preventScroll: true });
   }
 
   function keepResurfaced() { rs.at++; showResurfaced(); }
+
+  function openResurfaced() {
+    var entry = rs.queue[rs.at];
+    closeResurface();
+    if (entry) C().open(entry);
+  }
 
   function deleteResurfaced() {
     var entry = rs.queue[rs.at];
@@ -673,7 +936,7 @@
       rs.confirm = true;
       var b = $('resurfaceDelete');
       b.textContent = 'really delete?';
-      b.classList.add('ghost-btn--bad');
+      b.classList.add('pill-btn--bad');
       return;
     }
     C().remove(entry).then(function () {
@@ -683,48 +946,54 @@
     }).catch(function (err) { toast(err.message, 'bad'); });
   }
 
-  function closeResurface() { $('resurface').hidden = true; $('resurfaceStage').innerHTML = ''; }
+  function closeResurface() {
+    $('resurface').hidden = true;
+    $('resurfaceStage').innerHTML = '';
+    if ($('detail').hidden) document.documentElement.classList.remove('has-detail');
+  }
 
   $('resurfaceBtn').addEventListener('click', resurface);
   $('resurfaceKeep').addEventListener('click', keepResurfaced);
   $('resurfaceDelete').addEventListener('click', deleteResurfaced);
   $('resurfaceClose').addEventListener('click', closeResurface);
-  $('resurfaceShow').addEventListener('click', function () {
-    var entry = rs.queue[rs.at];
-    closeResurface();
-    if (entry) C().centerOn(entry);
-  });
+  $('resurfaceShow').addEventListener('click', openResurfaced);
 
   /* ==============================================================
-     keyboard — while a panel is open it owns the keys, so the
-     canvas's type-to-search and Escape do not fire underneath
+     keyboard: while a panel is open it owns the keys, so the wall's
+     type-to-search and arrows do not fire underneath
      ============================================================== */
 
-  window.addEventListener('keydown', function (ev) {
-    var lb = $('lightbox');
-    if (lb && !lb.hidden) return;  /* the lightbox handles its own */
+  function typing() {
+    var a = document.activeElement;
+    return a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable);
+  }
 
-    if (!$('reader').hidden) {
-      if (ev.key === 'Escape') { ev.preventDefault(); closeReader(); }
-      ev.stopImmediatePropagation();
-      return;
-    }
+  window.addEventListener('keydown', function (ev) {
     if (!$('resurface').hidden) {
       var k = ev.key;
       if (k === 'Escape') { ev.preventDefault(); closeResurface(); }
-      else if (k === 'ArrowRight' || k === ' ' || k === 'Enter') {
+      else if (k === 'ArrowRight' || k === ' ') {
         if (ev.target.tagName === 'BUTTON' && k !== 'ArrowRight') return;
         ev.preventDefault(); keepResurfaced();
+      }
+      else if (k === 'Enter') {
+        if (ev.target.tagName === 'BUTTON') return;
+        ev.preventDefault(); openResurfaced();
       }
       else if (k === 'Backspace' || k === 'Delete') { ev.preventDefault(); deleteResurfaced(); }
       ev.stopImmediatePropagation();
       return;
     }
-    if (!$('inspector').hidden && ev.key === 'Escape') {
-      ev.preventDefault();
+    if (isOpen()) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        if (typing()) document.activeElement.blur();
+        else close();
+      } else if (!typing() && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+        ev.preventDefault();
+        step(ev.key === 'ArrowLeft' ? -1 : 1);
+      }
       ev.stopImmediatePropagation();
-      if (document.activeElement && $('inspector').contains(document.activeElement)) document.activeElement.blur();
-      closeInspector();
     }
   }, true);
 
@@ -733,24 +1002,28 @@
      ============================================================== */
 
   function onRefresh() {
-    paintSpaces();
-    if (inspecting && !$('inspector').hidden) {
-      var a = document.activeElement;
-      /* Never redraw under someone typing. */
-      if (!(a && $('inspector').contains(a) && /INPUT|TEXTAREA/.test(a.tagName))) {
-        if (current()) paintInspector(); else closeInspector();
-      }
-    }
+    if (!isOpen()) return;
+    var a = document.activeElement;
+    /* Never redraw under someone typing. */
+    if (a && $('detail').contains(a) && /INPUT|TEXTAREA/.test(a.tagName)) return;
+    if (!current()) { close(); return; }
+    paintSide();
   }
 
   window.ClosetPanels = {
     toast: toast,
     paintSync: paintSync,
+    paintMeta: paintMeta,
     onRefresh: onRefresh,
-    inspect: inspect,
-    read: read,
+    open: function (entry, opts) {
+      if (!$('resurface').hidden) closeResurface();
+      open(entry, opts || (location.hash.replace(/^#/, '') === encodeURIComponent(entry.id) && !isOpen() ? { fromHash: true } : null));
+    },
+    close: close,
+    isOpen: isOpen,
     resurface: resurface,
-    pinnedSpace: pinnedSpace
+    pinnedSpace: pinnedSpace,
+    spaces: function () { return spaces.list; }
   };
 
   loadSpaces();

@@ -5,6 +5,11 @@
    capture surface (capture/), so every preview is the real card, not
    an approximation.
 
+   Three shapes of the same entry:
+     createCard   the full card: head, body, tags (the console)
+     createTile   the canvas's card: the thing itself, caption below
+     createRow    one line, for the canvas's list view
+
    `type` selects the renderer; `derived.kind` (lib/schema.js) can
    refine the sigil of a link.
    ------------------------------------------------------------------ */
@@ -69,7 +74,8 @@
       return;
     }
     img.src = resolveSrc(path);
-    applySrcset(img, entry, path);
+    /* CI makes @640/@1280 copies of pictures, never of favicons. */
+    if (variant !== 'icon') applySrcset(img, entry, path);
   }
 
   function entryTitle(entry) {
@@ -417,7 +423,7 @@
       var line = el('div', 'card__source');
       if (d.favicon) {
         var fav = el('img', 'card__favicon');
-        setImage(fav, entry, d.favicon, 'full');
+        setImage(fav, entry, d.favicon, 'icon');
         fav.alt = '';
         fav.loading = 'lazy';
         fav.addEventListener('error', function () { fav.remove(); });
@@ -516,6 +522,273 @@
     });
   }
 
+  /* ==============================================================
+     tiles: the canvas's card
+     The thing itself, with as little around it as possible: a
+     picture is a picture, a note is a sheet of paper, a link is its
+     page's image. Title and site sit underneath, quietly. Nothing on
+     a tile is a link or a button, so a click anywhere opens the
+     entry and the grid stays one tap target per thing.
+     ============================================================== */
+
+  /* The picture that stands for an entry, if it has one. */
+  function pictureOf(entry) {
+    var rt = renderType(entry);
+    var d = derivedOf(entry);
+    if (rt === 'image' && entry.src) return { path: entry.src };
+    if (rt === 'youtube') {
+      var id = parseYouTubeId(entry.youtubeId);
+      return id && /^[\w-]{11}$/.test(id)
+        ? { path: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg', ratio: '16 / 9', remote: true }
+        : null;
+    }
+    if (d.hero) return { path: d.hero };
+    return null;
+  }
+
+  function mediaImg(entry, pic, variant, onLoad, onFail) {
+    var img = el('img', 'tile__img');
+    img.alt = entry.alt || '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.draggable = false;
+    img.addEventListener('load', function () { if (onLoad) onLoad(img); });
+    img.addEventListener('error', function () { if (onFail) onFail(img); });
+    if (pic.remote) img.src = pic.path;
+    else setImage(img, entry, pic.path, variant);
+    return img;
+  }
+
+  /* A framed picture with its box reserved before the bytes land. */
+  function tileFrame(entry, pic, opts) {
+    var d = derivedOf(entry);
+    var frame = el('div', 'tile__frame');
+    if (pic.ratio) frame.style.aspectRatio = pic.ratio;
+    else if (d.dims && d.dims[0] && d.dims[1]) {
+      /* Very tall screenshots would eat a whole column. */
+      var r = d.dims[0] / d.dims[1];
+      frame.style.aspectRatio = Math.max(r, 0.42) + '';
+    } else frame.classList.add('is-free');
+    paintPlaceholder(frame, entry);
+    var img = mediaImg(entry, pic, 'card', function () {
+      frame.classList.add('is-loaded');
+      if (opts.onLoad) opts.onLoad();
+    }, function (im) {
+      if (frame.classList.contains('is-broken')) return;
+      frame.classList.add('is-broken');
+      frame.style.aspectRatio = '';
+      var why = im.dataset.why === 'rate' ? 'GitHub API limit, try later'
+        : entry.public === false ? 'private image unavailable' : 'image not found';
+      frame.appendChild(el('span', 'tile__broken', why));
+      if (opts.onLoad) opts.onLoad();
+    });
+    frame.appendChild(img);
+    return frame;
+  }
+
+  function faviconEl(entry) {
+    var d = derivedOf(entry);
+    if (!d.favicon) return null;
+    var fav = el('img', 'tile__fav');
+    fav.alt = '';
+    fav.loading = 'lazy';
+    fav.addEventListener('error', function () { fav.remove(); });
+    setImage(fav, entry, d.favicon, 'icon');
+    return fav;
+  }
+
+  function siteOf(entry) {
+    var d = derivedOf(entry);
+    if (renderType(entry) === 'youtube') return d.site || 'youtube.com';
+    return d.site || hostOf(entry.url) || '';
+  }
+
+  function createTile(entry, opts) {
+    opts = opts || {};
+    var rt = renderType(entry);
+    var d = derivedOf(entry);
+    var kind = Schema ? Schema.kindOf(entry) : rt;
+
+    var tile = el('article', 'tile tile--' + rt);
+    tile.dataset.type = rt;
+    tile.dataset.kind = kind;
+    if (entry.id) tile.dataset.id = entry.id;
+    if (entry.public === false) tile.classList.add('is-private');
+    if (d.dead) tile.classList.add('is-dead');
+
+    var box = el('div', 'tile__box');
+    tile.appendChild(box);
+    var pic = pictureOf(entry);
+    var title = entryTitle(entry);
+    var site = siteOf(entry);
+    var caption = true;
+
+    if (rt === 'image') {
+      box.appendChild(pic ? tileFrame(entry, pic, opts) : el('div', 'tile__broken', 'no image'));
+      /* Pictures speak for themselves; the title shows on hover. */
+      caption = false;
+      if (entry.title) box.appendChild(el('span', 'tile__overlay', entry.title));
+    } else if (rt === 'youtube' || rt === 'video') {
+      if (pic) box.appendChild(tileFrame(entry, pic, opts));
+      else {
+        var vf = el('div', 'tile__frame tile__frame--video');
+        vf.style.aspectRatio = '16 / 9';
+        box.appendChild(vf);
+      }
+      box.appendChild(el('span', 'tile__play', '\u25b6'));
+    } else if ((rt === 'article' || rt === 'link') && pic) {
+      box.appendChild(tileFrame(entry, pic, opts));
+    } else if (rt === 'article' || rt === 'link') {
+      /* A page with no picture: a plate with its name on it. */
+      tile.classList.add('tile--plate');
+      var plate = el('div', 'tile__plate');
+      var top = el('div', 'tile__plate-site');
+      var fav = faviconEl(entry);
+      if (fav) top.appendChild(fav);
+      top.appendChild(el('span', null, site || 'link'));
+      plate.appendChild(top);
+      plate.appendChild(el('h3', 'tile__plate-title', title));
+      if (d.summary) plate.appendChild(el('p', 'tile__plate-sum', d.summary));
+      box.appendChild(plate);
+      caption = false;
+    } else if (rt === 'quote') {
+      tile.classList.add('tile--paper');
+      var q = el('blockquote', 'tile__quote');
+      q.appendChild(el('p', null, entry.text || ''));
+      var by = d.author || entry.linkText || site;
+      if (by) q.appendChild(el('cite', 'tile__cite', by));
+      box.appendChild(q);
+      caption = false;
+    } else if (rt === 'pdf') {
+      tile.classList.add('tile--plate');
+      var doc = el('div', 'tile__doc');
+      doc.appendChild(el('span', 'tile__doc-mark', 'PDF'));
+      doc.appendChild(el('h3', 'tile__plate-title', entry.linkText || title));
+      if (d.summary) doc.appendChild(el('p', 'tile__plate-sum', d.summary));
+      else if (d.words) doc.appendChild(el('p', 'tile__plate-sum', d.words.toLocaleString() + ' words'));
+      box.appendChild(doc);
+      caption = false;
+    } else {
+      /* text, text_link: a sheet of paper. */
+      tile.classList.add('tile--paper');
+      var note = el('div', 'tile__note');
+      var text = String(entry.text || '');
+      /* A human title that is not just the first line gets a line of its own. */
+      if (entry.title && text.indexOf(entry.title.replace(/\u2026$/, '')) !== 0) {
+        note.appendChild(el('h3', 'tile__note-title', entry.title));
+      }
+      note.appendChild(el('p', 'tile__note-text', text || title));
+      if (entry.url) {
+        var cite = el('span', 'tile__note-link', entry.linkText || site || entry.url);
+        note.appendChild(cite);
+      }
+      box.appendChild(note);
+      caption = false;
+    }
+
+    /* small marks in the corner: private, dead, unsynced */
+    var flags = el('span', 'tile__flags');
+    if (entry.public === false && opts.showPrivate !== false) {
+      var lock = el('span', 'tile__flag tile__flag--private', 'private');
+      lock.title = 'private: in the vault only';
+      flags.appendChild(lock);
+    }
+    if (d.dead) {
+      var dead = el('span', 'tile__flag tile__flag--dead', 'dead link');
+      dead.title = 'the link no longer answers';
+      flags.appendChild(dead);
+    }
+    if (entry.__dirty) {
+      var dot = el('span', 'tile__flag tile__flag--dirty');
+      dot.title = 'not synced yet';
+      dot.setAttribute('aria-label', 'not synced yet');
+      flags.appendChild(dot);
+    }
+    if (opts.suggestions && Schema && Schema.suggestedTags(entry).length) {
+      var sg = el('span', 'tile__flag tile__flag--sugg', '+' + Schema.suggestedTags(entry).length);
+      sg.title = 'suggested tags waiting';
+      flags.appendChild(sg);
+    }
+    if (flags.childNodes.length) box.appendChild(flags);
+
+    if (caption) {
+      var cap = el('div', 'tile__cap');
+      cap.appendChild(el('span', 'tile__title', title));
+      if (site) {
+        var s = el('span', 'tile__site');
+        var f2 = faviconEl(entry);
+        if (f2) s.appendChild(f2);
+        s.appendChild(document.createTextNode(site));
+        cap.appendChild(s);
+      }
+      tile.appendChild(cap);
+    }
+
+    tile.setAttribute('aria-label', kind + ': ' + title);
+    return tile;
+  }
+
+  /* ==============================================================
+     rows: the list view. One line per thing, for going through a
+     lot of them quickly.
+     ============================================================== */
+
+  function shortDate(iso) {
+    var t = Date.parse(iso || '');
+    if (isNaN(t)) return '';
+    var dt = new Date(t);
+    var sameYear = dt.getFullYear() === new Date().getFullYear();
+    return dt.toLocaleDateString(undefined, sameYear
+      ? { month: 'short', day: 'numeric' }
+      : { year: 'numeric', month: 'short' });
+  }
+
+  function createRow(entry, opts) {
+    opts = opts || {};
+    var d = derivedOf(entry);
+    var kind = Schema ? Schema.kindOf(entry) : renderType(entry);
+    var row = el('article', 'row');
+    row.dataset.id = entry.id || '';
+    row.dataset.kind = kind;
+    if (entry.public === false) row.classList.add('is-private');
+    if (d.dead) row.classList.add('is-dead');
+
+    var thumb = el('span', 'row__thumb');
+    var pic = pictureOf(entry);
+    if (pic) {
+      paintPlaceholder(thumb, entry);
+      var img = mediaImg(entry, pic, 'card', null, function (im) { im.remove(); });
+      thumb.appendChild(img);
+    } else {
+      thumb.classList.add('row__thumb--glyph');
+      thumb.textContent = sigilFor(entry);
+    }
+    row.appendChild(thumb);
+
+    var main = el('span', 'row__main');
+    main.appendChild(el('span', 'row__title', entryTitle(entry)));
+    var sub = [siteOf(entry), d.summary || (entry.text && entry.text !== entry.title ? entry.text : '')]
+      .filter(Boolean).join(' \u00b7 ');
+    if (sub) main.appendChild(el('span', 'row__sub', sub.replace(/\s+/g, ' ').slice(0, 180)));
+    row.appendChild(main);
+
+    var tags = el('span', 'row__tags');
+    (entry.tags || []).slice(0, 3).forEach(function (t) { tags.appendChild(el('span', 'row__tag', t)); });
+    row.appendChild(tags);
+
+    var end = el('span', 'row__end');
+    if (entry.__dirty) {
+      var dot = el('span', 'tile__flag tile__flag--dirty');
+      dot.title = 'not synced yet';
+      end.appendChild(dot);
+    }
+    if (entry.public === false) end.appendChild(el('span', 'row__private', 'private'));
+    end.appendChild(el('span', 'row__kind', kind));
+    end.appendChild(el('span', 'row__date', shortDate(entry.created)));
+    row.appendChild(end);
+    return row;
+  }
+
   global.ClosetCard = {
     TYPES: TYPES,
     TYPE_ORDER: TYPE_ORDER,
@@ -528,7 +801,13 @@
     parseYouTubeId: parseYouTubeId,
     resolveSrc: resolveSrc,
     createCard: createCard,
+    createTile: createTile,
+    createRow: createRow,
+    pictureOf: pictureOf,
+    siteOf: siteOf,
+    shortDate: shortDate,
     setImage: setImage,
+    paintPlaceholder: paintPlaceholder,
     hostOf: hostOf
   };
 })(typeof window !== 'undefined' ? window : this);

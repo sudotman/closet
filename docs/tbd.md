@@ -13,8 +13,8 @@ effort within each section.
 About a minute after a save, CI on GitHub's servers fetches the page, extracts
 the article with Readability, and writes it to the vault as
 `content/<id>.md` (`tools/enrich/index.mjs`, `enrichLink`). On the signed-in
-canvas the card gets a **¶** button that opens it in the reader
-(`panels.js`).
+canvas, opening the entry shows it under the page's picture (the reader,
+in `panels.js`).
 
 ### What falls short
 
@@ -76,8 +76,8 @@ a separate `quote` entry with the text and the page's address
    `cleanUrl` for quotes. *Small.*
 2. **Group highlights under their article.** Give a quote a link to the
    entry it came from (e.g. `of: <article id>`; when the page isn't saved
-   yet, save it too, privately). Show an article's highlights on its card
-   and in the inspector, list them at the top of the reader, and mark them
+   yet, save it too, privately). Show an article's highlights on its tile
+   and in its detail view, list them at the top of the reader, and mark them
    in the reader's text.
    - Schema: new human field `of` in `KEY_ORDER`; search `is:highlight`,
      `has:highlights`.
