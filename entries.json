@@ -728,6 +728,22 @@
           640
         ]
       }
+    },
+    {
+      "id": "dmk-s-delimitation-stand-how-it-departs-from-the-da37o",
+      "type": "article",
+      "title": "DMK’s delimitation stand: How it departs from the Justice Kurian Joseph Committee’s recommendations",
+      "url": "https://www.thehindu.com/news/national/tamil-nadu/dmk-delimitation-stand-how-it-departs-from-the-justice-kurian-joseph-committee-recommendations/article71761447.ece",
+      "linkText": "thehindu.com",
+      "tags": [],
+      "created": "2026-12-02T08:09:22Z",
+      "updated": "2026-12-02T08:09:22Z",
+      "source": "extension",
+      "derived": {
+        "kind": "article",
+        "site": "thehindu.com",
+        "summary": "DMK diverges from its own Justice Kurian Joseph Committee’s delimitation recommendations, citing changing political realities and census timing."
+      }
     }
   ]
 }
