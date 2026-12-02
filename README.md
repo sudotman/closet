@@ -97,7 +97,7 @@ python -m http.server 4000      # http://localhost:4000 · console at /admin/
 | **desktop browser**: Chrome, Edge, Brave, Firefox, Zen, Safari | the [extension](extension/README.md): toolbar button or <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd>, <kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd> to save without opening anything, or right-click a page, link, image or selection |
 | **any browser, nothing installed** | the [bookmarklet](https://closet.satyam.lol/bookmarklet/), which saves the page or your selection as a quote |
 | **Android, desktop Chrome** | install closet as an app, then *Share → closet* from anywhere |
-| **iPhone, iPad** | a Shortcut in the share sheet, because Safari has no share targets ([the recipe](https://closet.satyam.lol/bookmarklet/)) |
+| **iPhone, iPad** | a Shortcut in the share sheet, because Safari has no share targets ([the recipe](https://closet.satyam.lol/bookmarklet/)). Links and text save at once; pictures are copied by the Shortcut and saved with one tap on *paste the picture* |
 | **the closet itself** | signed in, or in the installed app: the first tile is a composer. Paste (<kbd>⌘V</kbd>) or drop a link, text, image, video or PDF **anywhere on the page** and it's saved, with an undo. On a phone, **+** opens the same composer, with a button that saves what's on the clipboard. |
 | **anywhere else** | `/capture/`: paste or drop a url, text, image, video or PDF, or just type |
 

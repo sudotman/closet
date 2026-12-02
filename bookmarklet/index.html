@@ -187,17 +187,28 @@
       </p>
       <ol>
         <li>Shortcuts → <strong>+</strong> → <strong>Info</strong> → turn on
-          <em>Show in Share Sheet</em>.</li>
-        <li>Set <em>Accepted Types</em> to URLs, text and images.</li>
-        <li>Add <strong>Text</strong>, and put this in it:
-          <code>SHORTCUT_URL</code> followed by the Shortcut Input.</li>
-        <li>Add <strong>Open URLs</strong>, pointed at that text.</li>
+          <em>Show in Share Sheet</em>. Set <em>Accepted Types</em> to URLs,
+          Safari web pages, text and images.</li>
+        <li>Add <strong>Get Images from Input</strong> (the Shortcut Input).</li>
+        <li>Add <strong>If</strong>: <em>Images</em> · <em>has any value</em>.</li>
+        <li>Inside the If: <strong>Copy to Clipboard</strong> (the Images), then
+          <strong>Open URLs</strong> with the paste address below.</li>
+        <li>Under <em>Otherwise</em>: <strong>URL Encode</strong> the Shortcut
+          Input, then <strong>Text</strong> with the link address below followed
+          by the URL Encoded Text, then <strong>Open URLs</strong> with that Text.</li>
         <li>Name it “Add to closet”.</li>
       </ol>
       <p class="note" id="shortcut"></p>
       <p>
-        Sharing anything to it opens capture with the link filled in. The same
-        token the console uses is already in that browser, so saving is one tap.
+        A link or text is saved the moment capture opens. A link can't carry a
+        picture, so for pictures the Shortcut copies them and capture shows one
+        button, <em>paste the picture</em>: tap it, tap iOS's <em>Paste</em>,
+        and it's saved. Either way you can add tags afterwards, or undo.
+      </p>
+      <p class="note">
+        The Shortcut opens Safari, not the installed app, and on iPhone the two
+        keep separate storage. Sign in once in Safari too (capture → sync), or
+        saves made through the Shortcut wait in Safari until you do.
       </p>
 
       <h2>what each one sends</h2>
@@ -242,7 +253,7 @@
         document.getElementById('code').textContent = href;
         document.getElementById('target').textContent = 'it opens ' + base;
         document.getElementById('shortcut').textContent =
-          'the url for step 3 is ' + base + '?url=';
+          'link address: ' + base + '?url=   ·   paste address: ' + base + '?paste=1';
 
         document.getElementById('copy').addEventListener('click', function () {
           navigator.clipboard.writeText(href).then(function () {

@@ -486,6 +486,13 @@
       }
       if (files.length) {
         ev.preventDefault();
+        /* Sent here by the iOS Shortcut: the picture is the share,
+           so it is saved, not just staged. */
+        if (state.awaitingPaste) {
+          hidePastePrompt();
+          stageFiles(files).then(saveArrival);
+          return;
+        }
         stageFiles(files).then(function () { toast('staged ' + files.length); });
         return;
       }
@@ -556,6 +563,7 @@
 
     el.pub.addEventListener('change', schedulePaint);
     el.saveBtn.addEventListener('click', function () { save(); });
+    $('pasteBtn').addEventListener('click', pasteFromClipboard);
 
     el.savedUndo.addEventListener('click', undoSaved);
     el.savedMore.addEventListener('click', function () { hideSaved(); el.field.focus(); });
@@ -733,12 +741,69 @@
       return saveArrival();
     }
 
+    /* The iOS Shortcut, for pictures: a link cannot carry a file, so
+       the Shortcut copies the picture and sends us here to take it
+       off the clipboard. Reading it needs a tap (and iOS's own
+       "Paste" bubble), so this waits for one. */
+    if (params.get('paste')) {
+      scrub();
+      showPastePrompt();
+      return Promise.resolve();
+    }
+
     if (params.get('note')) {
       scrub();
       setTimeout(function () { el.field.focus(); }, 60);
     }
 
     return Promise.resolve();
+  }
+
+  /* ---------- a picture on the clipboard (iOS Shortcut) ---------- */
+
+  function showPastePrompt() {
+    state.awaitingPaste = true;
+    $('pastePrompt').hidden = false;
+    $('pasteBtn').focus();
+  }
+
+  function hidePastePrompt() {
+    state.awaitingPaste = false;
+    $('pastePrompt').hidden = true;
+  }
+
+  /* Every picture on the clipboard, as files capture can stage. */
+  function clipboardPictures() {
+    if (!navigator.clipboard || !navigator.clipboard.read) return Promise.reject(new Error('no clipboard access'));
+    return navigator.clipboard.read().then(function (items) {
+      var jobs = [];
+      items.forEach(function (item, i) {
+        var type = item.types.filter(function (t) { return /^image\//.test(t); })[0];
+        if (!type) return;
+        jobs.push(item.getType(type).then(function (blob) {
+          var ext = type.split('/')[1].replace('jpeg', 'jpg').replace(/\+.*$/, '');
+          var stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+          return new File([blob], 'shared-' + stamp + (i ? '-' + i : '') + '.' + ext, { type: type });
+        }));
+      });
+      return Promise.all(jobs);
+    });
+  }
+
+  function pasteFromClipboard() {
+    clipboardPictures().then(function (files) {
+      if (!files.length) {
+        toast('no picture on the clipboard. Share it to the Shortcut again.', 'bad', 5000);
+        return;
+      }
+      hidePastePrompt();
+      return stageFiles(files).then(saveArrival);
+    }).catch(function () {
+      /* Clipboard reading refused or unsupported: a plain paste into
+         the field still works, and the paste handler saves it. */
+      $('pasteHint').textContent = 'tap the box below, then Paste.';
+      el.field.focus();
+    });
   }
 
   /* ==============================================================
@@ -768,7 +833,7 @@
         if (location.hash === '#connect') {
           el.connectPanel.open = true;
           el.cfgToken.focus();
-        } else if (el.saved.hidden && !state.text && !state.files.length &&
+        } else if (el.saved.hidden && !state.awaitingPaste && !state.text && !state.files.length &&
                    !window.matchMedia('(pointer: coarse)').matches) {
           /* On a phone the keyboard would cover the page; wait for a tap. */
           el.field.focus();

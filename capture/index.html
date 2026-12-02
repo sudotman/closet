@@ -79,6 +79,11 @@
 
         <!-- ---------- the one input ---------- -->
         <section class="compose" id="compose">
+          <!-- the iOS Shortcut copied a picture and sent us here -->
+          <div class="paste-prompt" id="pastePrompt" hidden>
+            <button type="button" class="btn btn--primary btn--big" id="pasteBtn">paste the picture</button>
+            <p class="hint" id="pasteHint">your Shortcut copied it. tap above, then <strong>Paste</strong>.</p>
+          </div>
           <h1 class="compose__title">save something</h1>
           <div class="drop" id="drop">
             <textarea
