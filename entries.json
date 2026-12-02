@@ -742,28 +742,6 @@
       }
     },
     {
-      "id": "nothing-is-sacred-on-the-internet-satyam-kashyap-y1iai",
-      "type": "quote",
-      "title": "nothing is sacred on the internet — satyam kashyap",
-      "text": "one major part of democratizing something for everyone is breaking down all the barriers that exist in the way. and breaking down those barriers also means not necessarily respecting copyright as such, not respecting paywalls, and not respecting the so-called “ethical” ways of getting stuff.",
-      "url": "https://satyam.lol/blog/nothing-is-sacred-on-the-internet/",
-      "linkText": "nothing is sacred on the internet — satyam kashyap",
-      "tags": [],
-      "created": "2026-12-01T19:01:27Z",
-      "updated": "2026-12-01T19:01:27Z",
-      "source": "extension",
-      "derived": {
-        "kind": "quote",
-        "site": "satyam.lol",
-        "autoTags": [
-          "cyber"
-        ],
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "summary": "The author argues the internet consumes every medium and each thing people hold sacred, through the free sharing of information it enables. Music was an early example, with Napster, and the author reflects on immutability and what remains unbroken."
-      }
-    },
-    {
       "id": "ai-shoemakers-and-the-present-satyam-kashyap-axz0x",
       "type": "article",
       "title": "ai, shoemakers and the present — satyam kashyap",
