@@ -446,6 +446,11 @@ async function main() {
   });
   console.log(`\ntagged    ${byModel.size} by model, ${local.size} locally` +
     (VISION ? `, ${byVision} helped by vision` : ''));
+  const spent = ai.usage();
+  if (spent.calls) {
+    console.log(`model     ${spent.model}: ${spent.calls} calls, ${spent.input} in / ${spent.output} out tokens` +
+      (spent.cost != null ? `, about $${spent.cost.toFixed(4)}` : ''));
+  }
 
   /* Whatever wrote them, and whenever: a suggestion the owner has
      since accepted or dismissed is not a suggestion any more. Runs

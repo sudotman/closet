@@ -31,6 +31,23 @@ export function available() {
 
 export const model = MODEL;
 
+/* What the model calls cost this run, so CI logs (and eval-model.mjs)
+   can say it in dollars. USD per million tokens, input / output;
+   Haiku's rate holds for prompts under 100K tokens, which a batch
+   never nears. A model not listed reports tokens only. */
+const PRICES = {
+  'claude-haiku-5-5': [0.10, 0.50],
+  'claude-sonnet-5-5': [2, 10],
+  'claude-opus-5-5': [4, 20]
+};
+const spent = { calls: 0, input: 0, output: 0 };
+
+export function usage() {
+  const price = PRICES[MODEL];
+  const cost = price ? (spent.input * price[0] + spent.output * price[1]) / 1e6 : null;
+  return { model: MODEL, ...spent, cost };
+}
+
 const SYSTEM = `You tag items for a personal archive. You get the owner's existing tag vocabulary and a batch of items.
 
 For each item:
@@ -89,6 +106,10 @@ async function describeBatch(items, vocabulary) {
       system: SYSTEM,
       messages: [{ role: 'user', content: JSON.stringify({ vocabulary, items }) }]
     });
+    const u = res.usage || {};
+    spent.calls++;
+    spent.input += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+    spent.output += u.output_tokens || 0;
     if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') {
       console.warn(`  ~ model stopped: ${res.stop_reason}`);
       return null;

@@ -1,0 +1,56 @@
+# closet · .github/workflows/eval-model.yml
+# By hand only. Scores the local tagger against a Claude model on this
+# repo's hand-tagged entries (tools/enrich/eval-model.mjs) and reports
+# quality and cost on the run's summary page. Reads the repo, writes
+# nothing: no commit, no push.
+
+name: eval model
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: 'Model to score against the local tagger'
+        type: choice
+        default: claude-haiku-5-5
+        options:
+          - claude-haiku-5-5
+          - claude-sonnet-5-5
+          - claude-opus-5-5
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: 'tools/enrich/package-lock.json'
+
+      # The embedding model enrich.yml already cached; restore only.
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: closet-models-v3-${{ runner.os }}-vision-false
+          restore-keys: |
+            closet-models-v3-${{ runner.os }}-
+
+      - name: Install
+        working-directory: tools/enrich
+        run: npm ci --no-audit --no-fund
+
+      - name: Compare
+        working-directory: tools/enrich
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLOSET_MODEL: ${{ inputs.model }}
+          CLOSET_ROOT: ${{ github.workspace }}
+          TRANSFORMERS_CACHE: ${{ github.workspace }}/.cache/transformers
+        run: node eval-model.mjs

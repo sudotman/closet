@@ -12,6 +12,7 @@
     "dry": "node index.mjs --dry",
     "eval-tags": "node eval-tags.mjs",
     "eval-vision": "node eval-tags.mjs --vision",
+    "eval-model": "node eval-model.mjs",
     "review-tags": "node review-tags.mjs"
   },
   "dependencies": {
