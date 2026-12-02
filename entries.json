@@ -131,7 +131,7 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note",
-        "summary": "Carcinization is the term for the repeated evolution of crab-like body forms across unrelated crustacean lineages. This paper deals with that convergent evolutionary pattern and why crab shapes keep reappearing in different groups."
+        "summary": "Carcinization is the idea that many unrelated crustaceans have independently evolved a crab-like body plan, as a recurring pattern across evolutionary history. It is a term popularised as a playful observation about convergent evolution."
       }
     },
     {
@@ -479,10 +479,7 @@
           "donkey kong tv show",
           "donkey kong arcade"
         ],
-        "category": "Gaming",
-        "autoTags": [
-          "games"
-        ]
+        "category": "Gaming"
       }
     },
     {
@@ -642,10 +639,7 @@
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "summary": "Deng Xiaoping's remark that opening a window for fresh air means expecting some flies to blow in, a warning that reform brings unwelcome side effects with its benefits.",
-        "autoTags": [
-          "life"
-        ]
+        "summary": "Deng Xiaoping's remark that opening a window for fresh air means expecting some flies to blow in, a warning that reform brings unwelcome side effects with its benefits."
       }
     },
     {
