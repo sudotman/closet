@@ -359,10 +359,11 @@
       "url": "https://cobalt.tools/",
       "linkText": "cobalt.tools",
       "tags": [
-        "cyber"
+        "cyber",
+        "tools"
       ],
       "created": "2025-09-09T17:57:08+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:40:18Z",
       "derived": {
         "kind": "article",
         "summary": "cobalt lets you save what you love without ads, tracking, paywalls or other nonsense. just paste the link and you're ready to rock!",
