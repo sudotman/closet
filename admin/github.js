@@ -302,6 +302,9 @@
       body: { base_tree: headCommit.tree.sha, tree: tree }
     });
 
+    /* Restaging identical bytes should not create a commit or wake CI. */
+    if (newTree.sha === headCommit.tree.sha) return null;
+
     var commit = await this.request(base + '/git/commits', {
       method: 'POST',
       body: { message: opts.message, tree: newTree.sha, parents: [headSha] }

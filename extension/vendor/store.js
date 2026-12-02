@@ -369,7 +369,7 @@
 
   function wipe() {
     return Promise.all([
-      entries.clear(), blobs.clear()
+      entries.clear(), blobs.clear(), meta.remove('pulledHeads'), meta.remove('canvasPulledHeads'), meta.remove('pullCheckedAt')
     ]);
   }
 

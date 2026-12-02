@@ -294,11 +294,13 @@ function runPush() {
 /* Keep a recent copy of the whole archive here: it is what spots a
    page you already saved, and where the tag list comes from. */
 function maybePull(force, maxAge) {
-  return Store.meta.get('pulledAt').then(function (at) {
+  return Store.meta.get('pullCheckedAt').then(function (at) {
     if (!force && at && Date.now() - Date.parse(at) < (maxAge || PULL_EVERY)) return;
     return Settings.apply().then(function (s) {
       if (!s.token) return;
-      return Vault.pull().then(function () { pageIndex = null; });
+      return Vault.pull({ changedOnly: !force }).then(function (pulled) {
+        if (pulled) pageIndex = null;
+      });
     });
   }).catch(function (err) { console.warn('[closet] pull failed', err); });
 }

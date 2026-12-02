@@ -152,38 +152,53 @@
      Merge both repos into the local copy. Entries changed here and
      not yet pushed are left alone. */
 
-  function pull() {
+  function pull(opts) {
+    opts = opts || {};
     var cfg = config();
-    var reads = [readRepo(cfg.site)];
-    if (cfg.vault && signedIn()) reads.push(checkVault().then(function () { return readRepo(cfg.vault); }));
+    var site = clientFor(cfg.site);
+    var vault = vaultClient();
+    var key = opts.scope === 'canvas' ? 'canvasPulledHeads' : 'pulledHeads';
 
-    return Promise.all(reads).then(function (res) {
-      var remote = new Map();
-      res.forEach(function (rows) {
-        rows.forEach(function (row, i) {
-          Schema.normalise(row, i);
-          remote.set(row.id, Schema.newer(remote.get(row.id), row));
-        });
+    return (vault ? checkVault() : Promise.resolve()).then(function () {
+      return Promise.all([site && site.headSha(), vault && vault.headSha(), Store.meta.get(key)]);
+    }).then(function (heads) {
+      var stamp = site && JSON.stringify([cfg.site, cfg.vault, cfg.branch, heads[0], heads[1]]);
+      if (opts.changedOnly && stamp && stamp === heads[2]) return null;
+      if (opts.onWork) opts.onWork();
+
+      var reads = [site ? site.readArchive(heads[0]).then(function (snapshot) { return snapshot.rows; }) : readRepo(cfg.site)];
+      if (vault) reads.push(vault.readArchive(heads[1]).then(function (snapshot) { return snapshot.rows; }));
+      return Promise.all(reads).then(function (res) {
+        return mergePull(res, vault, heads[1], key, stamp);
       });
+    }).then(function (result) {
+      return Store.meta.set('pullCheckedAt', Schema.nowIso()).then(function () { return result; });
+    });
+  }
 
-      /* The archive's own order \u2014 vault first, then anything only the
-         site has \u2014 so the canvas can show it as entered. */
-      var order = [];
-      var seenIds = new Set();
-      res.slice().reverse().forEach(function (rows) {
-        rows.forEach(function (row) {
-          if (!seenIds.has(row.id)) { seenIds.add(row.id); order.push(row.id); }
-        });
+  function mergePull(res, vault, head, key, stamp) {
+    var remote = new Map();
+    res.forEach(function (rows) {
+      rows.forEach(function (row, i) {
+        Schema.normalise(row, i);
+        remote.set(row.id, Schema.newer(remote.get(row.id), row));
       });
+    });
 
-      return Store.entries.mergeRemote(remote).then(function (merged) {
-        return Store.meta.set('order', order)
-          .then(function () { return pullSpaces(); })
-          .then(function () { return pullListings(); })
-          .then(function () { return Store.meta.set('pulledAt', Schema.nowIso()); })
-          .then(function () {
-            return { total: remote.size, updated: merged.updated, removed: merged.removed };
-          });
+    /* Vault order first, then anything only the site still holds. */
+    var order = Array.from(new Set(res.slice().reverse().reduce(function (ids, rows) {
+      return ids.concat(rows.map(function (row) { return row.id; }));
+    }, [])));
+
+    return Store.entries.mergeRemote(remote).then(function (merged) {
+      return Store.meta.set('order', order).then(function () {
+        return Promise.all([pullSpaces(vault, head), pullListings(vault, head)]);
+      }).then(function (read) {
+        if (stamp && read.every(function (ok) { return ok !== false; })) return Store.meta.set(key, stamp);
+      }).then(function () {
+        return Store.meta.set('pulledAt', Schema.nowIso());
+      }).then(function () {
+        return { total: remote.size, updated: merged.updated, removed: merged.removed };
       });
     });
   }
@@ -191,20 +206,19 @@
   /* What the vault holds besides entries: its note files with their
      shas (which notes exist, which changed elsewhere), and anything
      waiting in inbox/ (lib/inbox.js turns those into entries). */
-  function pullListings() {
-    var c = vaultClient();
-    if (!c || !signedIn()) return Promise.resolve();
+  function pullListings(c, head) {
+    if (!c) return Promise.resolve();
     return Promise.all([
-      c.listTree('notes').then(function (list) {
+      c.listTree('notes', head).then(function (list) {
         var map = {};
         list.forEach(function (f) { if (/\.md$/i.test(f.path)) map[f.path] = f.sha; });
         return Store.meta.set('noteFiles', map);
       }),
-      c.listDir('inbox').then(function (list) {
+      c.listDir('inbox', head).then(function (list) {
         return Store.meta.set('inboxFiles', list.filter(function (f) { return f.type === 'file'; })
           .map(function (f) { return { path: f.path, sha: f.sha, size: f.size }; }));
       })
-    ]).catch(function (err) { console.warn('[closet] vault listings not read', err); });
+    ]).catch(function (err) { console.warn('[closet] vault listings not read', err); return false; });
   }
 
   /* ---------------- push ---------------- */
@@ -397,7 +411,7 @@
               expectHeadSha: head,
               files: files.concat(archiveChanges)
             }).then(function (commit) {
-              return { commit: commit.sha, entries: n, files: files.length };
+              return { commit: commit ? commit.sha : null, entries: n, files: files.length };
             });
           });
         });
@@ -449,12 +463,14 @@
       });
     }
 
-    return checkVault().then(snapshot).then(function (res) {
-      if (!vault || (!res[0].length && !res[1].length && !res[2].length && !opts.order)) return res;
-      return vault.client.headSha(config().branch).then(function (sha) {
-        head = sha;
-        return checkNotes(res, 1);
-      });
+    return snapshot().then(function (res) {
+      var hasFiles = res[1].some(function (blob) { return isAnnotationFile(blob.path); });
+      if (!vault || (!res[0].length && !hasFiles && !res[2].length && !opts.order)) return res;
+      return checkVault().then(function () { return vault.client.headSha(config().branch); })
+        .then(function (sha) {
+          head = sha;
+          return checkNotes(res, 1);
+        });
     }).then(function (res) {
       var dirty = res[0];
       var staged = new Map(res[1].map(function (b) { return [String(b.path).replace(/^\//, ''), b]; }));
@@ -653,11 +669,34 @@
     });
   }
 
-  /* Pull first so the local copy reflects what CI wrote. */
-  function sync() {
-    return pull().then(function (pulled) {
-      return push().then(function (pushed) {
-        return { pulled: pulled, pushed: pushed };
+  /* This check uses the outbox only. In particular, private work on
+     a site-only account and blank drafts cannot start a sync. */
+  function pendingWork() {
+    var hasVault = !!config().vault;
+    return Promise.all([
+      Store.entries.dirty(),
+      hasVault ? pendingFiles() : 0,
+      hasVault ? Store.meta.get('spaces', null) : null
+    ]).then(function (r) {
+      var dirty = r[0].filter(function (e) { return !e.__draft; });
+      var localOnly = hasVault ? 0 : dirty.filter(function (e) { return !e.__deleted && !Schema.isPublic(e); }).length;
+      return { push: dirty.length > localOnly || r[1] > 0, spaces: !!(r[2] && r[2].dirty), localOnly: localOnly };
+    });
+  }
+
+  /* Pull before pushing when GitHub has changed. A quiet check with
+     unchanged refs and an empty outbox stops here. */
+  function sync(opts) {
+    opts = opts || {};
+    return pull(opts).then(function (pulled) {
+      return pendingWork().then(function (pending) {
+        if (!pulled && (pending.push || pending.spaces) && opts.onWork) opts.onWork();
+        var spacesJob = pending.spaces && !pulled ? pushSpaces() : null;
+        return Promise.resolve(spacesJob).then(function () {
+          return pending.push ? push() : { pushed: 0, localOnly: pending.localOnly };
+        }).then(function (pushed) {
+          return { pulled: pulled, pushed: pushed, changed: !!(pulled || pending.push || spacesJob) };
+        });
       });
     });
   }
@@ -750,17 +789,16 @@
     });
   }
 
-  function pullSpaces() {
-    var c = vaultClient();
-    if (!c || !signedIn()) return Promise.resolve();
+  function pullSpaces(c, head) {
+    if (!c) return Promise.resolve();
     return Store.meta.get('spaces', null).then(function (row) {
       if (row && row.dirty) return pushSpaces();
-      return c.readFile(SPACES).then(function (file) {
+      return c.readFile(SPACES, head).then(function (file) {
         if (!file) return;
         var parsed = JSON.parse(file.text);
         return Store.meta.set('spaces', { list: cleanSpaces(parsed.spaces || parsed), dirty: false });
       });
-    }).catch(function (err) { console.warn('[closet] spaces not read', err); });
+    }).catch(function (err) { console.warn('[closet] spaces not read', err); return false; });
   }
 
   function pushSpaces() {
@@ -806,6 +844,7 @@
     sync: sync,
     status: status,
     pendingFiles: pendingFiles,
+    pendingWork: pendingWork,
     touch: touch,
     remove: remove,
     filesOf: filesOf,

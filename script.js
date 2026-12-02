@@ -1065,7 +1065,7 @@
 
   /* ---------------- sync ---------------- */
 
-  var sync = { busy: false, again: false, error: null, last: null, timer: null, files: 0, checkingFiles: false };
+  var sync = { running: false, busy: false, again: '', error: null, last: null, checked: null, timer: null, files: 0, checkingFiles: false };
 
   function schedulePush(wait) {
     if (!state.signedIn) { paintSync(); return; }
@@ -1074,55 +1074,69 @@
     paintSync();
   }
 
-  /* 'push' after an edit; 'sync' pulls first. Overlapping requests
-     collapse into one more run. */
+  /* An automatic check is quiet until it finds something to pull or
+     push. Only saves and manual requests need another pass queued. */
   function runSync(kind) {
     if (!state.signedIn || !Vault) return Promise.resolve();
-    if (sync.busy) { sync.again = true; return Promise.resolve(); }
-    if (navigator.onLine === false) { sync.error = new Error('offline: saved here, will sync later'); paintSync(); return Promise.resolve(); }
-    sync.busy = true;
-    sync.error = null;
-    paintSync();
-    var job = kind === 'sync' ? Vault.sync() : Vault.push();
+    if (sync.running) {
+      if (kind === 'sync' || (kind === 'push' && !sync.again)) sync.again = kind;
+      return Promise.resolve();
+    }
+    if (navigator.onLine === false) { paintSync(); return Promise.resolve(); }
+
+    sync.running = true;
+    if (kind !== 'push') sync.checked = Date.now();
+    function start() {
+      sync.busy = true;
+      sync.error = null;
+      paintSync();
+    }
+
+    var pulled = false;
+    var job = kind === 'push' ? Vault.pendingWork().then(function (pending) {
+      if (!pending.push) return null;
+      start();
+      return Vault.push().then(function (pushed) { return { pushed: pushed, changed: true }; });
+    }) : Vault.sync({ changedOnly: kind === 'auto', scope: 'canvas', onWork: start });
+
     return job.then(function (r) {
+      if (!r || !r.changed) return null;
       sync.last = Date.now();
-      var pushed = kind === 'sync' ? r && r.pushed : r;
-      if (pushed && pushed.conflicts) {
-        notify(pushed.conflicts === 1
+      pulled = !!r.pulled;
+      if (r.pushed && r.pushed.conflicts) {
+        notify(r.pushed.conflicts === 1
           ? 'a note changed elsewhere too: both versions kept'
-          : pushed.conflicts + ' notes changed elsewhere too: both versions kept', '', 7000);
+          : r.pushed.conflicts + ' notes changed elsewhere too: both versions kept', '', 7000);
       }
-      if (kind === 'sync') {
+      if (pulled) {
         if (Similar) Similar.reset();
         state.fulltext = null;
       }
       return reloadFromStore();
     }).then(function () {
-      if (kind !== 'sync') return null;
-      /* What a Shortcut or a script dropped in inbox/. */
-      return Inbox ? Inbox.ingest().then(function (made) {
+      if (!pulled || !Inbox) return null;
+      return Inbox.ingest().then(function (made) {
         if (!made.length) return null;
         made.forEach(function (e) { state.fresh.add(e.id); });
         notify(made.length === 1 ? 'saved 1 thing from your inbox' : 'saved ' + made.length + ' things from your inbox', 'ok', 4000);
-        sync.again = true;
+        if (!sync.again) sync.again = 'push';
         return reloadFromStore();
-      }).catch(function (err) { console.warn('[closet] inbox', err); }) : null;
+      }).catch(function (err) { console.warn('[closet] inbox', err); });
     }).then(function () {
-      if (kind !== 'sync') return null;
-      return loadNoteState(true);
+      if (pulled) return loadNoteState(true);
     }).then(function () {
-      /* The newest articles and notes, ready to read with no
-         connection. Not waited on: it can take a while and changes
-         nothing here. */
-      if (kind === 'sync' && Offline) Offline.warm(state.entries);
-      if (kind === 'sync') warmNotes();
+      if (pulled && Offline) Offline.warm(state.entries);
+      if (pulled) warmNotes();
     }).catch(function (err) {
-      sync.error = err;
+      if (sync.busy || kind !== 'auto') sync.error = err;
       console.warn('[closet] sync failed', err);
     }).then(function () {
+      sync.running = false;
       sync.busy = false;
       paintSync();
-      if (sync.again) { sync.again = false; return runSync('push'); }
+      var again = sync.again;
+      sync.again = '';
+      if (again) return runSync(again);
     });
   }
 
@@ -1164,14 +1178,14 @@
     if (target) openEntry(target, { fromHash: true });
   });
 
-  /* Back online: send whatever waited. */
-  window.addEventListener('online', function () { sync.error = null; if (state.signedIn) runSync('sync'); else paintSync(); });
+  /* Reconnect can flush the outbox without pulling an unchanged archive. */
+  window.addEventListener('online', function () { sync.error = null; if (state.signedIn) runSync('auto'); else paintSync(); });
   window.addEventListener('offline', paintSync);
 
   /* Coming back to the app after a while: catch up with CI. */
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible' || !state.signedIn) return;
-    if (!sync.last || Date.now() - sync.last > 5 * 60 * 1000) runSync('sync');
+    if (!sync.checked || Date.now() - sync.checked > 5 * 60 * 1000) runSync('auto');
   });
 
   /* ==============================================================
@@ -1953,7 +1967,7 @@
     }
 
     /* Signed in: what the repos hold now, both of them. */
-    if (state.signedIn) runSync('sync');
+    if (state.signedIn) runSync('auto');
   }
 
   /* What panels.js works through. */

@@ -157,8 +157,9 @@ to the note field. On small screens the text field comes first.
 
 ## Understand: the filing you don't do
 
-`.github/workflows/enrich.yml` runs `tools/enrich/` whenever `entries.json`
-changes, weekly (to re-check links), or by hand. It enriches every entry
+`.github/workflows/enrich.yml` runs `tools/enrich/` when archive or
+enrichment inputs change, or when started by hand. Scheduled vault checks
+skip enrichment when the archive inputs have already been processed. It enriches every entry
 behind `ENRICH_VERSION` and commits the result. The vault runs the same job
 by calling this workflow.
 
@@ -173,7 +174,7 @@ by calling this workflow.
 | | webp sizes at 640 and 1280 |
 | | `index/vectors.bin`: one embedding per entry, for "more like this" |
 | | full article text in `content/`, **private repos only** |
-| | weekly link check; unreachable links are marked dead |
+| | run enrichment manually to re-check links |
 
 **No API key is needed.** The defaults are rules and small local models.
 
@@ -398,8 +399,8 @@ Signed in, the canvas becomes your whole archive:
   private, or delete.
 - Edits are saved locally and pushed a moment later. The chip by the search
   box shows where things stand (synced, *n to sync*, offline, failed), and
-  clicking it syncs. Coming back to the tab after a few minutes pulls what
-  CI wrote meanwhile; coming back online pushes what waited.
+  clicking it syncs. Opening or returning to the canvas checks the branch heads
+  quietly. A changed head triggers a pull, and reconnecting sends queued edits.
 
 ### The console
 
@@ -540,7 +541,7 @@ Set `CLOSET_ROOT` when running migration against a copy. Add `--vault` to
 move private note bodies longer than 2 KiB into `notes/` in a private archive.
 
 Vault enrichment keeps one run active and coalesces pending pushes. The
-vault workflow can switch to a 15-minute schedule and manual runs. Set
+vault workflow can check for changes every 15 minutes and still allows manual runs. Set
 `CLOSET_ENRICH_SCHEDULE_ONLY=true` to make that switch manually, or set
 `CLOSET_ACTIONS_MONTHLY_CREDIT` to your monthly Actions compute allowance in
 USD and add the `CLOSET_BILLING_TOKEN` secret. The token needs billing read

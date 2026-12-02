@@ -64,10 +64,6 @@ on:
         required: false
       CLOSET_BILLING_TOKEN:
         required: false
-  schedule:
-    # Weekly: re-checks links for rot and retries anything unreachable.
-    - cron: '17 4 * * 0'
-
 concurrency:
   group: enrich-${{ github.repository }}
   cancel-in-progress: false
@@ -132,29 +128,36 @@ jobs:
         if: steps.budget.outputs.skip != 'true'
         with:
           ref: ${{ github.ref_name }}
-      - name: Skip a push already handled by the running enrichment
+      - name: Identify archive inputs
         id: work
-        if: steps.budget.outputs.skip != 'true'
-        env:
-          EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
+        if: steps.budget.outputs.skip != 'true' && github.event_name != 'workflow_dispatch'
         run: |
-          if [ "$EVENT" = push ] || [ "$SCHEDULE" = '7,22,37,52 * * * *' ]; then
-            if [ "$(git log -1 --format=%ae)" = '41898282+github-actions[bot]@users.noreply.github.com' ] &&
-               [ "$(git log -1 --format=%s)" = 'closet: enrich' ]; then
-              echo 'skip=true' >> "$GITHUB_OUTPUT"
-            fi
+          if [ "$(git log -1 --format=%ae)" = '41898282+github-actions[bot]@users.noreply.github.com' ] &&
+             [ "$(git log -1 --format=%s)" = 'closet: enrich' ]; then
+            echo 'skip=true' >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          key=$({ printf '%s\n' "$CLOSET_VISION" "$CLOSET_IMAGES"; git ls-tree HEAD -- entries.json entries inbox notes uploads content glossary.json lib tools/enrich .github/workflows/enrich.yml; } | git hash-object --stdin)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Check whether these inputs were already processed
+        id: processed
+        if: steps.work.outputs.key != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/enrich-done
+          key: closet-enrich-done-v1-${{ steps.work.outputs.key }}
+          lookup-only: true
 
       - name: Check out the code (vault runs only)
-        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && hashFiles('tools/enrich/index.mjs') == ''
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && steps.processed.outputs.cache-hit != 'true' && hashFiles('tools/enrich/index.mjs') == ''
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.code-repo || 'sudotman/closet' }}
           path: _closet
 
       - name: Locate code and data
-        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && steps.processed.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -170,7 +173,7 @@ jobs:
           echo "private repository: $private"
 
       - uses: actions/setup-node@v4
-        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && steps.processed.outputs.cache-hit != 'true'
         with:
           node-version: '22'
           cache: npm
@@ -181,7 +184,7 @@ jobs:
       # saves a cache that has CLIP in it, instead of forever restoring
       # the one saved without.
       - uses: actions/cache@v4
-        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && steps.processed.outputs.cache-hit != 'true'
         with:
           path: ${{ env.CODE }}/.cache
           key: closet-models-v3-${{ runner.os }}-vision-${{ env.CLOSET_VISION }}
@@ -189,7 +192,7 @@ jobs:
             closet-models-v3-${{ runner.os }}-
 
       - name: Install
-        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && steps.processed.outputs.cache-hit != 'true'
         working-directory: ${{ env.CODE }}/tools/enrich
         run: npm ci --no-audit --no-fund
 
@@ -197,13 +200,22 @@ jobs:
       # the console), start again from the new head rather than fail:
       # only stale entries are redone, so a retry is cheap.
       - name: Enrich and commit
-        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true'
+        id: enrich
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && steps.processed.outputs.cache-hit != 'true'
         env:
+          EVENT: ${{ github.event_name }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ALL: ${{ inputs.missing && '--missing-summaries' || inputs.all && '--all' || '' }}
         run: |
           git config user.name  'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          mark_processed() {
+            if [ "$EVENT" = workflow_dispatch ]; then return; fi
+            mkdir -p .cache
+            key=$({ printf '%s\n' "$CLOSET_VISION" "$CLOSET_IMAGES"; git ls-tree HEAD -- entries.json entries inbox notes uploads content glossary.json lib tools/enrich .github/workflows/enrich.yml; } | git hash-object --stdin)
+            printf '%s\n' "$key" > .cache/enrich-done
+            echo "key=$key" >> "$GITHUB_OUTPUT"
+          }
           for attempt in 1 2 3; do
             node "$CODE/tools/enrich/index.mjs" $ALL
             # Only what exists: a new vault has no uploads/ yet, and
@@ -215,10 +227,14 @@ jobs:
             git add -A -- $paths
             if git diff --cached --quiet; then
               echo "nothing to commit"
+              mark_processed
               exit 0
             fi
             git commit -q -m "closet: enrich" -m "Written by tools/enrich."
-            if git push; then exit 0; fi
+            if git push; then
+              mark_processed
+              exit 0
+            fi
             echo "branch moved; redoing on the new head"
             git fetch -q origin "$GITHUB_REF_NAME"
             git reset -q --hard "origin/$GITHUB_REF_NAME"
@@ -226,3 +242,10 @@ jobs:
             if [ "$ALL" = '--all' ]; then ALL=''; fi
           done
           exit 1
+
+      - name: Remember processed archive inputs
+        if: steps.enrich.outputs.key != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/enrich-done
+          key: closet-enrich-done-v1-${{ steps.enrich.outputs.key }}

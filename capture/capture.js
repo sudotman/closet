@@ -896,8 +896,8 @@
         }
         /* Catch up with whatever CI wrote since last time. */
         if (Vault.signedIn()) {
-          Vault.pull()
-            .then(function () { return paintRecent(); })
+          Vault.pull({ changedOnly: true })
+            .then(function (pulled) { if (pulled) return paintRecent(); })
             .then(function () { return paintStatus(); })
             .catch(function (err) { console.warn('[capture] pull failed', err); });
         }

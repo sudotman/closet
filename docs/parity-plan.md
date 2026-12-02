@@ -31,7 +31,7 @@ Built and running:
   private vault. Deletes are tombstones until pushed.
 - **Understanding, in CI:** kind detection, the local tagger (embedding
   neighbours vote; 85% precise), OCR, webp sizes, `index/vectors.bin`,
-  article text in the vault, a weekly dead-link check, and optionally CLIP.
+  article text in the vault, link checks on demand, and optionally CLIP.
 - **Claude, in CI** (with `ANTHROPIC_API_KEY`, `claude-haiku-5-5`):
   - **Summaries** for everything, notes and quotes included.
   - **Pictures:** a caption (used as alt text), the objects in them, readable
