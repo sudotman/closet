@@ -45,7 +45,11 @@
         "site": "youtube.com",
         "originalTitle": "Hanoi Hannah - GI!",
         "author": "Вахтанг Небридзе",
-        "category": "People & Blogs"
+        "category": "People & Blogs",
+        "summary": "A Hanoi Hannah broadcast aimed at American GIs, a wartime propaganda piece from the Vietnam era addressed to soldiers.",
+        "autoTags": [
+          "games"
+        ]
       }
     },
     {
@@ -175,7 +179,8 @@
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3
+        "enrichVersion": 3,
+        "summary": "Less is always more."
       }
     },
     {
@@ -268,7 +273,8 @@
         "enrichVersion": 3,
         "srcset": [
           640
-        ]
+        ],
+        "summary": "Argues that the slogan 'art is a weapon' was vulgarised over time into the idea that art must serve immediate political ends, and that this distorted critics, who began judging creative works mainly by their political ideology rather than their craft."
       }
     },
     {
@@ -487,7 +493,8 @@
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3
+        "enrichVersion": 3,
+        "summary": "Herzog calls for a holy war against the images people see every day on television, framing daily broadcast content as something to be opposed."
       }
     },
     {
@@ -525,7 +532,8 @@
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3
+        "enrichVersion": 3,
+        "summary": "Cites Article 51A(h) of the Indian Constitution, which sets out the fundamental duty to develop the scientific temper, humanism and the spirit of inquiry and reform."
       }
     },
     {
@@ -542,7 +550,8 @@
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3
+        "enrichVersion": 3,
+        "summary": "Suggests that if you think carefully about everything as idempotent, meaning repeating an action changes nothing further, anxiety will cease to exist."
       }
     },
     {
@@ -561,7 +570,8 @@
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3
+        "enrichVersion": 3,
+        "summary": "Mathematician Grigori Perelman says he is not interested in money or fame, does not want to be displayed like a zoo animal, and rejects being called a hero of mathematics."
       }
     },
     {
@@ -577,7 +587,8 @@
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3
+        "enrichVersion": 3,
+        "summary": "A note quoting Deng Xiaoping's remark that opening a window for fresh air means accepting some flies blowing in, a metaphor for the costs of economic opening."
       }
     },
     {
@@ -593,7 +604,8 @@
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-01T13:09:42Z",
-        "enrichVersion": 3
+        "enrichVersion": 3,
+        "summary": "A note quoting Deng Xiaoping's line that poverty is not socialism and that becoming rich is glorious, a statement of his market-reform stance."
       }
     },
     {
@@ -688,7 +700,8 @@
           "cyber"
         ],
         "enrichedAt": "2026-12-01T19:02:09Z",
-        "enrichVersion": 3
+        "enrichVersion": 3,
+        "summary": "Satyam Kashyap argues that the internet's free sharing of information breaks down whatever people hold sacred, using Clipping's song 'Nothing Is Safe' as a starting point. He points to Napster's effect on music as an example."
       }
     },
     {
