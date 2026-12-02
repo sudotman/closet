@@ -1109,6 +1109,7 @@ html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-b
 }
 .tile__flag--dead { background: rgba(200, 50, 31, 0.85); }
 .tile__flag--sugg { background: var(--accent-fill); color: var(--accent-ink); }
+.tile__flag--offline::before { content: '\2193\00a0'; }
 .tile__flag--dirty {
   width: 8px;
   height: 8px;
@@ -1120,7 +1121,10 @@ html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-b
 
 /* paper and plates are light enough that a dark pill shouts */
 .tile--paper .tile__flag--private,
-.tile--plate .tile__flag--private { color: var(--fg-3); background: var(--well); backdrop-filter: none; }
+.tile--plate .tile__flag--private,
+.tile--paper .tile__flag--offline,
+.tile--plate .tile__flag--offline,
+.tile--plate .tile__flag--hl { color: var(--fg-3); background: var(--well); backdrop-filter: none; }
 
 .tile.is-dead .tile__title,
 .tile.is-dead .tile__plate-title { text-decoration: line-through; text-decoration-color: var(--fg-4); }

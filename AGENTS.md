@@ -58,10 +58,10 @@ no package.json at the root. Only `tools/enrich/` has dependencies.
 
 | area | files | notes |
 |---|---|---|
-| save | `capture/`, `lib/capture.js`, `lib/enrich-local.js`, `bookmarklet/`, `extension/`, `sw.js` (share target) | every capture point builds entries through `lib/capture.js` |
+| save | `capture/`, `lib/capture.js`, `lib/enrich-local.js`, `bookmarklet/`, `extension/`, `sw.js` (share target) | every capture point builds entries through `lib/capture.js`. The extension also archives the article in the tab (`lib/article.js` + `lib/vendor/readability.js`) and marks highlights on saved pages (`extension/highlights.js`, optional permission) |
 | sync | `lib/store.js` (IndexedDB), `lib/vault.js` (two-repo push/pull), `admin/github.js` (API client) | shared by canvas, console, capture page and extension |
 | understand | `tools/enrich/` (`index.mjs`, `lib/{page,video,media,embed,tags,vision,ai}.mjs`), `.github/workflows/enrich.yml`, `glossary.json` | Node ESM, CI only, never in a browser |
-| find / revisit | `index.html`, `script.js`, `panels.js`, `lib/query.js`, `lib/similar.js`, `lib/private-media.js` | search is a scan; "more like this" reads `index/vectors.bin` |
+| find / revisit | `index.html`, `script.js`, `panels.js`, `lib/query.js`, `lib/similar.js`, `lib/private-media.js`, `lib/offline.js` | search is a scan; "more like this" reads `index/vectors.bin`; archived text is cached on the device by `lib/offline.js` |
 | render | `card.js`, `card.css`, `tokens.css`, `styles.css` | `card.js` is the **only** entry renderer: change cards there |
 | edit / publish | `admin/` | the console |
 | schema | `lib/schema.js` | kinds, field order, `ENRICH_VERSION`; shared by browser, scripts and CI |
@@ -90,6 +90,8 @@ no package.json at the root. Only `tools/enrich/` has dependencies.
 
 | when you change… | also |
 |---|---|
+| `lib/article.js` (the article → markdown converter) | it runs in CI (`tools/enrich/lib/page.mjs`) and in the page you save (the extension); keep it DOM-only, with no other globals |
+| `lib/vendor/readability.js` | the same version as `@mozilla/readability` in `tools/enrich/package.json`, copied unchanged under its header |
 | `lib/*`, `card.js`, `admin/github.js` | `node scripts/extension.mjs` to refresh `extension/vendor/` (written as pure ASCII for Safari). Never edit `vendor/` by hand. `--check` exits 1 if it's stale. It compares bytes, so on a Windows checkout (`core.autocrlf=true`) it can flag files that differ only in CRLF. |
 | files the canvas or capture page need offline | `PRECACHE` in `sw.js`, and bump `VERSION` there |
 | the entry shape | `lib/schema.js`, plus `scripts/migrate.mjs` (must stay idempotent), plus the README's *An entry* table |

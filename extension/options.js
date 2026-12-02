@@ -33,6 +33,28 @@
     if (!s.token) $('token').focus();
   });
 
+  /* The highlight marker: an optional permission to run on every
+     site, asked for here, on the click. background.js registers the
+     content script when the permission arrives. */
+  var ORIGINS = { origins: ['https://*/*', 'http://*/*'] };
+  if (ext.permissions && ext.permissions.contains) {
+    Promise.resolve(ext.permissions.contains(ORIGINS)).then(function (on) { $('marker').checked = !!on; });
+    $('marker').addEventListener('change', function () {
+      var want = $('marker').checked;
+      var ask = want ? ext.permissions.request(ORIGINS) : ext.permissions.remove(ORIGINS);
+      Promise.resolve(ask).then(function (ok) {
+        if (!ok) $('marker').checked = !want;
+        return ext.runtime.sendMessage({ type: 'marker' });
+      }).catch(function (err) {
+        $('marker').checked = !want;
+        $('markerHint').textContent = err.message;
+      });
+    });
+  } else {
+    $('marker').disabled = true;
+    $('markerHint').textContent = 'This browser cannot turn this on.';
+  }
+
   $('form').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var next = { publish: $('publish').checked };

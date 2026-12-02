@@ -147,6 +147,7 @@ body.options { padding: 40px 20px; }
 .result[data-kind="bad"] { color: var(--bad); }
 .options .foot .btn:last-child { margin-left: 0; }
 
+.marker { display: grid; gap: 4px; margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--line-lo); }
 .keys { margin-top: 34px; padding-top: 18px; border-top: 1px solid var(--line-lo); }
 .keys dl { margin: 10px 0 0; display: grid; gap: 8px; }
 .keys dl > div { display: flex; justify-content: space-between; gap: 16px; }

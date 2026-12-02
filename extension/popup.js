@@ -152,7 +152,10 @@
       $('tags').value = (entry.tags || []).join(', ');
       $('note').textContent = r.existing
         ? 'Already in your closet — saved ' + ago(entry.created) + '.'
-        : entry.type === 'quote' ? 'Saved the selection as a quote.' : '';
+        : entry.type === 'quote'
+          ? (r.page ? 'Saved the selection, and the page with it (private).'
+            : entry.of ? 'Saved the selection, filed under the page.' : 'Saved the selection as a quote.')
+          : '';
       $('note').hidden = !$('note').textContent;
       $('openBtn').href = s.canvas + '#' + encodeURIComponent(entry.id);
       paintVisibility();

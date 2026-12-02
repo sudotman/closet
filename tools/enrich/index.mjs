@@ -17,7 +17,9 @@
                           in content/. The workflow sets it only for
                           private repositories: republishing other
                           people's articles on a public site is not
-                          ours to do.
+                          ours to do. A copy the extension made at save
+                          time (derived.contentFrom: 'browser') is
+                          kept as it is; CI only copies its pictures.
      ANTHROPIC_API_KEY    optional; better tags and summaries
      CLOSET_VISION        "true" to look at images with CLIP
                           (lib/vision.mjs): photo / screenshot / meme /
@@ -49,6 +51,7 @@ const require = createRequire(import.meta.url);
 const Schema = require(join(CODE_ROOT, 'lib', 'schema.js'));
 require(join(CODE_ROOT, 'lib', 'blurhash.js'));
 const Local = require(join(CODE_ROOT, 'lib', 'enrich-local.js'));
+const Article = require(join(CODE_ROOT, 'lib', 'article.js'));
 
 const ROOT = dataRoot();
 const ENTRIES = join(ROOT, 'entries.json');
@@ -88,6 +91,13 @@ function guessedTitle(entry) {
 
 async function enrichLink(entry) {
   const d = entry.derived;
+  /* The extension archived the page as you saw it. That copy wins,
+     even when the fetch below is turned away (a login, a paywall, a
+     site that blocks bots); all CI adds is its pictures. */
+  if (ARCHIVE_TEXT && browserCopy(entry)) {
+    try { await browserPictures(entry); }
+    catch (err) { console.warn(`  ~ pictures of the browser copy: ${err.message}`); }
+  }
   const page = await readPage(entry.url);
 
   if (page.unreachable) {
@@ -111,30 +121,32 @@ async function enrichLink(entry) {
   if (page.author) d.author = page.author;
   if (page.lang) d.lang = page.lang;
   if (page.price) d.price = page.price;
-  if (page.words) d.words = page.words;
+  /* A browser copy counted the words of the page as you saw it; a
+     fetch that hit a paywall would count only the teaser. */
+  if (page.words && !browserCopy(entry)) d.words = page.words;
   if (page.summary && !d.summary) d.summary = clean(page.summary, 400);
   if (page.title && guessedTitle(entry)) entry.title = clean(page.title, 140);
   else if (page.title && clean(page.title, 140) !== entry.title) d.originalTitle = clean(page.title, 140);
 
-  if (ARCHIVE_TEXT && page.text && page.words > 200) {
+  if (ARCHIVE_TEXT && !browserCopy(entry) && page.text && page.words > 200) {
     const path = join(CONTENT, `${entry.id}.md`);
     const article = page.markdown
       ? await archiveImages(entry, page.markdown, page.images || [])
       : { text: page.text, images: 0 };
-    const body = [
-      `# ${entry.title || page.title || entry.id}`,
-      '',
-      `> Archived from ${page.canonical} on ${nowIso().slice(0, 10)}`,
-      page.author ? `> by ${page.author}` : '',
-      '',
-      article.text
-    ].join('\n');
+    const body = Article.fileText({
+      title: entry.title || page.title || entry.id,
+      url: page.canonical,
+      date: nowIso(),
+      author: page.author,
+      text: article.text
+    });
     d.contentImages = article.images;
     if (!DRY) {
       await mkdir(CONTENT, { recursive: true });
-      await writeFile(path, body + '\n');
+      await writeFile(path, body);
     }
     d.content = rel(path);
+    delete d.contentFrom;
   }
 
   /* Hero image and favicon only for the card that draws them. */
@@ -154,6 +166,28 @@ async function enrichLink(entry) {
     }
   }
   return page;
+}
+
+/* A copy of the article the extension made at save time, committed
+   with the entry. A fetch never overwrites it. */
+function browserCopy(entry) {
+  const d = entry.derived || {};
+  return d.contentFrom === 'browser' && !!d.content &&
+    existsSync(join(ROOT, String(d.content).replace(/^\//, '')));
+}
+
+/* A browser copy still points at the original site's pictures. Copy
+   them under uploads/content/<id>/ once (contentImages records it),
+   as for an article CI fetched itself. */
+async function browserPictures(entry) {
+  const d = entry.derived;
+  if (d.contentImages != null) return;
+  const path = join(ROOT, d.content.replace(/^\//, ''));
+  const text = await readFile(path, 'utf8');
+  const urls = Article.remoteImages(text);
+  const article = urls.length ? await archiveImages(entry, text, urls) : { text, images: 0 };
+  d.contentImages = article.images;
+  if (!DRY && article.text !== text) await writeFile(path, article.text.replace(/\n*$/, '\n'));
 }
 
 /* Copy over only what was actually measured. */
@@ -381,6 +415,8 @@ async function main() {
   /* Articles archived before pictures were kept: fetch them once more
      for their pictures (contentImages records that it happened). */
   const textOnly = (e) => ARCHIVE_TEXT && e.derived && e.derived.content && e.derived.contentImages == null;
+  /* (A browser copy lands with contentImages unset too, so the same
+     check brings its pictures home.) */
   /* Article cards whose picture predates the hero rule (no heroFrom):
      look once more, so a site's logo gives way to the article's own. */
   const oldHero = (e) => e.type === 'article' && e.derived && isLocal(e.derived.hero) && e.derived.heroFrom == null;

@@ -14,7 +14,7 @@
 
 importScripts('./lib/store.js');
 
-var VERSION = 'closet-v4';
+var VERSION = 'closet-v5';
 var SHELL = VERSION + '-shell';
 var MEDIA = VERSION + '-media';
 /* Private images fetched through the GitHub API by the page itself
@@ -49,6 +49,7 @@ var PRECACHE = [
   at('lib/query.js'),
   at('lib/similar.js'),
   at('lib/private-media.js'),
+  at('lib/offline.js'),
   at('panels.js'),
   at('admin/github.js'),
   at('entries.json'),

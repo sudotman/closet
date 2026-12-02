@@ -9,7 +9,8 @@ Nothing is published to any store.
 | toolbar button · <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd> | saves the page, then lets you fix the title, add tags, publish, or undo |
 | <kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd> | saves quietly; the badge shows `+` saved, `=` already there, `!` failed |
 | right-click | save the page, a link, an image, or the selected text (as a quote) |
-| select text, then the button | saves the selection as a quote |
+| select text, then the button | saves the selection as a quote, filed under its page |
+| **highlight** on a page you saved | saves the selection as a quote (needs the marker, below) |
 
 Saves are **private** unless you tick "publish new saves by default" in the
 options, or flip them in the popup. A page you already saved is recognised
@@ -19,6 +20,30 @@ and shown instead of being saved twice. Tracking parameters (`utm_*`,
 It uses the site's own code (`lib/capture.js`, `lib/vault.js`), so a save
 lands exactly as one from the capture page would: in the vault, and on the
 site if published, merged entry by entry. CI enriches it a minute later.
+
+**Articles.** With a vault set, saving a page also reads its article in the
+tab with Readability (`vendor/readability.js`, `vendor/article.js`), as you
+see it: logged in, past the paywall, after its scripts ran. The text goes
+to the vault as `content/<id>.md` in the same commit as the entry, never to
+the public site. The popup doesn't wait for it; a push waits up to four
+seconds. Pages the browser won't let extensions read (stores, settings,
+some PDFs) fall back to CI's fetch.
+
+**Highlights.** A quote's address points at the passage
+(`#:~:text=start,end`), so opening it scrolls there and marks it. It is
+filed under the page it came from (`of`); a page you haven't saved is
+saved too, privately.
+
+**The marker** (off by default). Tick *mark my highlights on pages i saved*
+in the options and the browser asks for permission to run on every site.
+On a page you saved, your highlights are marked where they stand (the CSS
+Custom Highlight API: Chrome 105+, Safari 17.2+, Firefox 140+; nothing in
+the page is changed) and selecting text shows a **highlight** button. The
+check happens against the extension's own copy of the archive; no address
+leaves the browser. Untick it to give the permission back.
+
+The popup pulls a fresh copy of the archive when the one it has is more
+than an hour old, so tags you added elsewhere are suggested.
 
 ## Setup (every browser)
 
@@ -121,10 +146,11 @@ node scripts/extension.mjs --check  # exits 1 if vendor/ is stale
 | file | |
 |---|---|
 | `manifest.json` | Manifest V3; a service worker in Chrome and Safari, background scripts in Firefox |
-| `background.js` | reads the page, builds the entry, saves, pushes; the menus and shortcuts |
+| `background.js` | reads the page and its article, builds the entry, saves, pushes; the menus and shortcuts; registers the marker |
+| `highlights.js` · `highlights.css` | the marker: your highlights on pages you saved, and the highlight button |
 | `settings.js` | settings in extension storage, handed to `lib/vault.js` |
 | `popup.*` · `options.*` · `ui.css` | the two pages |
-| `vendor/` | copies of the site's shared code — don't edit here |
+| `vendor/` | copies of the site's shared code, Readability included — don't edit here |
 
 The token lives in the extension's own storage and is sent only to
 api.github.com. Anything that can run code inside the extension could read

@@ -9,8 +9,14 @@
      lib/store.js     this extension's outbox (its own IndexedDB)
 
    Ways in: the toolbar button (opens popup.html, which calls `save`),
-   Alt+Shift+S (the same), Alt+Shift+D (save quietly), and the
-   right-click menu on a page, a link, an image or a selection.
+   Alt+Shift+S (the same), Alt+Shift+D (save quietly), the
+   right-click menu on a page, a link, an image or a selection, and
+   the highlight button highlights.js shows on pages you saved.
+
+   Saving a page with a vault set also archives the article as you
+   see it, logged in and rendered: vendor/readability.js and
+   vendor/article.js run in the tab, and the text is committed as
+   content/<id>.md, to the vault only, in the same push as the entry.
    ------------------------------------------------------------------ */
 'use strict';
 
@@ -31,19 +37,28 @@ var Capture = self.ClosetCapture;
 var Settings = self.ClosetSettings;
 
 var PULL_EVERY = 6 * 3600 * 1000;
+/* Opening the popup pulls a copy older than this, so tags added
+   elsewhere show up as suggestions sooner. */
+var PULL_ON_OPEN = 3600 * 1000;
+/* How long a save holds its push for the article to be read, so both
+   go in one commit. The entry is saved before this starts. */
+var ARTICLE_WAIT = 4000;
+var MAX_ARTICLE = 1500000;   /* characters; beyond this, CI's fetch is the copy */
 
 /* ==================================================================
    reading the page
    ================================================================== */
 
-/* Tracking parameters say nothing about what was saved. */
+/* Tracking parameters say nothing about what was saved. Nor does a
+   text fragment the page was opened with (a highlight's own is added
+   back by Capture.fromSelection, pointing at the new passage). */
 function cleanUrl(raw) {
   try {
     var u = new URL(raw);
     Array.from(u.searchParams.keys()).forEach(function (k) {
       if (/^(utm_|fbclid$|gclid$|mc_|igshid$|ref_src$|si$)/i.test(k)) u.searchParams.delete(k);
     });
-    u.hash = /^#:~:text=/.test(u.hash) ? '' : u.hash;
+    u.hash = u.hash.split(':~:')[0].replace(/^#$/, '');
     return u.toString();
   } catch (e) { return raw; }
 }
@@ -74,6 +89,89 @@ function pageInfo(tab) {
   }).catch(function () { return base; });
 }
 
+/* The article in the tab, read by Readability as the page stands
+   now: { file, words, images } (file is content/<id>.md's text), or
+   null when there is no article or the page will not let us in. */
+function pageArticle(tabId, meta) {
+  var target = { tabId: tabId };
+  return ext.scripting.executeScript({
+    target: target,
+    files: ['vendor/readability.js', 'vendor/article.js']
+  }).then(function () {
+    return ext.scripting.executeScript({
+      target: target,
+      args: [meta],
+      func: function (meta) {
+        /* Runs in the page, next to the two files above. Readability
+           takes the document apart, so it gets a copy. */
+        if (typeof Readability !== 'function' || !self.ClosetArticle) return null;
+        var A = self.ClosetArticle;
+        var art = new Readability(document.cloneNode(true), { serializer: function (el) { return el; } }).parse();
+        if (!art || !art.content) return null;
+        var words = A.countWords(art.textContent);
+        if (words <= 200) return null;
+        var md = A.markdown(art.content, location.href);
+        return {
+          words: words,
+          images: md.images.length,
+          file: A.fileText({
+            title: meta.title || art.title || meta.id,
+            url: meta.url,
+            date: meta.date,
+            author: A.clean(art.byline || '', 120),
+            text: md.text
+          })
+        };
+      }
+    });
+  }).then(function (res) {
+    var got = res && res[0] && res[0].result;
+    return got && got.file && got.file.length <= MAX_ARTICLE ? got : null;
+  }).catch(function (err) {
+    console.warn('[closet] article not read', err);
+    return null;
+  });
+}
+
+/* Read the page's article into a saved entry: the text staged in the
+   outbox beside it, the entry pointed at it. Only with a vault: an
+   archived copy of someone else's article never goes to the public
+   site, published entry or not (lib/vault.js sends it to the vault
+   alone). Resolves when done or given up; never rejects. */
+function archiveArticle(entry, tabId, settings) {
+  if (!settings.vault || !tabId || !/^(article|link)$/.test(entry.type) || !/^https?:/i.test(entry.url || '')) {
+    return Promise.resolve(null);
+  }
+  var path = 'content/' + entry.id + '.md';
+  var read = pageArticle(tabId, { id: entry.id, title: entry.title, url: entry.url, date: entry.created });
+  var timeout = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, ARTICLE_WAIT); });
+  return Promise.race([read, timeout]).then(function (got) {
+    if (!got) return null;
+    return Store.blobs.put({
+      path: path,
+      blob: new Blob([got.file], { type: 'text/markdown' }),
+      mime: 'text/markdown',
+      size: got.file.length
+    }).then(function () {
+      /* The entry as it is now: the popup may have changed it. */
+      return serial(function () {
+        return Store.entries.get(entry.id).then(function (held) {
+          if (!held || held.__deleted) return null;
+          held.derived = held.derived || {};
+          held.derived.content = '/' + path;
+          held.derived.contentFrom = 'browser';
+          held.derived.words = got.words;
+          held.__dirty = true;
+          return Store.entries.put(held).then(function () { return held; });
+        });
+      });
+    });
+  }).catch(function (err) {
+    console.warn('[closet] article not archived', err);
+    return null;
+  });
+}
+
 /* ==================================================================
    building and saving an entry
    ================================================================== */
@@ -102,6 +200,7 @@ function build(kind, info, click, settings) {
   var entry;
 
   if (kind === 'selection') {
+    opts.fragment = true;
     entry = Capture.fromSelection({ text: info.selection, url: cleanUrl(info.url), title: info.title }, opts);
   } else if (kind === 'link') {
     entry = Capture.fromUrl(cleanUrl(click.linkUrl), Object.assign({ title: click.linkText || '' }, opts));
@@ -122,18 +221,50 @@ function build(kind, info, click, settings) {
   return visibility(entry, settings);
 }
 
-/* Save, or find what is already there. Returns { entry, existing }. */
-function save(kind, tab, click) {
+/* A highlight is filed under the page it came from (`of`). When the
+   page is not saved yet it is saved too, privately whatever the
+   publish setting: you kept a passage, not necessarily the page.
+   Resolves to the page entry if one was made here. */
+function homeFor(quote, info, settings) {
+  return Capture.linkHighlight(quote).then(function (page) {
+    if (page || !/^https?:/i.test(info.url || '')) return null;
+    var made = Capture.fromUrl(cleanUrl(info.url), { source: 'extension', title: info.title, text: info.description });
+    if (!made) return null;
+    made.public = false;
+    quote.of = made.id;
+    return made;
+  });
+}
+
+/* Save, or find what is already there. Returns { entry, existing,
+   page }. `given` stands in for reading the tab (the highlight
+   button, which already knows the text). */
+function save(kind, tab, click, given) {
   return Settings.apply().then(function (settings) {
-    return pageInfo(tab).then(function (info) {
+    return (given ? Promise.resolve(Object.assign({ description: '' }, given)) : pageInfo(tab)).then(function (info) {
       if (kind === 'page' && info.selection) kind = 'selection';
       var key = kind === 'link' ? click.linkUrl : kind === 'image' ? click.srcUrl : kind === 'page' ? info.url : null;
       return existing(key).then(function (found) {
         if (found) return { entry: found, existing: true };
         var entry = build(kind, info, click || {}, settings);
-        return Capture.save([entry], []).then(function () {
-          schedulePush();
-          return { entry: entry, existing: false };
+        var home = kind === 'selection' ? homeFor(entry, info, settings) : Promise.resolve(null);
+        return home.then(function (page) {
+          var batch = page ? [page, entry] : [entry];
+          return Capture.save(batch, []).then(function () {
+            pageIndex = null;
+            /* The page you are on, as an article. Not waited on: the
+               save is done. The push waits for it instead, so text
+               and entry land in one commit. A link or a picture you
+               right-clicked is not this page. */
+            var article = kind === 'page' ? entry : page;
+            if (article && settings.vault) {
+              var job = archiveArticle(article, tab && tab.id, settings);
+              reading.add(job);
+              job.then(function () { reading.delete(job); });
+            }
+            schedulePush();
+            return { entry: entry, existing: false, page: page };
+          });
         });
       });
     });
@@ -145,6 +276,10 @@ function save(kind, tab, click) {
    ================================================================== */
 
 var sync = { busy: false, again: false, timer: null, error: null, at: null, pushed: 0 };
+/* Articles still being read off their tab (archiveArticle). A push
+   waits for them, at most ARTICLE_WAIT, so a quick edit in the popup
+   does not send the entry ahead of its text. */
+var reading = new Set();
 
 function schedulePush(delay) {
   clearTimeout(sync.timer);
@@ -155,7 +290,9 @@ function runPush() {
   if (sync.busy) { sync.again = true; return Promise.resolve(); }
   sync.busy = true;
   sync.error = null;
-  return Settings.apply().then(function (s) {
+  return Promise.all(Array.from(reading)).then(function () {
+    return Settings.apply();
+  }).then(function (s) {
     if (!s.token) throw new Error('Add a GitHub token in the extension\u2019s options.');
     return Vault.push();
   }).then(function (r) {
@@ -176,12 +313,12 @@ function runPush() {
 
 /* Keep a recent copy of the whole archive here: it is what spots a
    page you already saved, and where the tag list comes from. */
-function maybePull(force) {
+function maybePull(force, maxAge) {
   return Store.meta.get('pulledAt').then(function (at) {
-    if (!force && at && Date.now() - Date.parse(at) < PULL_EVERY) return;
+    if (!force && at && Date.now() - Date.parse(at) < (maxAge || PULL_EVERY)) return;
     return Settings.apply().then(function (s) {
       if (!s.token) return;
-      return Vault.pull();
+      return Vault.pull().then(function () { pageIndex = null; });
     });
   }).catch(function (err) { console.warn('[closet] pull failed', err); });
 }
@@ -261,15 +398,28 @@ ext.commands.onCommand.addListener(function (command, tab) {
 
 /* ---------------- the popup and the options page ---------------- */
 
+/* Read-modify-writes of one entry, one at a time: the popup's edits
+   and the article landing a moment after a save would otherwise each
+   write back a copy without the other's change. */
+var writes = Promise.resolve();
+function serial(fn) {
+  var next = writes.then(fn, fn);
+  writes = next.catch(function () {});
+  return next;
+}
+
 function update(id, patch) {
-  return Store.entries.get(id).then(function (entry) {
-    if (!entry) throw new Error('That entry is gone.');
-    if ('title' in patch) entry.title = String(patch.title || '').trim() || entry.title;
-    if ('tags' in patch) entry.tags = Capture.normaliseTags(patch.tags || []);
-    if ('public' in patch) { if (patch.public) delete entry.public; else entry.public = false; }
-    return Vault.touch(entry).then(function () {
-      schedulePush(900);
-      return { entry: entry };
+  return serial(function () {
+    return Store.entries.get(id).then(function (entry) {
+      if (!entry) throw new Error('That entry is gone.');
+      if ('title' in patch) entry.title = String(patch.title || '').trim() || entry.title;
+      if ('tags' in patch) entry.tags = Capture.normaliseTags(patch.tags || []);
+      if ('public' in patch) { if (patch.public) delete entry.public; else entry.public = false; }
+      return Vault.touch(entry).then(function () {
+        pageIndex = null;
+        schedulePush(900);
+        return { entry: entry };
+      });
     });
   });
 }
@@ -284,6 +434,83 @@ function knownTags() {
     return Object.keys(n).sort(function (a, b) { return n[b] - n[a] || a.localeCompare(b); });
   });
 }
+
+/* ---------------- highlights on the page ----------------
+   highlights.js asks, on every page it runs on, whether you saved it
+   and what you highlighted there. The answer comes from this
+   browser's copy of the archive; nothing leaves the browser. The
+   index is rebuilt after anything changes it. */
+
+var pageIndex = null;   /* Promise<{ pages: Map(key → entry), quotes: Map(key → [quote]) }> */
+
+function pagesNow() {
+  if (pageIndex) return pageIndex;
+  pageIndex = Store.entries.all().then(function (all) {
+    var pages = new Map();
+    var quotes = new Map();
+    var byId = new Map(all.map(function (e) { return [e.id, e]; }));
+    all.forEach(function (e) {
+      if (e.__deleted) return;
+      if (e.type === 'quote') {
+        /* Filed under its page, or wherever it was lifted from. */
+        var home = e.of && byId.get(e.of);
+        var k = Schema.pageKey((home && home.url) || e.url);
+        if (!k) return;
+        if (!quotes.has(k)) quotes.set(k, []);
+        quotes.get(k).push(e);
+        return;
+      }
+      var pk = Schema.pageKey(e.url);
+      if (pk && !pages.has(pk)) pages.set(pk, e);
+    });
+    return { pages: pages, quotes: quotes };
+  });
+  pageIndex.catch(function () { pageIndex = null; });
+  return pageIndex;
+}
+
+function pageHighlights(url) {
+  var k = Schema.pageKey(url);
+  if (!k) return Promise.resolve({ saved: false, quotes: [] });
+  return pagesNow().then(function (ix) {
+    return {
+      saved: ix.pages.has(k),
+      quotes: (ix.quotes.get(k) || []).map(function (q) { return q.text || ''; }).filter(Boolean)
+    };
+  });
+}
+
+/* The content script runs on every site, so it is off until you turn
+   it on in the options (an optional permission), and registered
+   here, not in the manifest. */
+var MARKER_ORIGINS = ['https://*/*', 'http://*/*'];
+var MARKER = {
+  id: 'closet-highlights',
+  matches: MARKER_ORIGINS,
+  js: ['highlights.js'],
+  css: ['highlights.css'],
+  runAt: 'document_idle'
+};
+
+function syncMarker() {
+  if (!ext.permissions || !ext.scripting.registerContentScripts) return Promise.resolve({ marker: false });
+  return Promise.resolve(ext.permissions.contains({ origins: MARKER_ORIGINS })).then(function (granted) {
+    return Promise.resolve(ext.scripting.getRegisteredContentScripts({ ids: [MARKER.id] })).then(function (have) {
+      var on = !!(have && have.length);
+      if (granted && !on) return ext.scripting.registerContentScripts([MARKER]);
+      if (!granted && on) return ext.scripting.unregisterContentScripts({ ids: [MARKER.id] });
+    }).then(function () { return { marker: granted }; });
+  }).catch(function (err) {
+    console.warn('[closet] highlight marker', err);
+    return { marker: false, error: err.message };
+  });
+}
+
+if (ext.permissions && ext.permissions.onAdded) {
+  ext.permissions.onAdded.addListener(function () { syncMarker(); });
+  ext.permissions.onRemoved.addListener(function () { syncMarker(); });
+}
+syncMarker();
 
 /* Options: check the token reaches both repos, the vault is private,
    and take a first copy of the archive. */
@@ -309,19 +536,48 @@ var HANDLERS = {
   remove: function (m) {
     return Store.entries.get(m.id).then(function (e) {
       if (!e) return {};
-      return Vault.remove(e).then(function () { schedulePush(200); return {}; });
+      return Vault.remove(e).then(function () { pageIndex = null; schedulePush(200); return {}; });
     });
   },
   status: function () { return status(); },
-  tags: function () { return knownTags().then(function (t) { return { tags: t }; }); },
+  /* The popup's tag suggestions: from a copy at most an hour old,
+     unless the pull takes long, when the copy here will do. */
+  tags: function () {
+    var pulled = maybePull(false, PULL_ON_OPEN);
+    var enough = new Promise(function (resolve) { setTimeout(resolve, 2500); });
+    return Promise.race([pulled, enough]).then(knownTags).then(function (t) { return { tags: t }; });
+  },
+  'page-highlights': function (m, sender) {
+    return pageHighlights((sender && sender.tab && sender.tab.url) || m.url);
+  },
+  /* The highlight button on a saved page: the text comes with it. */
+  'highlight-add': function (m, sender) {
+    var tab = sender && sender.tab;
+    if (!tab) throw new Error('No tab.');
+    var text = String(m.text || '').trim();
+    if (!text) throw new Error('Nothing selected.');
+    return save('selection', tab, {}, { url: tab.url || m.url, title: m.title || tab.title || '', selection: text })
+      .then(function (r) { return { id: r.entry.id }; });
+  },
+  marker: function () { return syncMarker(); },
   sync: function () { return runPush().then(function () { return maybePull(true); }).then(status); },
   verify: function () { return verify(); }
 };
 
+/* What highlights.js, running inside web pages, may ask for. The
+   popup and the options page are the extension's own pages. */
+var FROM_PAGES = { 'page-highlights': 1, 'highlight-add': 1 };
+
+function ownPage(sender) {
+  var base = ext.runtime.getURL('');
+  return !!sender && !!sender.url && sender.url.indexOf(base) === 0;
+}
+
 ext.runtime.onMessage.addListener(function (msg, sender, reply) {
   var fn = msg && HANDLERS[msg.type];
   if (!fn) return false;
-  Promise.resolve().then(function () { return fn(msg); }).then(function (r) {
+  if (!ownPage(sender) && !FROM_PAGES[msg.type]) return false;
+  Promise.resolve().then(function () { return fn(msg, sender); }).then(function (r) {
     reply(Object.assign({ ok: true }, r || {}));
   }, function (err) {
     reply({ ok: false, error: (err && err.message) || String(err) });

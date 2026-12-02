@@ -25,6 +25,7 @@
   var Similar = window.ClosetSimilar;
   var Store = window.ClosetStore;
   var Vault = window.ClosetVault;
+  var Offline = window.ClosetOffline;
   var Capture = window.ClosetCapture;
   var Panels = function () { return window.ClosetPanels || null; };
 
@@ -65,6 +66,7 @@
 
   var state = {
     entries: [],          // every entry, in archive order
+    highlights: new Map(),  // page id → its highlights (Schema.highlights)
     visible: [],          // what the wall shows, in the order shown
     view: 'grid',
     sort: 'newest',
@@ -132,7 +134,18 @@
   }
 
   function signature(e) {
-    return JSON.stringify(Schema.compact(e)) + (e.__dirty ? '*' : '') + (state.signedIn ? 's' : '');
+    return JSON.stringify(Schema.compact(e)) + (e.__dirty ? '*' : '') + (state.signedIn ? 's' : '') +
+      '|' + highlightCount(e) + (readableOffline(e) ? 'o' : '');
+  }
+
+  function highlightCount(e) {
+    var list = state.highlights.get(e.id);
+    return list ? list.length : 0;
+  }
+
+  /* Only worth saying to someone who could read it at all. */
+  function readableOffline(e) {
+    return !!(state.signedIn && Offline && Offline.has(e));
   }
 
   /* The tile (or row) for an entry: the same element every time,
@@ -146,7 +159,10 @@
     }
     if (!held[which]) {
       var node = which === 'tile'
-        ? Card.createTile(entry, { suggestions: state.signedIn, showPrivate: state.signedIn })
+        ? Card.createTile(entry, {
+          suggestions: state.signedIn, showPrivate: state.signedIn,
+          highlights: highlightCount(entry), offline: readableOffline(entry)
+        })
         : Card.createRow(entry, {});
       node.dataset.uid = entry.__uid;
       node.tabIndex = -1;
@@ -929,6 +945,10 @@
       sync.last = Date.now();
       if (kind === 'sync' && Similar) Similar.reset();
       return reloadFromStore();
+    }).then(function () {
+      /* The newest articles, ready to read with no connection. Not
+         waited on: it can take a while and changes nothing here. */
+      if (kind === 'sync' && Offline) Offline.warm(state.entries);
     }).catch(function (err) {
       sync.error = err;
       console.warn('[closet] sync failed', err);
@@ -1410,6 +1430,7 @@
     var live = new Set(next.map(function (e) { return e.__uid; }));
     wall.els.forEach(function (_, uid) { if (!live.has(uid)) wall.els.delete(uid); });
     state.entries = next;
+    state.highlights = Schema.highlights(next);
   }
 
   function reloadFromStore() {
@@ -1489,6 +1510,17 @@
       });
     }
 
+    /* Which archived articles this device already holds; their tiles
+       say so. */
+    if (state.signedIn && Offline) {
+      var offlineTimer = null;
+      Offline.onChange(function () {
+        clearTimeout(offlineTimer);
+        offlineTimer = setTimeout(function () { refresh({ keepScroll: true }); }, 400);
+      });
+      Offline.ready();
+    }
+
     /* Signed in: what the repos hold now, both of them. */
     if (state.signedIn) runSync('sync');
   }
@@ -1513,6 +1545,15 @@
     sync: function () { return runSync('sync'); },
     syncState: syncState,
     repaintChips: function () { paintChips(); paintMeta(); },
+    highlights: function (id) { return state.highlights.get(id) || []; },
+    /* The page a highlight belongs to, if it is saved. */
+    pageOf: function (quote) {
+      var found = null;
+      state.highlights.forEach(function (list, id) {
+        if (!found && list.some(function (q) { return q.id === quote.id; })) found = id;
+      });
+      return found ? state.entries.find(function (e) { return e.id === found; }) || null : null;
+    },
     match: function (q) { return Query.run(q, state.entries, { similar: similarMap }).entries; },
     knownTags: function () { return Array.from(state.tagCounts.keys()).sort(); }
   };

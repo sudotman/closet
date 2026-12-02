@@ -102,8 +102,20 @@ python -m http.server 4000      # http://localhost:4000 · console at /admin/
 | **anywhere else** | `/capture/`: paste or drop a url, text, image, video or PDF, or just type |
 
 There is no type picker. closet decides what you gave it. Selected text
-becomes a quote with the page's address. A page you've already saved is
-recognised and shown, not saved twice. Tracking parameters (`utm_*`,
+becomes a quote whose address points at the passage (a text fragment,
+`#:~:text=…`), filed under the page it came from. From the extension, a
+page you haven't saved is saved with it, privately. A page you've already
+saved is recognised and shown, not saved twice.
+
+**The extension keeps the article as you see it.** With a vault set, saving
+a page also runs Readability in the tab, logged in and fully rendered, and
+commits the text as `content/<id>.md` to the vault, in the same push as the
+entry. Paywalled pages, pages behind a login and sites that turn bots away
+are kept too. CI's own fetch is the fallback for everything else, and never
+overwrites a copy your browser made; it only brings that copy's pictures
+home. Turn on *mark my highlights on pages i saved* in the extension's
+options and your highlights show where they stand when you come back to a
+page, with a **highlight** button for adding more. Tracking parameters (`utm_*`,
 `fbclid`…) are stripped from urls.
 
 **Everything is private** unless you flip "publish" (per save, or as the
@@ -315,11 +327,11 @@ leading `-`:
 | | |
 |---|---|
 | `"two words"` · `-word` | exact phrase · must not appear |
-| `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested` |
+| `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested`, or `highlight` (a quote filed under a saved page) |
 | `tag:cyber` · `-tag:work` · `tag:cyb*` | your tags |
 | `site:youtube.com` | where it links, subdomains included |
 | `before:2025` · `after:2024-06` · `on:2025-03-14` · `after:30d` | when it was saved (`after:` includes the period named) |
-| `has:ocr` | `ocr summary text url image tags suggestions content palette author objects caption` |
+| `has:ocr` | `ocr summary text url image tags suggestions content palette author objects caption highlights` |
 | `object:goat` · `object:chair*` | something Claude saw in a picture (plurals work) |
 | `color:#c04` · `color:teal` | near the picture's palette. Colour names cover a region of colour. |
 | `like:<id>` | more like this. **≈ more like this** in an open entry does the same. |
@@ -347,9 +359,16 @@ Without a vault they stay in the browser.
   time, the ones you've seen least recently first. Keep one with
   <kbd>→</kbd>, open it with <kbd>⏎</kbd>, or delete it with <kbd>⌫</kbd>.
   What you've "seen" is kept in the browser, not in git.
-- **The reader:** open an article and the text CI archived is right there
-  under it. It works for vault entries only, because public repos never
-  archive someone else's article.
+- **The reader:** open an article and its archived text is right there
+  under it, pictures included, with your highlights listed at the top and
+  marked in the text. It works for vault entries only, because public
+  repos never archive someone else's article.
+- **Offline:** an article you open is kept on the device, and after each
+  sync the 20 newest are fetched ahead of time. Their tiles say
+  *offline*, and they open with no connection.
+- **Highlights:** a page's tile counts its highlights, and its detail view
+  lists them; a highlight's says which page it came from. The ↗ beside
+  each opens the page scrolled to the passage.
 - **Dead links** are struck through and badged *dead link*. `is:dead`
   finds them all.
 
@@ -462,11 +481,12 @@ bring the entry back. A new vault starts as a copy of the site's
 | `id` | a stable slug, used by `#deep-links`. Generated if absent. |
 | `title` | the small label above the content |
 | `tags` · `dismissedTags` | your tags · suggestions you turned down |
+| `of` | a highlight's page: the id of the entry it was lifted from. Older quotes are matched to their page by address instead. |
 | per type | image: `src`, `alt` · text: `text` · link/article: `url`, `linkText` · text_link/quote: `text`, `url`, `linkText` · youtube: `youtubeId` · pdf/video: `src` |
 | `public` | only ever `false`, and only in the vault. Absent means published. |
 | `created` · `updated` | when it was saved · when a person last edited it |
 | `source` | where it came from: `capture` · `share` · `bookmarklet` |
-| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `srcset`, `dead`, `content`, `visionAt`, … Fields appear only when they have a value. |
+| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `visionAt`, … Fields appear only when they have a value. |
 
 Alongside it are `uploads/` (files, plus generated `@640`/`@1280` webp
 sizes), `index/` (embeddings), `content/` (article text as markdown, vault
@@ -485,7 +505,7 @@ only), `spaces.json` (vault only) and `glossary.json`.
 | `admin/` | the console. `admin/github.js` is the GitHub client everything shares. |
 | `bookmarklet/` | the bookmarklet and the iOS Shortcut recipe |
 | `extension/` | the browser extension ([its README](extension/README.md)) |
-| `lib/` | shared modules: `schema`, `store`, `vault`, `capture`, `enrich-local`, `query`, `similar`, `private-media`, `blurhash` |
+| `lib/` | shared modules: `schema`, `store`, `vault`, `capture`, `enrich-local`, `query`, `similar`, `private-media`, `offline`, `article`, `blurhash`, and `vendor/readability.js` (Mozilla Readability, for the extension) |
 | `tools/enrich/` | the enrichment pipeline. It runs in CI, never in a browser. |
 | `scripts/` | `migrate.mjs` · `icons.mjs` · `extension.mjs` |
 | `sw.js` · `manifest.webmanifest` | offline, installable, share target |
@@ -516,5 +536,5 @@ Bump `ENRICH_VERSION` in `lib/schema.js` to make CI redo every entry.
 | **Published entries are enriched twice**, once in each repo. | It costs only Actions minutes, and a run takes a few minutes at most. |
 | **One `entries.json` per repo.** | At ~600 bytes an entry, it's fine until about 5,000 entries. |
 
-What's next, and why: [docs/tbd.md](docs/tbd.md) (offline article copies,
-highlights, faster iOS saves) and [docs/parity-plan.md](docs/parity-plan.md).
+What's next, and why: [docs/parity-plan.md](docs/parity-plan.md), with
+design notes in [docs/tbd.md](docs/tbd.md).

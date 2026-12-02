@@ -97,12 +97,46 @@
 
   /* ---------------- a quote lifted off a page ---------------- */
 
+  /* A text fragment for a passage (#:~:text=start,end): opening the
+     address scrolls to the passage and marks it, in Chrome, Edge,
+     Safari and Firefox 131+. Built from the first and last few
+     words, so a long passage still makes a short address; a short
+     one is quoted whole. */
+  var FRAGMENT_WORDS = 4;
+
+  function fragmentPart(words) {
+    return encodeURIComponent(words.join(' ')).replace(/-/g, '%2D').replace(/,/g, '%2C');
+  }
+
+  function textFragment(text) {
+    var words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    if (!words.length) return '';
+    if (words.length <= FRAGMENT_WORDS * 2) return ':~:text=' + fragmentPart(words);
+    return ':~:text=' + fragmentPart(words.slice(0, FRAGMENT_WORDS)) + ',' +
+      fragmentPart(words.slice(-FRAGMENT_WORDS));
+  }
+
+  /* The page's address pointing at the passage. Any fragment
+     directive already there (from following another highlight) is
+     replaced; an ordinary #anchor is kept. */
+  function withFragment(url, text) {
+    var frag = textFragment(text);
+    if (!frag || !/^https?:/i.test(url || '')) return url || '';
+    var at = url.indexOf('#');
+    var base = at < 0 ? url : url.slice(0, at);
+    var hash = at < 0 ? '' : url.slice(at + 1).split(':~:')[0];
+    return base + '#' + hash + frag;
+  }
+
+  /* opts.fragment: point the url at the passage (the extension and
+     the bookmarklet, which know the text came off that page). */
   function fromSelection(payload, opts) {
     opts = opts || {};
     var entry = blank(opts.source || 'bookmarklet');
     entry.type = 'quote';
     entry.text = String(payload.text || '').trim();
     entry.url = payload.url || '';
+    if (opts.fragment && entry.url) entry.url = withFragment(entry.url, entry.text);
     entry.title = payload.title || '';
     entry.linkText = payload.title || Card.hostOf(entry.url);
     entry.derived.kind = 'quote';
@@ -111,6 +145,21 @@
     entry.id = opts.id || makeId(entry.title || entry.text.slice(0, 40));
     if (opts.tags) entry.tags = normaliseTags(opts.tags);
     return entry;
+  }
+
+  /* The entry a highlight belongs to, from what this browser holds:
+     the page saved at the same address. Sets the quote's `of` and
+     resolves to that entry, or null when the page is not saved. */
+  function linkHighlight(quote) {
+    var key = Schema.pageKey(quote && quote.url);
+    if (!key) return Promise.resolve(null);
+    return Store.entries.all().then(function (all) {
+      var page = all.filter(function (e) {
+        return !e.__deleted && e.type !== 'quote' && e.id !== quote.id && Schema.pageKey(e.url) === key;
+      })[0] || null;
+      if (page) quote.of = page.id;
+      return page;
+    });
   }
 
   /* ---------------- urls ---------------- */
@@ -329,6 +378,9 @@
     fromUrl: fromUrl,
     fromFile: fromFile,
     fromSelection: fromSelection,
+    textFragment: textFragment,
+    withFragment: withFragment,
+    linkHighlight: linkHighlight,
     fromShare: fromShare,
     fromAnything: fromAnything,
     isBareUrl: isBareUrl,

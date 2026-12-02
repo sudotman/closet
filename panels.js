@@ -536,20 +536,103 @@
     flush();
   }
 
+  /* Your highlights in the archived text: each passage (each of its
+     paragraphs, for one that spans several) wrapped in a <mark>
+     where it is found. A passage the page has since reworded is
+     simply not marked. */
+  function squash(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+  /* One passage in one text node: wrapped and true, or false. Matched
+     on squashed text, then mapped back to the node's own offsets. */
+  function markNode(node, want, q) {
+    var raw = node.nodeValue;
+    var flat = '';
+    var at = [];
+    for (var k = 0; k < raw.length; k++) {
+      var ch = /\s/.test(raw[k]) ? ' ' : raw[k].toLowerCase();
+      if (ch === ' ' && (!flat.length || flat[flat.length - 1] === ' ')) continue;
+      flat += ch;
+      at.push(k);
+    }
+    var hit = flat.indexOf(want);
+    if (hit < 0) return false;
+    var start = at[hit];
+    var end = at[hit + want.length - 1] + 1;
+    var mark = el('mark', 'reader__hl', raw.slice(start, end));
+    mark.title = 'your highlight';
+    mark.addEventListener('click', function () { C().open(q); });
+    var tail = node.splitText(start);
+    tail.nodeValue = raw.slice(end);
+    node.parentNode.insertBefore(mark, tail);
+    return true;
+  }
+
+  function markIn(host, quotes) {
+    var blocks = Array.prototype.slice.call(host.querySelectorAll('p, li, h2, h3, blockquote, figcaption'));
+    quotes.forEach(function (q) {
+      String(q.text || '').split(/\n+/).map(squash).filter(function (t) { return t.length > 2; }).forEach(function (want) {
+        blocks.some(function (b) {
+          return Array.prototype.slice.call(b.childNodes).some(function (n) {
+            return n.nodeType === 3 && markNode(n, want, q);
+          });
+        });
+      });
+    });
+  }
+
+  function highlightList(quotes, cls) {
+    var list = el('ul', 'hl-list' + (cls ? ' ' + cls : ''));
+    quotes.forEach(function (q) {
+      var li = el('li', 'hl-list__item');
+      li.appendChild(button('hl-list__text', q.text || '', 'open this highlight', function () { C().open(q); }));
+      if (q.url) {
+        var go = el('a', 'hl-list__go', '↗');
+        go.href = q.url;
+        go.target = '_blank';
+        go.rel = 'noopener noreferrer';
+        go.title = 'the passage on the page';
+        go.setAttribute('aria-label', 'the passage on the page');
+        li.appendChild(go);
+      }
+      list.appendChild(li);
+    });
+    return list;
+  }
+
+  function highlightsOf(entry) {
+    return (C().highlights && C().highlights(entry.id)) || [];
+  }
+
   function loadReader(entry, host) {
     var d = entry.derived || {};
+    var O = window.ClosetOffline;
     host.appendChild(el('p', 'reader__loading', 'fetching the archived copy…'));
     var got = texts.has(d.content) ? Promise.resolve(texts.get(d.content))
-      : Vault.readPrivate(d.content).then(function (blob) {
-        if (!blob) throw new Error('the archived copy is not in the vault');
-        return blob.text();
-      }).then(function (t) { texts.set(d.content, t); return t; });
+      : O ? O.text(d.content)
+        : Vault.readPrivate(d.content).then(function (blob) {
+          if (!blob) throw new Error('the archived copy is not in the vault');
+          return blob.text();
+        });
 
     got.then(function (text) {
+      texts.set(d.content, text);
       if (detail.id !== entry.id) return;
       host.innerHTML = '';
-      host.appendChild(el('p', 'reader__label', 'archived copy'));
-      renderText(host, text);
+      var label = el('p', 'reader__label', 'archived copy');
+      if (d.contentFrom === 'browser') label.textContent += ', saved from your browser';
+      if (O && O.has(entry)) label.appendChild(el('span', 'reader__offline', ' · on this device'));
+      host.appendChild(label);
+      var quotes = highlightsOf(entry);
+      if (quotes.length) {
+        var top = el('div', 'reader__hls');
+        top.appendChild(el('p', 'reader__label', quotes.length === 1 ? 'your highlight' : 'your ' + quotes.length + ' highlights'));
+        top.appendChild(highlightList(quotes));
+        host.appendChild(top);
+      }
+      var body = el('div', 'reader__body');
+      host.appendChild(body);
+      renderText(body, text);
+      if (quotes.length) markIn(body, quotes);
     }).catch(function (err) {
       host.innerHTML = '';
       host.appendChild(el('p', 'reader__loading', err.message));
@@ -616,6 +699,19 @@
     /* what the machines read off it */
     var plate = (rt === 'article' || rt === 'link') && !Card.pictureOf(entry);
     if (d.summary && !plate) side.appendChild(el('p', 'd-summary', d.summary));
+
+    /* highlights: a page's, or the page a highlight came from */
+    var hls = highlightsOf(entry);
+    if (hls.length) side.appendChild(section(hls.length === 1 ? 'highlight' : hls.length + ' highlights', highlightList(hls, 'hl-list--side')));
+    if (rt === 'quote') {
+      var home = C().pageOf && C().pageOf(entry);
+      if (home) {
+        var from = el('p', 'd-from');
+        from.appendChild(document.createTextNode('from '));
+        from.appendChild(button('text-btn', Card.entryTitle(home), 'open the page this came from', function () { C().open(home); }));
+        side.appendChild(from);
+      }
+    }
 
     /* tags */
     var tags = el('div', 'd-tags');

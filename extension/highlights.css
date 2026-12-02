@@ -1,0 +1,7 @@
+/* closet extension - highlights.css
+   Your highlights on a page you saved (highlights.js). Only the
+   ::highlight pseudo-element: nothing else on the page is styled. */
+::highlight(closet) {
+  background-color: rgba(185, 255, 102, 0.45);
+  color: inherit;
+}

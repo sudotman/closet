@@ -704,6 +704,18 @@
       dot.setAttribute('aria-label', 'not synced yet');
       flags.appendChild(dot);
     }
+    /* opts.highlights: how many highlights came off this page.
+       opts.offline: its archived text is on this device. */
+    if (opts.highlights) {
+      var hl = el('span', 'tile__flag tile__flag--hl', opts.highlights + (opts.highlights === 1 ? ' highlight' : ' highlights'));
+      hl.title = 'passages you saved from this page';
+      flags.appendChild(hl);
+    }
+    if (opts.offline) {
+      var off = el('span', 'tile__flag tile__flag--offline', 'offline');
+      off.title = 'the archived copy is on this device: readable with no connection';
+      flags.appendChild(off);
+    }
     if (opts.suggestions && Schema && Schema.suggestedTags(entry).length) {
       var sg = el('span', 'tile__flag tile__flag--sugg', '+' + Schema.suggestedTags(entry).length);
       sg.title = 'suggested tags waiting';

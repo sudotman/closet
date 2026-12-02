@@ -910,6 +910,47 @@ html.has-sheet .fab svg { transform: rotate(45deg); }
   color: var(--fg-2);
 }
 
+/* your highlights: listed above the text, marked in it */
+.reader__offline { color: var(--accent); }
+.reader__hls { margin: 0 0 30px; }
+.reader__hl {
+  padding: 0.05em 0.1em;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: inherit;
+  cursor: pointer;
+}
+.hl-list { margin: 0; padding: 0; list-style: none; font: 14px/1.55 var(--font-sans); }
+.hl-list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0 8px 12px;
+  border-left: 3px solid var(--accent-soft);
+}
+.hl-list__item + .hl-list__item { margin-top: 6px; }
+.hl-list__text {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--fg-2);
+  text-align: left;
+  cursor: pointer;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hl-list__text:hover { color: var(--fg); }
+.hl-list__go { flex: none; color: var(--fg-3); text-decoration: none; font-size: 12px; padding: 2px 4px; }
+.hl-list__go:hover { color: var(--link); }
+.hl-list--side .hl-list__text { -webkit-line-clamp: 3; font-size: 13px; }
+.d-from { margin: 14px 0 0; font-size: 13px; color: var(--fg-3); }
+.d-from .text-btn { padding: 0 2px; }
+
 /* ---------- side ---------- */
 
 .d-kicker {

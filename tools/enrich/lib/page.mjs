@@ -73,103 +73,12 @@ function price(doc) {
 /* ---------------- the read ---------------- */
 
 /* ---------------- the article, as markdown ----------------
-   Readability's cleaned HTML, flattened to the little markdown the
-   reader understands: headings, paragraphs, lists, quotes, and
-   `![alt](url)` on a line of its own where a picture stood. Pictures
-   keep their reading order; `images` lists their urls once each. */
+   lib/article.js, shared with the extension, which runs the same
+   conversion in the page you save. */
 
-const BLOCKS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'BLOCKQUOTE', 'PRE', 'FIGURE', 'IMG', 'PICTURE', 'TABLE']);
-
-/* The biggest real picture an <img> offers: srcset beats src, and lazy
-   loaders hide the real url in data-* while src is a placeholder. */
-export function imageUrl(img, base) {
-  const sets = [img.getAttribute('srcset'), img.getAttribute('data-srcset')]
-    .concat(Array.from((img.closest('picture') || { querySelectorAll: () => [] }).querySelectorAll('source'))
-      .map((s) => s.getAttribute('srcset') || s.getAttribute('data-srcset')))
-    .filter(Boolean);
-  let best = null, bestW = 0;
-  for (const set of sets) {
-    for (const part of set.split(/,\s+(?=\S)/)) {
-      const [u, size] = part.trim().split(/\s+/);
-      const w = size && /w$/.test(size) ? parseInt(size, 10) : size && /x$/.test(size) ? parseFloat(size) * 1000 : 1;
-      if (u && w >= bestW) { best = u; bestW = w; }
-    }
-  }
-  const raw = best || img.getAttribute('data-src') || img.getAttribute('data-original') ||
-    img.getAttribute('data-lazy-src') || img.getAttribute('src') || '';
-  if (!raw || /^data:/.test(raw)) return '';
-  const abs = absolute(base, raw);
-  return /^https?:/.test(abs) ? abs : '';
-}
-
-/* A 1x1 tracker, a spacer, an avatar-sized icon: not worth keeping. */
-function tooSmall(img) {
-  const w = parseInt(img.getAttribute('width') || '0', 10);
-  const h = parseInt(img.getAttribute('height') || '0', 10);
-  return (w && w < 80) || (h && h < 80);
-}
-
-function inline(node) {
-  return clean(node.textContent || '').replace(/\s+/g, ' ');
-}
-
-export function articleMarkdown(doc, base) {
-  const lines = [];
-  const images = [];
-  const push = (line) => { if (line) lines.push(line, ''); };
-
-  const picture = (img, caption) => {
-    if (tooSmall(img)) return;
-    const u = imageUrl(img, base);
-    if (!u) return;
-    if (!images.includes(u)) images.push(u);
-    /* Its own alt only: the caption follows as text already. */
-    const alt = clean(img.getAttribute('alt') || '', 200).replace(/[\[\]]/g, '');
-    push(`![${alt}](${u})`);
-    if (caption) push(`> ${caption}`);
-  };
-
-  const walk = (node) => {
-    for (const el of Array.from(node.children)) {
-      const tag = el.tagName;
-      if (tag === 'IMG') { picture(el, ''); continue; }
-      if (tag === 'FIGURE' || tag === 'PICTURE') {
-        const cap = el.querySelector('figcaption');
-        const caption = cap ? inline(cap) : '';
-        const imgs = el.querySelectorAll('img');
-        if (imgs.length) imgs.forEach((img, i) => picture(img, i === imgs.length - 1 ? caption : ''));
-        else if (caption) push(caption);
-        continue;
-      }
-      if (/^H[1-6]$/.test(tag)) { push('#'.repeat(Math.min(4, Number(tag[1]) + 1)) + ' ' + inline(el)); continue; }
-      if (tag === 'LI') {
-        lines.push((el.parentElement && el.parentElement.tagName === 'OL' ? '1. ' : '- ') + inline(el));
-        el.querySelectorAll('img').forEach((img) => picture(img, ''));
-        continue;
-      }
-      if (tag === 'BLOCKQUOTE') { push('> ' + inline(el)); continue; }
-      if (tag === 'PRE' || tag === 'TABLE') { push(inline(el)); continue; }
-      if (tag === 'P') {
-        /* A paragraph that holds a picture: the text, then the picture. */
-        const imgs = el.querySelectorAll('img');
-        imgs.forEach((img) => img.remove());
-        push(inline(el));
-        imgs.forEach((img) => picture(img, ''));
-        continue;
-      }
-      /* A wrapper (div, section, ul, ol…): its blocks, or its text. */
-      if (Array.from(el.querySelectorAll('*')).some((c) => BLOCKS.has(c.tagName))) {
-        walk(el);
-        if (tag === 'UL' || tag === 'OL') lines.push('');
-      } else {
-        push(inline(el));
-      }
-    }
-  };
-
-  walk(doc.body);
-  return { text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim(), images };
-}
+const Article = createRequire(import.meta.url)(join(CODE_ROOT, 'lib', 'article.js'));
+export const imageUrl = Article.imageUrl;
+export const articleMarkdown = Article.markdown;
 
 /* ---------------- the card's picture ---------------- */
 

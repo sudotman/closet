@@ -27,7 +27,11 @@ const SHARED = {
   'store.js': 'lib/store.js',
   'github.js': 'admin/github.js',
   'vault.js': 'lib/vault.js',
-  'capture.js': 'lib/capture.js'
+  'capture.js': 'lib/capture.js',
+  /* Not loaded by the background: injected into the tab you save,
+     to read its article (background.js, pageArticle). */
+  'readability.js': 'lib/vendor/readability.js',
+  'article.js': 'lib/article.js'
 };
 
 /* Safari loads an extension's background scripts as Windows-1252, not

@@ -50,6 +50,7 @@
   },
   "permissions": ["activeTab", "scripting", "contextMenus", "storage"],
   "host_permissions": ["https://api.github.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "browser_specific_settings": {
     "gecko": {
       "id": "closet@satyam.lol",

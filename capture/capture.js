@@ -89,9 +89,11 @@
     var entry;
 
     if (state.seed && state.seed.url && state.seed.selection) {
+      /* The bookmarklet read the text off that page, so the url can
+         point at the passage. A share only says "this, about that". */
       entry = Capture.fromSelection({
         text: text, url: state.seed.url, title: state.seed.title
-      }, opts);
+      }, Object.assign({ fragment: state.seed.source === 'bookmarklet' }, opts));
     } else if (state.seed && state.seed.url && text === state.seed.url) {
       entry = Capture.fromUrl(state.seed.url, Object.assign({ title: state.seed.title }, opts));
     } else {
@@ -307,7 +309,12 @@
     var blobs = state.files.map(function (f) { return f.blob; });
     var urls = state.files.map(function (f) { return f.url; });
 
-    return Capture.save(entries, blobs)
+    /* A highlight from a page already in the closet is filed under it. */
+    var linked = Promise.all(entries.map(function (e) {
+      return e.type === 'quote' ? Capture.linkHighlight(e).catch(function () { return null; }) : null;
+    }));
+
+    return linked.then(function () { return Capture.save(entries, blobs); })
       .then(function () {
         clearDraft();
         showSaved(entries, urls, opts);

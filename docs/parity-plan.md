@@ -1,201 +1,285 @@
-# closet → mymind: the plan
+# closet: the plan
 
-Goal: the useful parts of [mymind](https://mymind.com) without a server, a
-build step or a native app. GitHub holds the data, GitHub Actions does the
-work that needs a network, the browser does the rest.
+Goal: go past [mymind](https://mymind.com). Keep everything it does well
+(saving in a second, never filing, search as navigation, old things coming
+back) and add a PKMS on top: your own notes, links between anything, and an
+archive that outlives any company, closet included. Still no server, no build
+step, no native app. GitHub holds the data, Actions does the work that needs a
+network, the browser does the rest.
 
-## What mymind does that matters
+The loop every phase serves: **save → sync → understand → find → revisit →
+publish**, now with **write** and **link** in it.
 
-1. **Saving takes a second.** Share sheet, extension, paste.
-2. **You never file anything.** Every save is classified, tagged, summarised.
-3. **Search is the navigation.** By word, tag, colour, date, text in images.
-   "Spaces" are saved searches.
-4. **Old things come back.** Serendipity shows you old saves one at a time.
+`docs/tbd.md` holds design notes for what comes after; this file says what
+gets built, in what order, and why.
 
 ---
 
-## Where closet is now
+## Where closet is now (December 2026)
 
-Phases 0–2 of the old plan are built, and so are Phases 4–7 below. Phase 3
-— shipping it to real GitHub — is the one step left, and the only one that
-needs you. The README explains how to use all of it.
+Built and running:
 
-**Capture** — `/capture/`, the Android share sheet, a bookmarklet, an iOS
-Shortcut. Paste or drop anything. Captures are private unless you publish them.
+- **Capture:** the extension, the bookmarklet, the Android share target, an
+  iOS Shortcut, `/capture/`, and the canvas itself (paste or drop anywhere,
+  composer tile, phone sheet). Shares, bookmarklet clicks and pastes save at
+  once, with tags offered afterwards and an undo.
+- **The canvas:** a wall of tiles drawn forty at a time, a list view, chips
+  for spaces, kinds, tags and colours, a full-screen detail view with editing,
+  the reader, Resurface, and light and dark themes. The installed PWA has app
+  shortcuts and works offline.
+- **Sync:** IndexedDB first, then a merge-and-retry push to the site and the
+  private vault. Deletes are tombstones until pushed.
+- **Understanding, in CI:** kind detection, the local tagger (embedding
+  neighbours vote; 85% precise), OCR, webp sizes, `index/vectors.bin`,
+  article text in the vault, a weekly dead-link check, and optionally CLIP.
+- **Claude, in CI** (with `ANTHROPIC_API_KEY`, `claude-haiku-5-5`):
+  - **Summaries** for everything, notes and quotes included.
+  - **Pictures:** a caption (used as alt text), the objects in them, readable
+    text, and their kind. `CLOSET_IMAGES` (`all`, `public`, `off`) limits
+    which pictures leave GitHub.
+  - **Tags:** only on an untagged entry the local tagger can't place (Haiku
+    scored 57% precise against the local tagger's 85%). *Actions → eval
+    model* scores any prompt or model change first.
+- **Search:** operators (`is:`, `tag:`, `site:`, dates, `has:`, `color:`,
+  `like:`, and now `object:`). Captions and objects feed both search and the
+  "more like this" vectors.
+- **iPhone pictures:** the Shortcut copies a picture and opens
+  `capture/?paste=1`, which saves it in one tap, with a plain paste as the
+  fallback because Safari only reads PNG off the clipboard. This works, but
+  it is a workaround. Phase 1 replaces it.
 
-**Storage** — three copies:
+Numbers that shape the plan:
 
-| where | holds |
+- `entries.json` now runs about **1 KB per entry**, up from ~840 bytes, since
+  summaries and captions arrived. That is about 1 MB per 1,000 entries.
+- **23 enrich runs** in the last 30 days, up from 12. Every one in the vault
+  counts against 2,000 private Actions minutes a month.
+- GitHub rejects any single file over **100 MB**, and nothing handles that
+  today.
+- Nothing calls `navigator.storage.persist()`, so Safari may clear saves that
+  haven't been pushed yet.
+
+---
+
+## Decided
+
+| question | decision |
 |---|---|
-| the browser (IndexedDB) | a cache, plus captures not yet sent |
-| the vault (a private repo, optional) | everything |
-| the site (this repo) | published entries only |
-
-Without a vault, private captures never leave the browser.
-
-**Sync** — a push reads each repo's `entries.json`, swaps in only the entries
-changed in this browser, and commits. If the repo changed in between, it reads
-again and retries. A pull merges both repos into the browser and leaves unsent
-work alone.
-
-**Classification** — no machine learning:
-
-- At capture, from the URL's shape: YouTube → video, `github.com/a/b` → repo,
-  deep path → article, bare domain → link. This picks the card (`type`) and
-  never changes.
-- In CI, from the page's own metadata (JSON-LD, `og:type`, word count). This
-  refines `derived.kind`, which only changes the corner label for now.
-
-**Tags** — in CI. An embedding model finds the entries you tagged by hand that
-are most similar, and their tags vote. Only suggests tags you already use.
-Claude does it instead if `ANTHROPIC_API_KEY` is set.
-
-**Also in CI** — summaries, OCR, webp sizes, a search vector per entry
-(`index/vectors.bin`), article text (private repos only), weekly dead-link
-check.
-
-### Known gaps, and where each is fixed
-
-| gap | fixed in | status |
-|---|---|---|
-| None of it has run on real GitHub yet. | Phase 3 | **open** — needs a push and a vault repo |
-| You can't see private entries. Nothing displays the vault. | Phase 4 | built |
-| Captures can't be edited or deleted. The capture page only adds. | Phase 4 | built |
-| The console only edits the site repo, so its edits never reach the vault. | Phase 4 | built |
-| Suggested tags can't be accepted or dismissed. | Phase 4 | built |
-| Search only matches the exact typed text: no filters, no ranking, nothing by colour or meaning. | Phase 5 | built (colour and "more like this"; typed words are not searched by meaning, as decided) |
-| Dead links are recorded but not shown. | Phase 6 | built |
-| Images aren't understood. Photo, screenshot and meme are all "image". | Phase 7 | built, off by default (`CLOSET_VISION`) |
-
-### How 4–7 were built, briefly
-
-- **Signed-in canvas** (`script.js`, `panels.js`): reads IndexedDB at once, then
-  pulls both repos and merges, keeping unchanged cards on screen. Every edit
-  is saved locally, marked dirty and pushed 1.5 s later through `lib/vault.js`.
-- **Private images** (`lib/private-media.js`): outbox, then site, then the
-  vault through the contents API with `Accept: application/vnd.github.raw`
-  (one call per file at any size), cached in the Cache API. Lazy by
-  IntersectionObserver, three at a time, `@640.webp` first, paused below 40
-  remaining calls.
-- **Deletes** are tombstones (`__deleted`) until pushed. Unpublishing copies
-  any file the vault lacks from the site *before* the site drops it — older
-  entries' images only ever lived on the site.
-- **Console** with a vault configured: loads the vault (plus site-only rows),
-  publishes by staging its diff as dirty entries and calling `Vault.push`
-  with its order.
-- **Search** (`lib/query.js`): tokens → predicates and scorers; a scan per
-  keystroke. The canvas renders every card once and filters by hiding, so
-  typing never reloads an embed.
-- **More like this** (`lib/similar.js`): int8 dot products over
-  `vectors.bin`; the vault's index when signed in, else the site's.
-- **Spaces**: `spaces.json` in the vault, or browser-only without one.
-- **Vision** (`tools/enrich/lib/vision.mjs`): CLIP zero-shot. Kind needs ≥ 0.85
-  (a scanned page and an illustration are given their own prompts, so they
-  don't get forced into "screenshot"). A tag needs to beat a neutral baseline,
-  score ≥ 0.2 and lead the next by 0.1. On 5 hand-tagged images, with the
-  8 topic tags: text only 50 % precision / 43 % recall, CLIP alone 60 % / 43 %,
-  combined 50 % / 71 %.
-  Thresholds come from 5 images — re-run `npm run eval-vision` as the archive
-  grows.
+| Notes you write | **Written in closet, and Obsidian-compatible.** closet gets a light editor. Notes are plain markdown in the vault, so the vault opens in Obsidian for heavier writing, and closet indexes, links and resurfaces notes wherever they were written. The README line "Notes you write go in another tool" goes. |
+| Wayback for private entries | **On.** Every link is snapshotted, private ones too. `CLOSET_WAYBACK` (`all`, `public`, `off`; default `all`) works like `CLOSET_IMAGES`, and the README says plainly that this tells the Internet Archive what you saved. |
+| Search by meaning in the browser | **Yes.** About 25 MB of model files are vendored in the repo and downloaded on first use. |
+| Data shape | **Yes.** JSON for metadata, markdown for long text, entries split by year once big. Invariant 7 becomes "JSON plus markdown plus `uploads/`". |
+| CI creating entries from `inbox/` | **Yes, on push** (recommended; say if you'd rather the app alone do it). CI copies what was sent into a new entry and enriches it in the same run. Invariant 4 gains this one exception. |
+| Trash, bulk select | **Not now.** |
+| Big files | **Split into parts** in the repo. GitHub Releases is not used. |
 
 ---
 
-## Next phases
+## Phase 0: foundations
 
-### Phase 3 — Ship it · small
+Notes raise the stakes: losing an essay costs far more than losing a
+bookmark. This phase makes the ground safe before anything is written on it.
 
-1. Commit and push.
-2. Watch the first Actions run: install, model download, commit back.
-3. Create the vault repo and add its workflow (`tools/enrich/vault-workflow.yml`).
-4. Save something from your phone.
+1. **Keep storage.** Call `navigator.storage.persist()` on the first save
+   and at sign-in. If the browser refuses, and there is unpushed work, the
+   sync chip says so. Files: `script.js`, `capture/capture.js`.
+2. **Files over 100 MB.** Split anything over 90 MB into
+   `uploads/<name>.001`, `.002`… The entry records `size` and `parts`. Every
+   reader joins the parts: `lib/private-media.js`, the reader, the service
+   worker's media cache, and CI's image steps. On the public site, a split
+   video plays from a joined blob URL rather than streaming. Warn before
+   saving anything over 300 MB, since the repo's soft limit is 1 GB. Files:
+   `lib/vault.js`, `admin/github.js`, `lib/private-media.js`,
+   `lib/schema.js`, `tools/enrich/`.
+3. **Saving something again moves it to the top**, from the canvas, capture,
+   share and the extension alike. The existing entry is updated, never
+   duplicated. File: `lib/capture.js`, so every capture point gets it.
+4. **Room for scale (data shape).**
+   - Long text leaves the JSON: a note's body over ~2 KB lives in
+     `notes/<file>.md` (Phase 3 uses the same files). Archived articles are
+     already `content/<id>.md`.
+   - Once `entries.json` passes 1 MB (~1,000 entries), entries split into
+     `entries/<year>.json`, and a push touches only the years it changed.
+   - `scripts/migrate.mjs` does the move, and stays idempotent.
+   - Update `lib/vault.js`, `admin/github.js`, the canvas loader, CI and
+     `sw.js` (which precaches `entries.json`).
+5. **Fewer Actions minutes.** One vault run already handles every stale
+   entry, so pushes in quick succession should collapse. Skip queued runs
+   when one is already running. If a month passes half the allowance, the
+   vault switches to a 15-minute schedule plus manual runs. Files:
+   `.github/workflows/enrich.yml`, `tools/enrich/vault-workflow.yml`.
+6. **Test on real devices.** The paths never tried on hardware:
+   - signed-in edits syncing
+   - saving a Space
+   - private picture tiles
+   - delete from the detail view
+   - a real Android share POST
+   - an offline launch of the installed app
+   - the iPhone picture Shortcut (pushed in `7661507`, not yet tried)
+7. **Accessibility.** Tiles reachable with Tab, a visible focus ring, and
+   the light theme's grey text (`--fg-3`, 3.15:1) raised to at least 4.5:1.
+8. **Housekeeping.** ~~Refresh `extension/vendor/`~~: done; `--check`
+   passes.
 
-**Done when:** a phone capture shows up in the vault and on the site, CI
-enriches it in both, and the card updates on the canvas.
-
-### Phase 4 — See and edit your private entries · medium
-
-Without this the vault is write-only.
-
-- **Signed-in canvas.** With a token, the canvas reads the vault and shows
-  everything; private cards are marked.
-- **Private images.** They aren't on the public site, so fetch them through the
-  GitHub API and cache them in the browser. Watch the API limit: 5,000
-  requests an hour.
-- **Editing on the card:** accept or dismiss a suggested tag, publish or
-  unpublish, change the title or text, delete.
-- **Dismissed tags stay dismissed.** Record them so the tagger stops suggesting
-  them.
-- **Deletes** remove the entry and its files from both repos.
-- **Console edits and deletes go to both repos.** Route them through the same
-  sync code when a vault is set. Today a console delete leaves the vault's
-  copy behind.
-
-**Done when:** you can find a private capture, fix its tags and publish it,
-all from the canvas.
-
-### Phase 5 — Search · medium
-
-- **Query syntax:** `is:book`, `tag:cyber`, `-tag:work`, `site:youtube.com`,
-  `before:2025`, `after:2024-06`, `has:ocr`, `is:dead`, `is:private`,
-  `color:#c04`. Plain words match title, tags, summary, OCR text and body,
-  with title matches ranked first.
-- **No search index.** A plain scan over a few thousand entries takes about a
-  millisecond.
-- **"More like this"** on every card, using `vectors.bin`. No model needed in
-  the browser.
-- **Colour search** compares against each image's palette.
-
-**Decide before starting:** should typed phrases search by meaning? That
-needs the same embedding model running in the browser, about 25 MB downloaded
-once. Recommendation: ship without it and add it only if plain-word search
-keeps missing things.
-
-**Done when:** you can find any entry by what you remember about it, and the
-current substring search is deleted.
-
-### Phase 6 — Spaces, resurfacing, reading · small each
-
-- **Spaces** are saved searches, stored in the vault (`spaces.json`). One can
-  be pinned to open first.
-- **Serendipity:** one old card at a time, least-recently-seen first. Keep or
-  delete. "Seen" lives in the browser, not in git.
-- **Dead links:** a badge on the card, plus `is:dead`. Detection already exists.
-- **Reading mode:** shows the archived article text full-screen. Vault entries
-  only, since public repos don't archive text.
-
-### Phase 7 — Understand images · medium, optional
-
-Add an image model (CLIP) to CI, cached like the text model. It compares each
-picture against your tag list and a few labels (photo, screenshot, meme,
-diagram).
-
-Keep it only if it beats the current tagger on your own images. Measure the
-same way `npm run eval-tags` does.
+**Done when:** a 150 MB video saves, plays and survives a sync; the phone
+paths above have each been tried once; and `migrate.mjs` can shard and
+un-shard a copy of the archive with no diff.
 
 ---
 
-## Cut
+## Phase 1: capture everywhere
 
-| idea | why it's cut |
+1. **`inbox/`: saving with one request.** Anything that can make one GitHub
+   API call drops a file into the vault's `inbox/`:
+   - `inbox/<id>.json` with `url` or `text`, an optional `title`, and `at`;
+   - `inbox/<id>.<ext>` for a picture or file, sent as it is.
+
+   A push to `inbox/` starts the enrich workflow. It builds the entry by the
+   same rules as `lib/capture.js`, enriches it, and in the same commit
+   removes the inbox file. The app does the same on pull if it gets there
+   first. Because the filename is the entry id, doing it twice changes
+   nothing.
+
+   - **The iPhone Shortcut** uses it directly: one *Get Contents of URL* (a
+     PUT to the contents API) and the share sheet closes in about a second.
+     Pictures go too, as base64, so the clipboard and Safari steps go away.
+     So does the separate Safari sign-in.
+   - The Shortcut needs its own token: fine-grained, the **vault only**,
+     *Contents* only, with an expiry date. The recipe in
+     `bookmarklet/index.html` says so.
+   - The `?paste=1` path stays as the fallback for anyone who would rather
+     not keep a token in Shortcuts.
+   - Without a connection a Shortcut save fails. That is the Shortcut's
+     limit: the app and the share sheet still save offline.
+2. **Camera** on the phone's **+**: `<input capture>`, then the usual save.
+3. **Importers**, under the **⋯** menu. Each parses in the browser and saves
+   through `Capture.save` in batches, with one push at the end:
+   - Pocket export
+   - Raindrop CSV
+   - browser bookmark HTML
+   - Readwise CSV (as quotes)
+   - mymind's `cards.csv`
+
+   Before a big import starts, show what it will cost: Haiku runs about
+   $0.0002 an item, so 5,000 items is about $1, plus a few long CI runs.
+4. **Article text from the extension.** *Built.* The extension has the
+   page open, rendered and logged in. It runs vendored Readability there
+   (`lib/vendor/readability.js`, converted by `lib/article.js`, which CI
+   shares) and commits `content/<id>.md` with the entry, vault only. CI's
+   own fetch is the fallback and never overwrites a browser copy
+   (`derived.contentFrom: 'browser'`); it only copies its pictures.
+
+---
+
+## Phase 2: find
+
+In order, cheapest first:
+
+1. **Forgiving words.** Word endings (chairs finds chair) and one-letter
+   typos on words of five letters or more, in `lib/query.js`. `object:`
+   already folds plurals; this extends that to everything.
+2. **Show why it matched.** A short snippet on the tile and the row: the OCR
+   line, the caption or the sentence from the note that contained the word.
+3. **Search everything you wrote and kept.** CI writes a small word index of
+   notes and archived articles, `index/words.json`, to the vault only. The
+   browser loads it the first time a search finds nothing better.
+4. **Search by meaning.** Vendor `all-MiniLM-L6-v2` (quantised) and its
+   runtime under `lib/vendor/`: the same model CI uses for `vectors.bin`. It
+   downloads once, on the first search with no exact hit. A typed phrase is
+   embedded and compared with every entry's vector, and the result is ranked
+   with word scores together. Captions and objects are already in those
+   vectors, so "a goat on a roof" finds the picture. Vendored code served
+   from this origin and pinned by version is consistent with invariant 6;
+   that is written down in AGENTS.md when it lands.
+
+`object:` (planned here in the sketch) shipped in `945108d`.
+
+---
+
+## Phase 3: the PKMS layer
+
+1. **Notes are markdown files.** `notes/<slug>.md` in the vault, where
+   `slug` is taken from the title when the note is made and never renamed,
+   so links and Obsidian both stay stable. The entry keeps the metadata
+   (id, title, tags, created, public) and the path to its file.
+   - A note made in Obsidian is a file with no entry. The next CI run or app
+     pull gives it one, the same way `inbox/` does.
+   - A note edited in Obsidian and pushed is picked up by its git sha.
+2. **A light editor.** It stays plain markdown underneath. It starts as a
+   textarea with a rendered view. Headings, lists, checkboxes and links
+   render as you type later, with no editor library.
+3. **A note on any entry.** Your thinking about a link or picture, in
+   `notes/<entry-id>.md`. It is **always private**: it lives in the vault as
+   a file, not on the entry, and `lib/vault.js` never copies `notes/` to the
+   site. That keeps invariant 3 ("anything on an entry may be published")
+   true.
+4. **`[[links]]` between anything.** Autocomplete from titles, links that
+   resolve by title or id, and a **linked from** list in every open entry,
+   computed in the browser at load. A link opens the entry in place:
+   `#id` navigation already works since `44f44d8`.
+5. **Highlights grouped under their article**, linked back to the passage
+   with text fragments, and marked in the reader. *Built,* with `of` on the
+   quote, `is:highlight` and `has:highlights`, and the extension's opt-in
+   marker on pages you saved. What's left is in `docs/tbd.md`.
+6. **Offline notes and articles.** Opened notes and articles are cached on
+   the device, and the most recent N are cached after each sync. Tiles show
+   which ones are available offline. *Articles built* (`lib/offline.js`,
+   20 newest); notes follow when they become files (item 1).
+7. **Conflict copies.** Each note remembers the sha it was edited from. If
+   the vault's copy moved meanwhile, the push writes
+   `notes/<slug> (conflict <device> <date>).md` beside it and flags both.
+   It never overwrites. This closes the "last push wins" weakness for the
+   one place it matters.
+
+**Rules that change here:** the README's opening paragraph, and AGENTS.md's
+*What you're working on* and invariant 7.
+
+---
+
+## Phase 4: things come back
+
+1. **Wayback snapshots.** As CI enriches a link, it asks the Internet
+   Archive's Save Page Now for a snapshot and records it in
+   `derived.archived` (`url`, `at`). The weekly dead-link run retries
+   failures. A dead link's detail view offers *archived copy*. Save Page Now
+   rate-limits anonymous callers, so an archive.org key goes in an optional
+   `WAYBACK_KEY` secret.
+2. **A daily resurface notification.**
+   - The installed app subscribes to Web Push. That works on iOS 16.4+ from
+     the Home Screen, on Android and on desktop. Each device's subscription
+     goes in the vault (`push.json`).
+   - A scheduled workflow picks the day's thing and sends it with VAPID. The
+     private key is an Actions secret; the public key is in the page.
+     Tapping the notification opens `/#<id>`.
+   - Fallback, documented in the README: an iOS Shortcuts automation that
+     opens `/?resurface=1` each morning.
+3. **Seen-state in the vault** (`seen.json`), so Resurface and the
+   notification agree across devices.
+4. **Review your own words.** Highlights and notes come back too, not just
+   saves.
+
+---
+
+## Not now
+
+| idea | why |
 |---|---|
-| Splitting the archive into monthly files | ~600 bytes per entry, so 5,000 entries is ~3 MB. It would complicate sync to fix a problem that doesn't exist yet. |
-| A real search index | A scan is fast enough at this size. |
-| Backlinks, stacks, "top of mind" | Vague, little use in a bookmark archive. A pinned Space covers "top of mind". |
-| An export button | It's already a git repo; cloning it is the export. |
-| A browser extension | The bookmarklet does the job. Revisit only if a site you use blocks it. |
+| Bulk select and organising | not needed yet |
+| Trash | deletes stay final; the undo after a save covers mistakes |
+| Collaboration, sharing a space | closet is one person's |
+| Chat over the library | search by meaning plus "more like this" first |
+| GitHub Releases for big files | browser upload is unverified (CORS); parts work everywhere |
+| A real search index for words | a scan stays fast at this size; `index/words.json` covers long text |
 
 ---
 
-## Known weaknesses, and what we do about them
-
-None of these is planned to change. Each is either cheap to live with or
-cheaper to live with than to fix.
+## Known weaknesses
 
 | weakness | decision |
 |---|---|
-| **Your GitHub token lives in the browser.** Anyone with your unlocked device, or any script running on the site, can read and write both repos. | Keep. Limit the damage instead: a fine-grained token for just the two repos, *Contents* permission only, with an expiry date. Untick "keep me signed in" on any device that isn't yours, so the token is forgotten when the tab closes. The site loads no third-party scripts, and must not start. Not a design to hand to other people. |
-| **CI takes a minute or two.** | Keep. The card appears at once from the browser's copy; the enriched version arrives on the next sync. |
-| **If two devices edit the same entry before syncing, the last push wins.** Edits to different entries merge fine. | Keep. Rare with one person. If it starts losing edits, merge field by field instead of entry by entry. |
-| **Published entries are enriched twice**, once in each repo. | Keep. It costs only Actions minutes, which are free on public repos. The vault's runs count against the private-repo allowance (2,000 minutes a month on a free account), and a run takes a few minutes at most. |
-| **A card's type is fixed at capture.** A bare domain that turns out to be an article stays a plain link card. | Keep. The alternative is cards changing shape under you. CI still corrects the kind, so search (Phase 5) finds it. |
-| **One `entries.json` per repo.** | Keep until about 5,000 entries (~3 MB). Revisit only if the canvas loads slowly. |
+| **The GitHub token lives in the browser**, and with Phase 1 a second one lives in Shortcuts. | Keep both narrow: fine-grained tokens, *Contents* only, with an expiry date. The Shortcut's token reaches the vault only. No third-party scripts, ever. |
+| **Two devices editing the same entry: last push wins.** | Fine for metadata. Notes get conflict copies (Phase 3.7). |
+| **Things leave GitHub:** pictures go to Anthropic, links to the Internet Archive. | Each has a switch (`CLOSET_IMAGES`, `CLOSET_WAYBACK`), and the README names both. |
+| **CI takes a minute or two.** | Keep. The tile appears at once, and the enriched version arrives on the next sync. |
+| **Published entries are enriched twice**, once per repo. | Keep. The site's runs are free; Phase 0.5 limits the vault's. |
+| **A tile's type is fixed at capture.** | Keep. CI corrects `derived.kind`, and search uses it. |
