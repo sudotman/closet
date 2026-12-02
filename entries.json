@@ -628,15 +628,19 @@
       "title": "deng xiaoping",
       "text": "if you open the window for some fresh air, you must expect some flies to blow in",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "life"
       ],
       "created": "2026-09-15T00:28:09+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-02T13:43:57Z",
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "summary": "Deng Xiaoping's remark that opening a window for fresh air means expecting some flies to blow in, a warning that reform brings unwelcome side effects with its benefits."
+        "summary": "Deng Xiaoping's remark that opening a window for fresh air means expecting some flies to blow in, a warning that reform brings unwelcome side effects with its benefits.",
+        "autoTags": [
+          "life"
+        ]
       }
     },
     {
