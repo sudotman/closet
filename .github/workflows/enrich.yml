@@ -27,6 +27,10 @@ on:
         description: 'Re-enrich every entry, not just the stale ones'
         type: boolean
         default: false
+      missing:
+        description: 'Only entries with no summary yet (overrides the above)'
+        type: boolean
+        default: false
       vision:
         description: 'Look at images with CLIP (~150 MB model) this run'
         type: boolean
@@ -34,6 +38,9 @@ on:
   workflow_call:
     inputs:
       all:
+        type: boolean
+        default: false
+      missing:
         type: boolean
         default: false
       vision:
@@ -119,7 +126,7 @@ jobs:
       - name: Enrich and commit
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          ALL: ${{ inputs.all && '--all' || '' }}
+          ALL: ${{ inputs.missing && '--missing-summaries' || inputs.all && '--all' || '' }}
         run: |
           git config user.name  'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

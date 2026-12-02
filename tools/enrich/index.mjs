@@ -7,6 +7,7 @@
 
      node index.mjs            enrich entries behind ENRICH_VERSION
      node index.mjs --all      redo everything
+     node index.mjs --missing-summaries   only entries with no summary
      node index.mjs --dry      report, write nothing
      node index.mjs --limit 5  stop after five entries
 
@@ -58,6 +59,9 @@ const INDEX = join(ROOT, 'index');
 const argv = process.argv.slice(2);
 const DRY = argv.includes('--dry');
 const ALL = argv.includes('--all');
+/* Only what has no summary yet: fills the gaps without touching a
+   summary already written (a cheap one-off after adding a key). */
+const MISSING = argv.includes('--missing-summaries');
 const LIMIT = (() => {
   const i = argv.indexOf('--limit');
   return i >= 0 ? Number(argv[i + 1]) || Infinity : Infinity;
@@ -380,12 +384,15 @@ async function main() {
   /* Article cards whose picture predates the hero rule (no heroFrom):
      look once more, so a site's logo gives way to the article's own. */
   const oldHero = (e) => e.type === 'article' && e.derived && isLocal(e.derived.hero) && e.derived.heroFrom == null;
-  const todo = entries.filter((e) => ALL || Schema.needsEnrichment(e) || unseen(e) || textOnly(e) || oldHero(e)).slice(0, LIMIT);
+  const todo = (MISSING
+    ? entries.filter((e) => !(e.derived && e.derived.summary))
+    : entries.filter((e) => ALL || Schema.needsEnrichment(e) || unseen(e) || textOnly(e) || oldHero(e))
+  ).slice(0, LIMIT);
   vocabulary = [...new Set(entries.flatMap((e) => e.tags || []))].sort();
 
   console.log(`archive   ${ROOT}`);
   console.log(`entries   ${entries.length}`);
-  console.log(`to enrich ${todo.length}${ALL ? ' (--all)' : ''}`);
+  console.log(`to enrich ${todo.length}${ALL ? ' (--all)' : MISSING ? ' (no summary yet)' : ''}`);
   console.log(`tags      ${ai.available() ? 'model ' + ai.model : 'local (embeddings)'}`);
   console.log(`vision    ${VISION ? 'on (model ' + vision.model + ')' : 'off'}`);
   console.log(`text      ${ARCHIVE_TEXT ? 'archived to content/' : 'not archived'}`);
