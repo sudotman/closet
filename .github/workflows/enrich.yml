@@ -146,6 +146,7 @@ jobs:
             echo "branch moved; redoing on the new head"
             git fetch -q origin "$GITHUB_REF_NAME"
             git reset -q --hard "origin/$GITHUB_REF_NAME"
-            ALL=''
+            # --all is not worth repeating in full; filling gaps is.
+            if [ "$ALL" = '--all' ]; then ALL=''; fi
           done
           exit 1

@@ -440,12 +440,14 @@ async function main() {
   let byVision = 0;
   let filled = 0;
   ids.forEach((id) => {
+    const entry = entries.find((e) => e.id === id);
     let list = local.get(id) || [];
-    if (!list.length && (byModel.get(id) || []).length) {
+    /* Blank means untagged and the local tagger stuck. An entry you
+       tagged yourself, with nothing more to suggest, is not blank. */
+    if (!list.length && !(entry.tags || []).length && (byModel.get(id) || []).length) {
       list = byModel.get(id);
       filled++;
     }
-    const entry = entries.find((e) => e.id === id);
     const seen = seenBy.get(id);
     if (seen) {
       const both = vision.combine(list, vision.pickTags(seen, entry), entry);
