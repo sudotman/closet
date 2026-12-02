@@ -742,7 +742,33 @@
       "derived": {
         "kind": "article",
         "site": "thehindu.com",
-        "summary": "DMK diverges from its own Justice Kurian Joseph Committee’s delimitation recommendations, citing changing political realities and census timing."
+        "summary": "DMK diverges from its own Justice Kurian Joseph Committee’s delimitation recommendations, citing changing political realities and census timing.",
+        "author": "D. Suresh Kumar",
+        "lang": "en",
+        "words": 175,
+        "hero": "/uploads/hero/dmk-s-delimitation-stand-how-it-departs-from-the.jpg",
+        "heroFrom": "https://th-i.thgim.com/public/incoming/udwapz/article71761546.ece/alternates/LANDSCAPE_1200/BVR_7355.JPG",
+        "dims": [
+          1200,
+          675
+        ],
+        "palette": [
+          "#1e1914",
+          "#d9d6da",
+          "#634634",
+          "#ada8aa",
+          "#937565"
+        ],
+        "blur": "LZHUzz?aI9S600IokXoJ9FV@tRWA",
+        "srcset": [
+          640
+        ],
+        "favicon": "/uploads/favicons/thehindu-com.ico",
+        "autoTags": [
+          "philosophy"
+        ],
+        "enrichedAt": "2026-12-02T08:10:08Z",
+        "enrichVersion": 3
       }
     }
   ]
