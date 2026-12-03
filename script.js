@@ -75,6 +75,7 @@
   var state = {
     entries: [],          // every entry, in archive order
     highlights: new Map(),  // page id → its highlights (Schema.highlights)
+    groups: new Map(),      // group → its members, in order (Schema.groups)
     visible: [],          // what the wall shows, in the order shown
     view: 'grid',
     sort: 'newest',
@@ -148,8 +149,13 @@
     return clamp(Math.floor((w + wall.gap) / (min + wall.gap)), 2, 8);
   }
 
+  function groupSize(e) {
+    var list = e.group ? state.groups.get(e.group) : null;
+    return list ? list.length : 0;
+  }
+
   function signature(e) {
-    return JSON.stringify(Schema.compact(e)) + (e.__dirty ? '*' : '') + (state.signedIn ? 's' : '') +
+    return JSON.stringify(Schema.compact(e)) + (e.__dirty ? '*' : '') + (state.signedIn ? 's' : '') + 'g' + groupSize(e) +
       '|' + highlightCount(e) + (readableOffline(e) ? 'o' : '') + (state.annotated.has(e.id) ? 'n' : '');
   }
 
@@ -189,7 +195,8 @@
         ? Card.createTile(entry, {
           suggestions: state.signedIn, showPrivate: state.signedIn,
           highlights: highlightCount(entry), offline: readableOffline(entry),
-          annotated: state.annotated.has(entry.id), snippet: snip
+          annotated: state.annotated.has(entry.id), snippet: snip,
+          group: groupSize(entry)
         })
         : Card.createRow(entry, { snippet: snip });
       node.dataset.uid = entry.__uid;
@@ -328,7 +335,21 @@
      filtering and ordering
      ============================================================== */
 
+  /* A group is one tile: whichever member comes first in this order
+     (for a search, the first that matched). */
   function computeVisible() {
+    /* Here, not where entries load: an edit can take one out. */
+    state.groups = Schema.groups(state.entries);
+    var seen = new Set();
+    return matching().filter(function (e) {
+      if (!e.group || !state.groups.has(e.group)) return true;
+      if (seen.has(e.group)) return false;
+      seen.add(e.group);
+      return true;
+    });
+  }
+
+  function matching() {
     var list = state.entries;
     state.compiled = null;
     var ranked = false;
@@ -1975,6 +1996,8 @@
     entries: function () { return state.entries; },
     visible: function () { return state.visible; },
     byId: function (id) { return state.entries.find(function (e) { return e.id === id; }) || null; },
+    /* The members of the group an entry is in, in order, or null. */
+    group: function (entry) { return entry && entry.group ? state.groups.get(entry.group) || null : null; },
     query: function () { return state.query; },
     setQuery: function (q) { setQuery(q, { now: true }); },
     toggleTag: function (t) { state.tags = [t]; setQuery('', { now: true }); },

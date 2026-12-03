@@ -171,7 +171,11 @@
     var src = SOURCES[name];
     return Promise.resolve(ext.tabs.query({})).then(function (tabs) {
       var have = tabs.filter(function (t) { return src.tab.test(t.url || ''); })[0];
-      if (have) return { id: have.id, opened: false };
+      /* X only draws more bookmarks while its tab is on screen. */
+      if (have) {
+        var show = active ? Promise.resolve(ext.tabs.update(have.id, { active: true })).catch(function () {}) : Promise.resolve();
+        return show.then(function () { return { id: have.id, opened: false }; });
+      }
       return Promise.resolve(ext.tabs.create({ url: src.home, active: !!active })).then(function (t) {
         return settle(t.id).then(function () { return { id: t.id, opened: true }; });
       });
@@ -436,6 +440,12 @@
         var blobs = made.map(function (r) { return r.blob; }).filter(Boolean);
         var extras = made.map(function (r) { return r.extra; }).filter(Boolean);
         if (!entries.length) entries = [textEntry(name, post)];
+        /* A post's pictures are one thing: the wall shows them as one
+           tile, and each can still be taken out or deleted. */
+        if (entries.length > 1) {
+          var group = entryId(name, post.pid, 0);
+          entries.forEach(function (e) { e.group = group; });
+        }
         /* Posters first: the entry pointing at one must never be
            pushed ahead of it. */
         return Promise.all(extras.map(function (b) { return Store().blobs.put(b); })).then(function () {
@@ -548,6 +558,9 @@
 
     function runX() {
       var knownRun = 0;
+      /* From the top, with a fresh memory of what the tab handed back:
+         a tab kept from an earlier run is wherever that one stopped. */
+      var begin = call(tab.id, 'x', 'start').catch(function () {});
       function step() {
         if (opts.stopped()) return null;
         state.phase = 'reading';
@@ -572,7 +585,7 @@
           });
         });
       }
-      return step();
+      return begin.then(step);
     }
 
     /* Each saved post says which of your collections it is in, so
@@ -581,6 +594,9 @@
        up once per collection and remembered. */
     function runInstagram() {
       var names = mem.names = mem.names || {};
+      /* settings.instagram.renames: { collection tag: your tag }, for
+         collections whose tag you renamed in closet; '' drops one. */
+      var renames = {};
       var knownRun = 0;
       function nameAll(items) {
         var ids = {};
@@ -604,7 +620,10 @@
         return chain;
       }
       function tagsFor(raw) {
-        var t = (raw.collections || []).map(function (id) { return names[id]; });
+        var t = (raw.collections || []).map(function (id) {
+          var n = names[id];
+          return n && Object.prototype.hasOwnProperty.call(renames, n) ? renames[n] : n;
+        });
         return Array.from(new Set(t.filter(Boolean)));
       }
       function page(maxId) {
@@ -632,7 +651,7 @@
           });
         });
       }
-      return page('');
+      return settings().then(function (s) { renames = s.instagram.renames || {}; }).then(function () { return page(''); });
     }
 
     return lock(name, owner).then(function () {

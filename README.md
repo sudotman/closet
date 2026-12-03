@@ -124,8 +124,9 @@ page, with a **highlight** button for adding more. Tracking parameters (`utm_*`,
 either site, then checks for new saves once a day. It reads them in a tab
 you're logged in to, the way you'd scroll it yourself, and keeps the
 pictures and, if you like, the videos, because both sites' media links
-expire. A post becomes an image or video entry (a carousel becomes one per
-picture), or a quote if it's only words. Its id comes from the site's own
+expire. A post becomes an image or video entry, or a quote if it's only words. A
+carousel becomes one entry per picture, grouped, so the wall shows it as
+one tile (`group` under *An entry*). Its id comes from the site's own
 id (`x-<tweet id>`, `ig-<media id>`), so nothing comes in twice, and a post
 you delete isn't brought back. Each Instagram collection becomes a tag, and
 posts added to a collection later get that tag on the next check. Everything
@@ -506,6 +507,7 @@ commits only the shards that changed. Each entry looks like this:
 | `title` | the small label above the content |
 | `tags` · `dismissedTags` | your tags · suggestions you turned down |
 | `of` | a highlight's page: the id of the entry it was lifted from. Older quotes are matched to their page by address instead. |
+| `group` | entries that are one thing together, like the pictures of one post or a comic's panels: the same string on each. The wall shows a group as one tile with a count; opening it shows every member. A tag added or removed in the detail view applies to the whole group. Each member is still its own entry, so one can be deleted, or taken out of the group (*take this one out*). |
 | per type | image: `src`, `alt` · text: `text` · link/article: `url`, `linkText` · text_link/quote: `text`, `url`, `linkText` · youtube: `youtubeId` · pdf/video: `src` |
 | `public` | only ever `false`, and only in the vault. Absent means published. |
 | `created` / `savedAt` / `updated` | original save, most recent repeat save, and latest human edit |

@@ -743,6 +743,14 @@
       sg.title = 'suggested tags waiting';
       flags.appendChild(sg);
     }
+    /* opts.group: how many things are in its group; the wall shows
+       one tile for all of them. */
+    if (opts.group > 1) {
+      var gp = el('span', 'tile__flag tile__flag--group', String(opts.group));
+      gp.title = opts.group + ' together: open to see them all';
+      gp.setAttribute('aria-label', opts.group + ' together');
+      flags.appendChild(gp);
+    }
     /* opts.annotated: you wrote a note on it (vault only). */
     if (opts.annotated) {
       var an = el('span', 'tile__flag tile__flag--note', 'your note');

@@ -14,7 +14,7 @@
 
 importScripts('./lib/store.js', './lib/archive.js');
 
-var VERSION = 'closet-v9';
+var VERSION = 'closet-v10';
 var SHELL = VERSION + '-shell';
 var MEDIA = VERSION + '-media';
 /* Private images fetched through the GitHub API by the page itself

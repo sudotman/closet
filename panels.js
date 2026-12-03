@@ -283,9 +283,18 @@
     if (isOpen() && !(history.state && history.state.closet === 'detail')) close(true);
   });
 
+  /* Where an entry is on the wall; a group member that is not the
+     tile shown counts as being where its group's tile is. */
+  function wallIndex(list, entry) {
+    var i = list.findIndex(function (e) { return e.id === entry.id; });
+    if (i === -1 && entry.group) i = list.findIndex(function (e) { return e.group === entry.group; });
+    return i;
+  }
+
   function step(dir) {
     var list = C().visible();
-    var i = list.findIndex(function (e) { return e.id === detail.id; });
+    var entry = current();
+    var i = entry ? wallIndex(list, entry) : -1;
     if (i === -1) return;
     var next = list[i + dir];
     if (next) open(next);
@@ -304,6 +313,51 @@
     }).catch(function (err) { toast(err.message, 'bad'); });
   }
 
+  /* Tags belong to the whole group: a post's pictures are one thing. */
+  function changeGroup(fn) {
+    var entry = current();
+    if (!entry) return Promise.resolve();
+    var all = C().group(entry) || [entry];
+    var refocus = document.activeElement && document.activeElement.id === 'dTagInput';
+    return Promise.all(all.map(function (e) { return C().update(e, fn); })).then(function () {
+      paintSide();
+      if (refocus) $('dTagInput').focus();
+    }).catch(function (err) { toast(err.message, 'bad'); });
+  }
+
+  /* The other things in its group, small, to move between; and, for
+     whoever can edit, taking this one out. Deleting it is the usual
+     delete below. */
+  function groupStrip(entry, members, edit) {
+    var box = el('div', 'd-group');
+    var strip = el('div', 'd-group__strip');
+    members.forEach(function (m, i) {
+      var b = button('d-group__item' + (m.id === entry.id ? ' is-current' : ''), null,
+        (i + 1) + ' of ' + members.length, function () { if (m.id !== entry.id) open(m); });
+      var pic = Card.pictureOf(m);
+      if (pic) {
+        var img = el('img');
+        img.alt = '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        Card.setImage(img, m, pic.path, 'card');
+        b.appendChild(img);
+      } else {
+        b.appendChild(el('span', 'd-group__n', String(i + 1)));
+      }
+      if (Card.renderType(m) === 'video') b.appendChild(el('span', 'd-group__play', '\u25B6'));
+      if (m.id === entry.id) b.setAttribute('aria-current', 'true');
+      strip.appendChild(b);
+    });
+    box.appendChild(strip);
+    if (edit) {
+      box.appendChild(button('text-btn', 'take this one out', 'keep it, but as a thing of its own', function () {
+        change(function (e) { delete e.group; });
+      }));
+    }
+    return box;
+  }
+
   function paintDetail() {
     var entry = current();
     if (!entry) { close(); return; }
@@ -311,7 +365,7 @@
     paintStage(entry);
     paintSide();
     var list = C().visible();
-    var i = list.findIndex(function (e) { return e.id === entry.id; });
+    var i = wallIndex(list, entry);
     $('detailPrev').disabled = i <= 0;
     $('detailNext').disabled = i === -1 || i >= list.length - 1;
     $('detail').dataset.type = Card.renderType(entry);
@@ -1056,6 +1110,10 @@
       side.appendChild(src);
     }
 
+    /* the rest of its group */
+    var members = C().group(entry);
+    if (members) side.appendChild(section((members.indexOf(entry) + 1) + ' of ' + members.length, groupStrip(entry, members, edit)));
+
     /* what the machines read off it */
     var plate = (rt === 'article' || rt === 'link') && !Card.pictureOf(entry);
     if (d.summary && !plate) side.appendChild(el('p', 'd-summary', d.summary));
@@ -1091,7 +1149,7 @@
       }));
       if (edit) {
         var x = button('d-tag__x', '×', 'remove ' + t, function () {
-          change(function (e) { e.tags = e.tags.filter(function (y) { return y !== t; }); });
+          changeGroup(function (e) { e.tags = e.tags.filter(function (y) { return y !== t; }); });
         });
         x.setAttribute('aria-label', 'remove ' + t);
         chipEl.appendChild(x);
@@ -1116,7 +1174,7 @@
         var add = input.value.split(',').map(function (s) { return s.trim().toLowerCase().replace(/^#/, ''); }).filter(Boolean);
         input.value = '';
         if (!add.length) return;
-        change(function (e) {
+        changeGroup(function (e) {
           add.forEach(function (t) {
             if (e.tags.indexOf(t) === -1) e.tags.push(t);
             if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== t; });
@@ -1126,7 +1184,8 @@
       input.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter' || ev.key === ',') { ev.preventDefault(); commitTags(); }
         else if (ev.key === 'Backspace' && !input.value && entry.tags.length) {
-          change(function (e) { e.tags = e.tags.slice(0, -1); });
+          var last = entry.tags[entry.tags.length - 1];
+          changeGroup(function (e) { e.tags = e.tags.filter(function (y) { return y !== last; }); });
         }
       });
       input.addEventListener('change', commitTags);
@@ -1141,7 +1200,7 @@
       sugg.forEach(function (t) {
         var chipEl = el('span', 'd-tag d-tag--sugg');
         chipEl.appendChild(button('d-tag__name', '+ ' + t, 'add “' + t + '”', function () {
-          change(function (e) { if (e.tags.indexOf(t) === -1) e.tags.push(t); });
+          changeGroup(function (e) { if (e.tags.indexOf(t) === -1) e.tags.push(t); });
         }));
         var no = button('d-tag__x', '×', 'dismiss “' + t + '”: it will not be suggested again', function () {
           change(function (e) {
@@ -1154,7 +1213,7 @@
       });
       if (sugg.length > 1) {
         sBox.appendChild(button('text-btn', 'accept all', null, function () {
-          change(function (e) { sugg.forEach(function (t) { if (e.tags.indexOf(t) === -1) e.tags.push(t); }); });
+          changeGroup(function (e) { sugg.forEach(function (t) { if (e.tags.indexOf(t) === -1) e.tags.push(t); }); });
         }));
       }
       side.appendChild(section('suggested', sBox));
@@ -1291,9 +1350,12 @@
         danger.appendChild(button('pill-btn', 'keep it', null, function () { detail.confirm = false; paintSide(); }));
         danger.appendChild(button('pill-btn pill-btn--bad', 'delete for good', null, function () {
           var e = current();
+          /* Next: the rest of its group first, then the wall. */
+          var kin = (C().group(e) || []).filter(function (x) { return x.id !== e.id; });
+          var at = (C().group(e) || []).indexOf(e);
           var list = C().visible();
-          var i = list.findIndex(function (x) { return x.id === e.id; });
-          var after = list[i + 1] || list[i - 1] || null;
+          var i = wallIndex(list, e);
+          var after = kin.length ? kin[Math.min(at, kin.length - 1)] : list[i + 1] || list[i - 1] || null;
           C().remove(e).then(function () {
             toast('deleted: gone from GitHub after the sync', 'ok');
             if (after) open(after); else close();

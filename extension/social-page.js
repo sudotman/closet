@@ -51,6 +51,12 @@
 
   var xState = { seen: new Set(), idle: 0 };
 
+  function xStart() {
+    xState = { seen: new Set(), idle: 0 };
+    window.scrollTo(0, 0);
+    return sleep(1500);
+  }
+
   /* One step: what is on screen and not handed back yet, then a
      scroll. `done` after several steps that found nothing new. */
   function xNext() {
@@ -202,7 +208,7 @@
        page sits in a background tab, where the browser slows timers
        to one a minute after a while. */
     util: { wait: function (ms) { return sleep(ms).then(function () { return true; }); } },
-    x: { next: xNext },
+    x: { start: xStart, next: xNext },
     instagram: { saved: igSaved, collectionName: igCollectionName }
   };
 })();

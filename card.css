@@ -1253,3 +1253,5 @@ html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-b
 
 /* a note of yours is on it */
 .tile__flag--note { background: var(--accent-fill); color: var(--accent-ink); }
+/* A stack mark before the count: two offset squares. */
+.tile__flag--group::before { content: '\29C9\00a0'; }
