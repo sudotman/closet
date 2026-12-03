@@ -84,6 +84,12 @@
     var data = null;
     try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
 
+    /* A big upload that runs long comes back as 401 "Bad credentials"
+       although the token is fine. Say what it really is. */
+    if (res.status === 401 && options.body && options.body.content && options.body.content.length > 10e6) {
+      throw ApiError(res.status, 'GitHub gave up on a large upload (' +
+        Math.round(options.body.content.length * 0.75 / 1e6) + ' MB). The token is fine; try again on a faster connection.', data);
+    }
     if (!res.ok) throw ApiError(res.status, explain(res.status, data), data);
     return data;
   };

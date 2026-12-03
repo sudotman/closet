@@ -47,8 +47,13 @@ than an hour old, so tags you added elsewhere are suggested.
 
 **X and Instagram** (`import.html`, from the options). *Bring in all* reads
 every X bookmark or Instagram saved post in a tab you're logged in to and
-saves it privately, pictures and (optionally) videos included, pushing every
-ten posts. *Only new* stops at the first posts it already has. *Check every
+saves it privately, pictures and (optionally) videos included. By default it
+only saves in this browser; **push to vault** on the same page sends the lot
+(or tick *push to the vault as it goes* to push every ten posts). Pushes run
+from that page rather than the background, because Safari suspends an
+extension's background during a long upload and the push dies with it
+(it showed up as `Invalid call to storageArea.get()`).
+*Only new* stops at the first posts it already has. *Check every
 day* does that from an alarm, in a background tab that closes when it's
 done. Each site asks for its own permission the first time (x.com and
 `*.twimg.com`; instagram.com and its two picture hosts). Leave the X tab in

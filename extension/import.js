@@ -1,7 +1,8 @@
 /* closet extension · import.js
-   The import page: one run at a time, its progress, and the daily
-   switches. The work itself is social.js; pushes go through the
-   background (`push`), so they queue with every other save. */
+   The import page: one run at a time, its progress, the daily
+   switches, and the push. The work itself is social.js. Pushes run
+   here, not in the background: Safari suspends an extension's
+   background during a long upload, and the push dies with it. */
 (function () {
   'use strict';
 
@@ -49,12 +50,55 @@
     return bits.join(' · ') + (st.note ? ' — ' + st.note : '');
   }
 
+  var Vault = window.ClosetVault;
+  var Store = window.ClosetStore;
+  var pushing = null;
+
+  /* One push at a time from this page; a second asks for one more
+     pass after it, which picks up whatever was saved meanwhile. */
   function push() {
-    return ext.runtime.sendMessage({ type: 'push' }).then(function (r) {
-      if (!r || !r.ok) throw new Error((r && r.error) || 'no answer from the extension');
-      if (r.pushError) throw new Error(r.pushError);
+    if (pushing) return pushing;
+    pushing = window.ClosetSettings.apply().then(function (s) {
+      if (!s.token) throw new Error('add a GitHub token in the extension\u2019s options first');
+      return Vault.push();
+    }).then(function (r) {
+      pushing = null;
+      paintOutbox();
+      if (r && r.localOnly) throw new Error(r.localOnly + ' private saves need a vault to go to');
+      return r;
+    }, function (err) {
+      pushing = null;
+      paintOutbox();
+      throw err;
     });
+    return pushing;
   }
+
+  function paintOutbox() {
+    return Promise.all([Store.entries.dirty(), Store.blobs.all()]).then(function (r) {
+      var n = r[0].filter(function (e) { return !e.__draft; }).length;
+      var bytes = r[1].reduce(function (t, b) { return t + (b.size || 0); }, 0);
+      $('#outboxCount').textContent = n
+        ? n + ' entries \u00b7 ' + (bytes / 1e6).toFixed(bytes > 1e8 ? 0 : 1) + ' MB'
+        : 'nothing';
+      $('#pushBtn').disabled = !n || !!pushing;
+    }).catch(function () {});
+  }
+
+  $('#pushBtn').addEventListener('click', function () {
+    var st = $('#pushState');
+    st.textContent = 'pushing\u2026 large videos take a while';
+    st.dataset.kind = '';
+    $('#pushBtn').disabled = true;
+    var t0 = Date.now();
+    push().then(function (r) {
+      st.textContent = 'pushed ' + ((r && r.pushed) || 0) + ' in ' + Math.round((Date.now() - t0) / 1000) + ' s';
+      st.dataset.kind = 'ok';
+    }, function (err) {
+      st.textContent = 'push failed: ' + (err.message || err) + ' (still saved here; press again)';
+      st.dataset.kind = 'bad';
+    });
+  });
 
   function start(name, mode) {
     if (running) return;
@@ -71,10 +115,12 @@
           videos: $('#videos').checked,
           active: true,
           keepTab: true,
-          push: push,
+          /* Off: saved here only, pushed with the button below. */
+          push: $('#pushAsYouGo').checked ? push : null,
           stop: function () { return stopAsked; },
           progress: function (st) {
             state.textContent = describe(st);
+            if (st.phase === 'saving' || st.phase === 'done') paintOutbox();
             state.dataset.kind = st.phase === 'failed' ? 'bad' : st.phase === 'done' ? 'ok' : '';
           }
         });
@@ -106,6 +152,11 @@
     });
   });
 
+  try { $('#pushAsYouGo').checked = localStorage.getItem('closet.import.push') === '1'; } catch (e) { /* default off */ }
+  $('#pushAsYouGo').addEventListener('change', function (ev) {
+    try { localStorage.setItem('closet.import.push', ev.target.checked ? '1' : '0'); } catch (e) { /* not kept */ }
+  });
+
   $('#videos').addEventListener('change', function (ev) {
     Social.saveSettings({ videos: ev.target.checked });
   });
@@ -116,4 +167,5 @@
   });
 
   paint();
+  paintOutbox();
 })();

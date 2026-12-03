@@ -139,10 +139,20 @@ jobs:
             fi
           fi
 
+      # Everything but video files: enrichment never opens one, and
+      # they are most of a vault's size (an Instagram import is GBs).
+      # Left out of the checkout, they also stay out of `git add -A`.
       - uses: actions/checkout@v4
         if: steps.budget.outputs.skip != 'true'
         with:
           ref: ${{ github.ref_name }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/uploads/**/*.mp4
+            !/uploads/**/*.webm
+            !/uploads/**/*.mov
       - name: Identify archive inputs
         id: work
         if: steps.budget.outputs.skip != 'true' && github.event_name != 'workflow_dispatch'

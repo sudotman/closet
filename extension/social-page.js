@@ -8,8 +8,9 @@
                 page draws them. social.js fills in the full text and
                 the video files from X's public embed data.
      instagram  asks instagram.com's own web API (the one its pages
-                use, with your session) for your saved posts and your
-                collections, a page at a time.
+                use, with your session) for your saved posts, a page at
+                a time. Each post lists the collections it is in; their
+                names come from the collection pages' addresses.
 
    Both are what the sites' own pages do, at a person's pace. Neither
    is a published API, so when a site changes, this is the file to
@@ -53,7 +54,9 @@
   /* One step: what is on screen and not handed back yet, then a
      scroll. `done` after several steps that found nothing new. */
   function xNext() {
-    if (!/^\/i\/bookmarks/.test(location.pathname)) {
+    /* x.com/i/bookmarks now redirects to the Bookmarks tab of
+       /i/history. Never the Likes tab next to it. */
+    if (!/^\/i\/(bookmarks|history)\/?$/.test(location.pathname)) {
       return Promise.reject(new Error('open x.com/i/bookmarks in this tab'));
     }
     var wait = 0;
@@ -89,9 +92,10 @@
       credentials: 'include',
       headers: { 'X-IG-App-ID': IG_APP, 'X-Requested-With': 'XMLHttpRequest' }
     }).then(function (res) {
-      if (res.status === 401 || res.status === 403) throw new Error('log in to instagram in this tab first');
-      if (res.status === 429) throw new Error('instagram asked to slow down; try again in a while');
-      if (!res.ok) throw new Error('instagram answered ' + res.status);
+      var where = ' (' + path.split('?')[0] + ')';
+      if (res.status === 401 || res.status === 403) throw new Error('log in to instagram in this tab first' + where);
+      if (res.status === 429) throw new Error('instagram asked to slow down; try again in a while' + where);
+      if (!res.ok) throw new Error('instagram answered ' + res.status + where);
       return res.json();
     }).then(function (j) {
       if (j && j.status === 'fail') throw new Error(j.message || 'instagram refused');
@@ -111,10 +115,15 @@
     var v = media.video_versions || [];
     if (!v.length) return null;
     /* Near 720 wide: sharp enough to watch, a fraction of the 1080. */
-    var pick = v.slice().sort(function (a, b) {
+    var sorted = v.slice().sort(function (a, b) {
       return Math.abs((a.width || 720) - 720) - Math.abs((b.width || 720) - 720);
-    })[0];
-    return { url: pick.url, w: pick.width, h: pick.height };
+    });
+    var pick = sorted[0];
+    /* Instagram lists the same size at falling bitrates; the rest are
+       fallbacks for a video too big to upload (social.js). */
+    var urls = [];
+    sorted.forEach(function (x) { if (x.url && urls.indexOf(x.url) === -1) urls.push(x.url); });
+    return { url: pick.url, alts: urls.slice(1), w: pick.width, h: pick.height };
   }
 
   function igMediaItem(media) {
@@ -124,6 +133,7 @@
     return {
       kind: vid ? 'video' : 'image',
       url: vid ? vid.url : img.url,
+      alts: vid ? vid.alts : [],
       poster: vid && img ? img.url : '',
       w: (vid || img).w || (img && img.w) || 0,
       h: (vid || img).h || (img && img.h) || 0
@@ -135,7 +145,9 @@
     var parts = media.media_type === 8 ? (media.carousel_media || []) : [media];
     var user = media.user || media.owner || {};
     return {
-      id: String(media.pk || media.id || '').split('_')[0],
+      /* The string id: `pk` is a number too long for JavaScript and
+         comes out rounded, so two posts could share it. */
+      id: String(media.id || media.pk_id || media.strong_id__ || media.pk || '').split('_')[0],
       code: media.code,
       handle: user.username || '',
       name: user.full_name || '',
@@ -159,28 +171,30 @@
 
   function igSaved(maxId) { return igPage('/api/v1/feed/saved/posts/', maxId); }
 
-  function igCollection(id, maxId) {
-    return igPage('/api/v1/feed/collection/' + encodeURIComponent(id) + '/posts/', maxId);
+  /* Your username, from the profile link every instagram.com page
+     shows. */
+  function igUser() {
+    var links = document.querySelectorAll('a[href]');
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      var label = (a.textContent || '') + ' ' + (a.getAttribute('aria-label') || '');
+      var m = (a.getAttribute('href') || '').match(/^\/([\w.]+)\/$/);
+      if (m && /profile/i.test(label)) return m[1];
+    }
+    return '';
   }
 
-  /* Your collections, by id. The automatic "all posts" one is not a
-     collection you made, so it is left out. */
-  function igCollections() {
-    var types = encodeURIComponent('["MEDIA"]');
-    var out = [];
-    function page(maxId) {
-      return igGet('/api/v1/collections/list/?collection_types=' + types +
-        '&include_public_only=0&get_cover_media_lists=false' + (maxId ? '&max_id=' + encodeURIComponent(maxId) : ''))
-        .then(function (j) {
-          (j.items || []).forEach(function (c) {
-            if (c.collection_type && c.collection_type !== 'MEDIA') return;
-            out.push({ id: String(c.collection_id), name: c.collection_name || '' });
-          });
-          if (j.more_available && j.next_max_id) return sleep(800).then(function () { return page(j.next_max_id); });
-          return out;
-        });
-    }
-    return page('');
+  /* A collection's name. instagram.com has no list of them for the
+     web any more, but a collection's page redirects to an address
+     with its name in it: /<you>/saved/<name>/<id>/. */
+  function igCollectionName(id) {
+    var user = igUser();
+    if (!user) return Promise.resolve('');
+    return fetch('/' + user + '/saved/x/' + encodeURIComponent(id) + '/', { credentials: 'include' })
+      .then(function (res) {
+        var m = String(res.url || '').match(/\/saved\/([^/]+)\/\d+\/?$/);
+        return m && m[1] !== 'x' ? decodeURIComponent(m[1]) : '';
+      }).catch(function () { return ''; });
   }
 
   self.__closetSocial = {
@@ -189,6 +203,6 @@
        to one a minute after a while. */
     util: { wait: function (ms) { return sleep(ms).then(function () { return true; }); } },
     x: { next: xNext },
-    instagram: { saved: igSaved, collections: igCollections, collection: igCollection }
+    instagram: { saved: igSaved, collectionName: igCollectionName }
   };
 })();

@@ -18,7 +18,8 @@
                 saved twice, and a post you delete in closet is
                 remembered here and not brought back.
      tags       an Instagram collection is a folder you made, so its
-                name becomes a tag. Everything else is left to CI,
+                name becomes a tag (a post added to one later gets it
+                on the next pass). Everything else is left to CI,
                 which suggests tags into `derived` as usual.
 
    Loaded by the background (with the other vendor scripts) and by
@@ -38,7 +39,8 @@
     x: {
       label: 'x bookmarks',
       home: 'https://x.com/i/bookmarks',
-      tab: /^https:\/\/(x|twitter)\.com\/i\/bookmarks/,
+      /* /i/bookmarks redirects to /i/history, whose first tab it is. */
+      tab: /^https:\/\/(x|twitter)\.com\/i\/(bookmarks|history)\/?(\?|#|$)/,
       origins: ['https://x.com/*', 'https://*.twimg.com/*'],
       prefix: 'x',
       site: 'x.com'
@@ -56,8 +58,11 @@
   /* Push after this many posts, so a long import lands in pieces and
      GitHub's limit on new content per hour is met gently. */
   var PUSH_EVERY = 10;
-  /* Bigger than this, a video is kept as its poster only. */
-  var MAX_VIDEO = 150 * 1024 * 1024;
+  /* The biggest video kept. GitHub's API turns away an upload that
+     takes much over a minute (as a 401 "Bad credentials"), which on a
+     home connection is somewhere past 25 MB. A smaller version is
+     tried first; failing all, the video is kept as its poster. */
+  var MAX_VIDEO = 20 * 1000 * 1000;
   /* A daily run stops after this many posts in a row it already has. */
   var KNOWN_STOP = 3;
   /* Another run holding the lock this recently is taken to be alive. */
@@ -118,7 +123,7 @@
   function memory(name) {
     return Store().meta.get('social:' + name, null).then(function (m) {
       m = m || {};
-      return { seen: m.seen || {}, last: m.last || '', count: m.count || 0 };
+      return { seen: m.seen || {}, names: m.names || {}, last: m.last || '', count: m.count || 0 };
     });
   }
 
@@ -232,6 +237,15 @@
     return pick.url;
   }
 
+  /* The lower-bitrate versions, best first: fallbacks for size. */
+  function xAlts(info, chosen) {
+    return ((info && info.variants) || []).filter(function (v) {
+      return v.content_type === 'video/mp4' && v.url !== chosen;
+    }).sort(function (a, b) { return (b.bitrate || 0) - (a.bitrate || 0); })
+      .filter(function (v) { return (v.bitrate || 0) <= 2200000; })
+      .map(function (v) { return v.url; });
+  }
+
   function largePhoto(src) {
     if (/[?&]name=/.test(src)) return src.replace(/([?&]name=)\w+/, '$1large');
     return src + (src.indexOf('?') >= 0 ? '&' : '?') + 'name=large';
@@ -257,7 +271,7 @@
         if (m.type === 'photo') return { kind: 'image', url: largePhoto(m.media_url_https), w: dims && dims[0], h: dims && dims[1] };
         var v = xVariant(m.video_info);
         if (!v) return { kind: 'image', url: largePhoto(m.media_url_https), w: dims && dims[0], h: dims && dims[1] };
-        return { kind: 'video', url: v, poster: m.media_url_https, w: dims && dims[0], h: dims && dims[1] };
+        return { kind: 'video', url: v, alts: xAlts(m.video_info, v), poster: m.media_url_https, w: dims && dims[0], h: dims && dims[1] };
       });
     }
     /* Not in the embed data (a protected account, a deleted tweet):
@@ -316,6 +330,23 @@
     });
   }
 
+  /* The first of these urls whose file fits under MAX_VIDEO, asked by
+     size before it is downloaded where the server says. Null if none
+     does. */
+  function smallEnough(urls) {
+    var i = 0;
+    function next() {
+      if (i >= urls.length) return Promise.resolve(null);
+      var url = urls[i++];
+      return fetch(url, { method: 'HEAD', credentials: 'omit' }).then(function (res) {
+        var n = Number(res.headers.get('content-length'));
+        return res.ok && n > MAX_VIDEO ? null : download(url);
+      }).catch(function () { return download(url).catch(function () { return null; }); })
+        .then(function (b) { return b && b.size <= MAX_VIDEO ? b : next(); });
+    }
+    return next();
+  }
+
   function blobRecord(path, blob) {
     return { path: path, blob: blob, mime: blob.type || '', size: blob.size };
   }
@@ -326,10 +357,7 @@
   function mediaEntry(name, post, m, i, n, opts) {
     var id = entryId(name, post.pid, i);
     var wantVideo = m.kind === 'video' && opts.videos;
-    var first = wantVideo ? download(m.url).then(function (b) {
-      if (b.size > MAX_VIDEO) return null;
-      return b;
-    }) : Promise.resolve(null);
+    var first = wantVideo ? smallEnough([m.url].concat(m.alts || [])) : Promise.resolve(null);
     return first.then(function (video) {
       var pictureUrl = m.kind === 'video' ? m.poster : m.url;
       var picture = pictureUrl ? download(pictureUrl).catch(function () { return null; }) : Promise.resolve(null);
@@ -453,6 +481,8 @@
   /* Push what is saved so far; wait out GitHub's limits rather than
      give up (everything is already saved here either way). */
   function pushNow(opts, state, report) {
+    /* No push given: saving here only, pushed later by hand. */
+    if (!opts.push) return Promise.resolve();
     function attempt(n) {
       return Promise.resolve(opts.push()).catch(function (err) {
         if (!isRateLimit(err) || n >= 12 || opts.stopped()) {
@@ -471,8 +501,9 @@
     return attempt(1).then(function () { state.phase = 'reading'; report(); });
   }
 
-  /* opts: mode 'all' | 'new', videos, active (show the tab), push(),
-     progress(state), stop() -> true to stop after the current post. */
+  /* opts: mode 'all' | 'new', videos, active (show the tab), push()
+     (leave out to save here only), progress(state), stop() -> true to
+     stop after the current post. */
   function run(name, opts) {
     opts = opts || {};
     var src = SOURCES[name];
@@ -544,45 +575,44 @@
       return step();
     }
 
+    /* Each saved post says which of your collections it is in, so
+       every pass over the saved posts also picks up collections a post
+       joined later (`keep` retags posts already here). Names are looked
+       up once per collection and remembered. */
     function runInstagram() {
-      var byPost = {};
-      var names = {};
-      state.phase = 'reading collections';
-      report();
-      return call(tab.id, 'instagram', 'collections').then(function (list) {
-        /* Tags are single words: "Recipes & Food" -> recipes-food. A
-           name that is only emoji gives no tag. */
-        list.forEach(function (c) { names[c.id] = Schema().slugify(c.name); });
-        /* Which posts sit in which collection. A daily run reads only
-           the newest page of each: that is where new ones land. */
+      var names = mem.names = mem.names || {};
+      var knownRun = 0;
+      function nameAll(items) {
+        var ids = {};
+        items.forEach(function (raw) {
+          (raw.collections || []).forEach(function (id) { if (!(id in names)) ids[id] = 1; });
+        });
         var chain = Promise.resolve();
-        list.forEach(function (c) {
+        Object.keys(ids).forEach(function (id) {
           chain = chain.then(function () {
-            function page(maxId) {
-              if (opts.stopped()) return null;
-              return call(tab.id, 'instagram', 'collection', [c.id, maxId]).then(function (got) {
-                got.items.forEach(function (p) {
-                  if (!names[c.id]) return;
-                  (byPost[p.id] = byPost[p.id] || []).push(names[c.id]);
-                });
-                if (got.next && state.mode === 'all') return pause(1500).then(function () { return page(got.next); });
-              });
-            }
-            return page('');
+            state.phase = 'reading collections';
+            report();
+            return call(tab.id, 'instagram', 'collectionName', [id]).catch(function () { return ''; }).then(function (n) {
+              /* Tags are single words: "Recipes & Food" -> recipes-food.
+                 A name that is only emoji gives no tag. Unknown names
+                 are asked again on the next run. */
+              if (n) names[id] = Schema().slugify(n);
+              return pause(600);
+            });
           });
         });
         return chain;
-      }).then(function () {
-        var knownRun = 0;
-        function tagsFor(raw) {
-          var t = (byPost[raw.id] || []).concat((raw.collections || []).map(function (id) { return names[id]; }));
-          return Array.from(new Set(t.filter(Boolean)));
-        }
-        function page(maxId) {
-          if (opts.stopped()) return null;
-          state.phase = 'reading';
-          report();
-          return call(tab.id, 'instagram', 'saved', [maxId]).then(function (got) {
+      }
+      function tagsFor(raw) {
+        var t = (raw.collections || []).map(function (id) { return names[id]; });
+        return Array.from(new Set(t.filter(Boolean)));
+      }
+      function page(maxId) {
+        if (opts.stopped()) return null;
+        state.phase = 'reading';
+        report();
+        return call(tab.id, 'instagram', 'saved', [maxId]).then(function (got) {
+          return nameAll(got.items).then(function () {
             var chain = Promise.resolve();
             var stop = false;
             got.items.forEach(function (raw) {
@@ -600,18 +630,9 @@
               return pause(2000 + Math.random() * 1500).then(function () { return page(got.next); });
             });
           });
-        }
-        return page('');
-      }).then(function () {
-        /* Posts added to a collection after they were brought in. */
-        var chain = Promise.resolve();
-        Object.keys(byPost).forEach(function (pid) {
-          chain = chain.then(function () {
-            return retag(name, mem, pid, byPost[pid]).then(function (did) { if (did) { state.retagged++; sincePush++; } });
-          });
         });
-        return chain;
-      });
+      }
+      return page('');
     }
 
     return lock(name, owner).then(function () {

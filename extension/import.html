@@ -32,6 +32,15 @@
         your vault. GitHub works best with repositories under a few GB.
       </p>
 
+      <label class="check">
+        <input id="pushAsYouGo" type="checkbox" />
+        <span>push to the vault as it goes</span>
+      </label>
+      <p class="hint">
+        Off: everything is saved in this browser first, and goes to the vault when you
+        press <b>push to vault</b> below. Safer for a big first import.
+      </p>
+
       <section class="source" data-source="x">
         <div class="source__head">
           <span class="label">x bookmarks</span>
@@ -74,16 +83,35 @@
         </p>
       </section>
 
+      <section class="source" id="outbox">
+        <div class="source__head">
+          <span class="label">waiting to push</span>
+          <span class="result" id="outboxCount"></span>
+        </div>
+        <div class="foot">
+          <button type="button" class="btn btn--primary" id="pushBtn">push to vault</button>
+        </div>
+        <p class="result source__state" id="pushState"></p>
+        <p class="hint">
+          Pushed from this page, which stays awake for a long upload (Safari pauses the
+          extension's background). Keep this tab open until it says pushed.
+        </p>
+      </section>
+
       <p class="hint import__foot">
-        Saves are private and go to your vault in small pushes. A post you delete in closet
+        Saves are private. A post you delete in closet
         is not brought back. CI then suggests tags and writes summaries as for anything else.
       </p>
     </main>
     <script src="vendor/schema.js"></script>
+    <script src="vendor/archive.js"></script>
     <script src="vendor/blurhash.js"></script>
     <script src="vendor/enrich-local.js"></script>
     <script src="vendor/card.js"></script>
     <script src="vendor/store.js"></script>
+    <script src="vendor/github.js"></script>
+    <script src="settings.js"></script>
+    <script src="vendor/vault.js"></script>
     <script src="vendor/notes.js"></script>
     <script src="vendor/capture.js"></script>
     <script src="social.js"></script>
