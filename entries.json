@@ -765,25 +765,6 @@
         "enrichedAt": "2026-12-03T16:56:39Z",
         "enrichVersion": 4
       }
-    },
-    {
-      "id": "this-himachal-woman-is-driving-a-volvo-bus-throu-cbaqz",
-      "type": "article",
-      "title": "This Himachal Woman Is Driving A Volvo Bus Through The Mountains To Manali",
-      "url": "https://www.ndtv.com/travel/this-himachal-woman-is-driving-a-volvo-bus-through-the-mountains-to-manali-12406058",
-      "linkText": "ndtv.com",
-      "tags": [],
-      "created": "2026-12-03T16:57:26Z",
-      "updated": "2026-12-03T16:57:26Z",
-      "source": "extension",
-      "derived": {
-        "kind": "article",
-        "site": "ndtv.com",
-        "summary": "Nitu Sharma, who earlier worked as a truck driver, is now working as a bus driver and proving that women can do jobs often meant for men.",
-        "content": "/content/this-himachal-woman-is-driving-a-volvo-bus-throu-cbaqz.md",
-        "contentFrom": "browser",
-        "words": 380
-      }
     }
   ]
 }
