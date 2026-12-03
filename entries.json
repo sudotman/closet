@@ -329,28 +329,6 @@
       }
     },
     {
-      "id": "download-any-video-from-any-platform-for-youtube",
-      "type": "link",
-      "title": "download any video from any platform.\n for youtube, https://cobalt.meowing.de/.",
-      "url": "https://cobalt.tools/",
-      "linkText": "cobalt.tools",
-      "tags": [
-        "cyber",
-        "tools"
-      ],
-      "created": "2025-09-09T17:57:08+05:30",
-      "updated": "2026-12-02T13:40:18Z",
-      "derived": {
-        "kind": "article",
-        "summary": "cobalt lets you save what you love without ads, tracking, paywalls or other nonsense. just paste the link and you're ready to rock!",
-        "site": "cobalt.tools",
-        "words": 10,
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "originalTitle": "cobalt"
-      }
-    },
-    {
       "id": "hosts-films-on-their-server-has-paywalled-hd-but",
       "type": "link",
       "title": "hosts films on their server - has paywalled HD but rare finds are available.",
