@@ -741,30 +741,6 @@
         "content": "/content/ai-shoemakers-and-the-present-satyam-kashyap-axz0x.md",
         "contentImages": 5
       }
-    },
-    {
-      "id": "iit-kanpur-records-highest-ever-single-day-place-2uuq0",
-      "type": "quote",
-      "title": "IIT Kanpur records highest ever single-day placements with 817 offers; Qualcomm, IBM among recruiters",
-      "text": "The number of offers made on Day 1 represents an increase of over 22% compared with the corresponding figure from the previous placement season. The number of students securing placements also increased by 20% compared with the 2025-26 season. The institute said the 817 offers mark the highest number of offers it has received on a single day since the placement process began",
-      "url": "https://indianexpress.com/article/education/iit-kanpur-placements-2027-day-1-job-offers-732-students-placed-highest-ever-offers-jee-main-advanced-10988551/#:~:text=The%20number%20of%20offers,the%20placement%20process%20began",
-      "linkText": "IIT Kanpur records highest ever single-day placements with 817 offers; Qualcomm, IBM among recruiters",
-      "of": "iit-kanpur-records-highest-ever-single-day-place-00dz8",
-      "tags": [],
-      "created": "2026-12-03T16:55:57Z",
-      "updated": "2026-12-03T16:55:57Z",
-      "source": "extension",
-      "derived": {
-        "kind": "quote",
-        "site": "indianexpress.com",
-        "summary": "IIT Kanpur reported its highest-ever single-day placement figure, with 817 offers made on Day 1. That is over 22% more than the same point last season, and the number of students placed rose 20% compared with the 2025-26 season.",
-        "autoTags": [
-          "work",
-          "india"
-        ],
-        "enrichedAt": "2026-12-03T16:56:39Z",
-        "enrichVersion": 4
-      }
     }
   ]
 }
