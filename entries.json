@@ -756,7 +756,14 @@
       "source": "extension",
       "derived": {
         "kind": "quote",
-        "site": "indianexpress.com"
+        "site": "indianexpress.com",
+        "summary": "IIT Kanpur reported its highest-ever single-day placement figure, with 817 offers made on Day 1. That is over 22% more than the same point last season, and the number of students placed rose 20% compared with the 2025-26 season.",
+        "autoTags": [
+          "work",
+          "india"
+        ],
+        "enrichedAt": "2026-12-03T16:56:39Z",
+        "enrichVersion": 4
       }
     }
   ]
