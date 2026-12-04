@@ -4,7 +4,7 @@
 closet files it for you, and gives it back when you go looking, or when you've
 forgotten it was there.**
 
-**[Explore the closet](https://closet.satyam.lol/)** · **[Capture](https://closet.satyam.lol/capture/)** · **[Open the console](https://closet.satyam.lol/admin/)**
+**[Explore the closet](https://closet.satyam.lol/)** · **[Capture](https://closet.satyam.lol/capture/)** · **[Settings](https://closet.satyam.lol/admin/)**
 
 ![The closet's spatial archive](docs/images/closet-overview.jpg)
 
@@ -48,7 +48,7 @@ exactly as it sits on disk.
                                                   (kind, tags, summary, OCR, sizes,
                                                    search vectors, article text)
 
-  find · resurface · read · edit · publish ◄── canvas (/), console (/admin/)
+  find · resurface · read · edit · publish ◄── canvas (/), settings (/admin/)
 ```
 
 | stage | where it happens | what you see |
@@ -58,7 +58,7 @@ exactly as it sits on disk.
 | **Understand** | GitHub Actions, about a minute later | kind, tags (dashed until you accept them), summary, OCR |
 | **Find** | the canvas, in the browser | search, chips, Spaces, "more like this" |
 | **Revisit** | the canvas | Resurface, the reader in an open entry, dead links flagged |
-| **Publish** | canvas or console | the entry and its files are copied to the public site |
+| **Publish** | the canvas (*published* in an open entry, or *publish* for many) | the entry and its files are copied to the public site |
 
 ---
 
@@ -67,7 +67,7 @@ exactly as it sits on disk.
 **Look at it locally.** Nothing to install, nothing to compile:
 
 ```bash
-python -m http.server 4000      # http://localhost:4000 · console at /admin/
+python -m http.server 4000      # http://localhost:4000 · settings at /admin/
 ```
 
 **Make it yours.**
@@ -81,10 +81,9 @@ python -m http.server 4000      # http://localhost:4000 · console at /admin/
    your other devices.
 3. **Make a token.** A [fine-grained token](https://github.com/settings/personal-access-tokens/new)
    for **only** the site and vault repos, with **Contents: Read and write** and
-   an expiry date. Add **Pull requests: Read and write** only if you want the
-   console to open PRs.
+   an expiry date.
 4. **Connect.** On `/capture/` → vault, enter the vault and the token. A
-   public repo is refused. The canvas, console, capture page and installed
+   public repo is refused. The canvas, settings, capture page and installed
    app all share this sign-in. The extension has its own copy.
 5. **Install the capture points you'll use** ([below](#save-from-wherever)).
 
@@ -129,7 +128,10 @@ marked again as you move between their pages. Tracking parameters (`utm_*`,
 either site, then checks for new saves once a day. It reads them in a tab
 you're logged in to, the way you'd scroll it yourself, and keeps the
 pictures and, if you like, the videos, because both sites' media links
-expire. A post becomes an image or video entry, or a quote if it's only words. A
+expire. A post becomes an image or video entry, or a quote if it's only words.
+A link in a post is read by CI and shown inside it (below). Imports keep when
+you saved each post (`savedAt`, in bookmark order), so *newest* means newest
+saved, not newest posted. A
 carousel becomes one entry per picture, grouped, so the wall shows it as
 one tile (`group` under *An entry*). Its id comes from the site's own
 id (`x-<tweet id>`, `ig-<media id>`), so nothing comes in twice, and a post
@@ -195,6 +197,7 @@ by calling this workflow.
 | | webp sizes at 640 and 1280 |
 | | `index/vectors.bin`: one embedding per entry, for "more like this" |
 | | full article text in `content/`, **private repos only** |
+| | the pages a post or note links to (`derived.shares`): read like a saved page, archived in full where text is, drawn inside the post and searchable |
 | | run enrichment manually to re-check links |
 
 **No API key is needed.** The defaults are rules and small local models.
@@ -238,8 +241,8 @@ hide each entry's tags, predict them, compare). The tuning history and the
 December 2026 tag migration are in [docs/tagging.md](docs/tagging.md).
 
 Suggestions show **dashed** in an entry's detail view on the signed-in
-canvas (its tile carries a small **+n** badge), in the console and on the
-capture page, never on the public canvas. Click one to accept it, or
+canvas (its tile carries a small **+n** badge) and on the capture page,
+never on the public canvas. Click one to accept it, or
 **×** to dismiss it. A dismissed tag is recorded on the entry
 (`dismissedTags`) and is never suggested again. Accepted tags are what the
 tagger learns from.
@@ -371,14 +374,16 @@ the theme (auto, light, dark; remembered per browser).
 ### Search
 
 Search filters the canvas as you type. Every plain word must appear somewhere:
-in the title, tags, summary, text, OCR, what a video says, site or url. Title matches rank first.
+in the title, tags, summary, text, OCR, what a video says, the pages a post
+links to, site or url. Title matches rank first.
 You can add filters in any order, and any filter can be negated with a
 leading `-`:
 
 | | |
 |---|---|
 | `"two words"` · `-word` | exact phrase · must not appear |
-| `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested`, or `highlight` (a quote filed under a saved page) |
+| `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested`, `highlight` (a quote filed under a saved page), `dupe` (the same page or video saved twice) or `unenriched` (CI hasn't read it yet) |
+| `list:reading` · `list:"a name"` | what a list holds, in the list's own order |
 | `tag:cyber` · `-tag:work` · `tag:cyb*` | your tags |
 | `site:youtube.com` | where it links, subdomains included |
 | `before:2025` · `after:2024-06` · `on:2025-03-14` · `after:30d` | when it was saved (`after:` includes the period named) |
@@ -393,6 +398,9 @@ about a millisecond. "More like this" reads `index/vectors.bin`, which CI
 already writes, so no model runs in the browser. Typed words are not searched
 by meaning. Add that only if plain words keep missing things.
 
+**Grid or list:** the button by the menu (or <kbd>v</kbd>) switches the wall
+between tiles and one line per thing.
+
 **Searches are links.** `?q=is:image`, `?tag=cyber,film`, `?view=list` and
 `?sort=title` are read on load and kept in the URL as you change them.
 `#some-entry-id` opens that entry.
@@ -403,13 +411,30 @@ own. Choose *open with this* and the closet opens on it. Spaces are
 stored in the vault as `spaces.json`, because what you search for is private.
 Without a vault they stay in the browser.
 
+**Order** is always a sort: *newest* (when you kept it, the default),
+*oldest*, *a–z* or *kind*. The archive has no order of its own, so every
+device shows the same wall.
+
+**Lists** are where you arrange things by hand. A list is a space that holds
+things rather than a search: *add to a list* in an open entry (a new name
+makes one), *to list* on the bar for everything chosen, or *make a list of
+these* on a search's results as they stand. A post's pictures go in as one
+item (`group:<name>`), so taking a picture out of the post leaves the rest in
+the list. Open a list and it's in its own order: drag tiles, or
+<kbd>alt</kbd> + arrows on the one you're on. Edits to
+a list sync as steps (add, remove, move), so two devices adding to the same
+list both keep what they added. *make public* puts a list on the site as
+`lists.json`, with only its published things; the public wall shows it as a
+chip.
+
 ---
 
 ## Come back to it
 
 - **Resurface** (bottom left, or <kbd>r</kbd>) shows old things one at a
   time. Go on with <kbd>→</kbd>, open one with <kbd>⏎</kbd>, or delete it
-  with <kbd>⌫</kbd>. It has three modes:
+  with <kbd>⌫</kbd>. Opening one is a peek: close it and you're back where
+  you were in Resurface. It has three modes:
   - **today**: a few picked for today. Things you saved around this day
     in an earlier year, an old save from a tag you've been saving lately,
     and something you've never opened, then whatever you've seen least
@@ -436,7 +461,10 @@ Without a vault they stay in the browser.
   *offline*, and they open with no connection.
 - **Highlights:** a page's tile counts its highlights, and its detail view
   lists them; a highlight's says which page it came from. The ↗ beside
-  each opens the page scrolled to the passage.
+  each opens the page scrolled to the passage. Signed in, you can also
+  highlight in the archived copy: select a passage and press
+  **highlight**. It's saved like one from the extension (private, filed
+  under the page, pointing at the passage) and marked at once.
 - **Dead links** are struck through and badged *dead link*. `is:dead`
   finds them all.
 
@@ -468,42 +496,44 @@ Signed in, the canvas becomes your whole archive:
   only once. Fetching pauses when the hourly API allowance (5,000 calls) runs
   low.
 - Open any tile to edit it in place: the title, the note itself, the link
-  or description, tags (accept or dismiss suggestions), published or
-  private, or delete.
+  or description, tags (accept or dismiss suggestions), its lists,
+  published or private, or delete. Everything else is under *as json*.
+- **What a post shares:** an open post lists the pages it links to.
+  *read the archived copy* opens one in the big space, with
+  *← back to the post* above it.
+- **What it is** (top of an open entry) is the machines' guess until you
+  pick another kind. Your pick is kept as `kind` and CI never overrules it.
+  Nothing else about an entry is a choice: how its card is drawn follows
+  from what it holds, so a save can't be the wrong type.
+- **Many at once:** shift- or ⌘-click tiles, or *choose all* over a search
+  (<kbd>⌘A</kbd>). While anything is chosen, a click chooses. The bar at the
+  bottom tags, untags, puts them in a list, publishes, makes private, groups,
+  ungroups or deletes them (a post's pictures go together). <kbd>esc</kbd>
+  lets go. With one tag on, *rename tag* renames it everywhere, or merges it
+  into a tag you already use.
+- **Fix-ups** are searches: `is:dead`, `is:dupe`, `is:untagged`,
+  `is:unenriched`. Save the ones you use as spaces.
 - Edits are saved locally and pushed a moment later. The chip by the search
   box shows where things stand (synced, *n to sync*, offline, failed), and
   clicking it syncs. Opening or returning to the canvas checks the branch heads
   quietly. A changed head triggers a pull, and reconnecting sends queued edits.
 
-### The console
+### Settings
 
-`/admin/` is a static page that talks to the GitHub API straight from your
-browser.
+`/admin/` is for the system, not for entries (those are edited on the
+canvas):
 
-- **Edit** every field, in a form shaped by the entry's type, with a live
-  **preview** of the real card beside it.
-- **Reorder** by dragging a row's grip, or with <kbd>alt</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd>.
-  Order in `entries.json` is order on the canvas.
-- **Tags** are chips, with every existing tag one click away.
-- **Images:** drop one in. It's staged locally, shown at once, and committed
-  together with `entries.json`, so a commit never points at a file that isn't
-  there yet.
-- **YouTube:** paste any watch, share, shorts or embed URL and the id is
-  extracted.
-- **Review** a field-level diff before anything leaves the browser, then
-  **publish** it as a direct commit, or as a branch with a pull request.
-- **Drafts** survive a refresh. **Offline:** skip the token to edit a local
-  `entries.json`, then download or copy the result.
-
-Before writing, it re-reads `entries.json` and refuses to publish if that
-changed since you loaded it. With a vault configured, the console edits the
-vault, private entries included, and publishes through the same sync as
-everything else. Pull requests aren't offered in that mode.
-
-<kbd>⌘S</kbd> opens review · <kbd>⌘K</kbd> jumps to the filter.
-
-The token is kept in `localStorage`, or only for the tab if you untick
-"keep me signed in". It is sent nowhere but `api.github.com`.
+- **Where it lives:** the site and vault repositories, the branch and the
+  token, shared with the canvas and the capture page. The token is kept in
+  `localStorage`, or only for the tab if you untick "keep me signed in". It
+  is sent nowhere but `api.github.com`.
+- **What goes public:** every change waiting in this browser, set against
+  the site as it is now: what will appear, change (field by field) or leave
+  on the next sync.
+- **Public lists**, and taking one off the site.
+- **The machines:** the Actions secrets and variables CI reads.
+- **Take it with you:** the archive as this browser holds it, as one
+  `entries.json`.
 
 ### On your phone
 
@@ -555,29 +585,32 @@ bring the entry back. A new vault starts as a copy of the site's
 ### An entry
 
 Small archives use `{ "root": [...] }` in `entries.json`. Beyond 1 MB,
-`entries.json` lists the year files in `entries/` and the archive order. Sync
-commits only the shards that changed. Each entry looks like this:
+`entries.json` lists the year files in `entries/`. Rows are kept oldest saved
+first; the archive has no hand-made order. Sync commits only the shards that
+changed. Each entry looks like this:
 
 | field | |
 |---|---|
-| `type` | which card draws it: `image` · `text` · `link` · `text_link` · `youtube` · `article` · `quote` · `pdf` · `video` |
+| `kind` | what it is, when you've said so (the detail view's kind). Wins over `derived.kind`, the machines' guess. |
+| *(no type)* | how the card is drawn follows from the fields: `src` → picture, video file or PDF · `youtubeId` → video · `text` + `url` → quote (when its kind is `quote`) or a note citing a link · `url` → page · `text` → note. Entries saved before carry a `type`; `scripts/migrate.mjs` drops it wherever the fields say the same thing and lists the rest. |
 | `id` | a stable slug, used by `#deep-links`. Generated if absent. |
 | `title` | the small label above the content |
 | `tags` · `dismissedTags` | your tags · suggestions you turned down |
 | `of` | a highlight's page: the id of the entry it was lifted from. Older quotes are matched to their page by address instead. |
 | `group` | entries that are one thing together, like the pictures of one post or a comic's panels: the same string on each. The wall shows a group as one tile with a count; opening it shows every member. A tag added or removed in the detail view applies to the whole group. Each member is still its own entry, so one can be deleted, or taken out of the group (*take this one out*). |
-| per type | image: `src`, `alt` · text: `text` · link/article: `url`, `linkText` · text_link/quote: `text`, `url`, `linkText` · youtube: `youtubeId` · pdf/video: `src` |
+| what it holds | a picture: `src`, `alt` · a note: `text` · a page: `url`, `linkText` · a quote or a note citing a link: `text`, `url`, `linkText` · YouTube: `youtubeId` · a PDF or video file: `src` |
 | `public` | only ever `false`, and only in the vault. Absent means published. |
-| `created` / `savedAt` / `updated` | original save, most recent repeat save, and latest human edit |
+| `created` / `savedAt` / `updated` | when it was made (for an import, when the post was written), when you kept it (an import's bookmark time; a repeat save), and the latest human edit. *newest* sorts by `savedAt`, falling back to `created`. |
 | `size` / `parts` | file size in bytes and, for a split upload, the number of numbered files |
 | `fingerprint` | content hash used to recognise repeated file or long-text captures |
 | `note` | markdown path for a file-backed note. The `text` field holds its opening. |
-| `source` | where it came from: `capture` · `share` · `bookmarklet` |
-| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `transcript` (what a video says, with `transcriptLang` and `transcriptAt`), `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `visionAt`, … Fields appear only when they have a value. |
+| `source` | where it came from: `capture` · `share` · `bookmarklet` · `extension` · `reader` (highlighted in the archived copy) · `x` · `instagram` · `inbox` |
+| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `transcript` (what a video says, with `transcriptLang` and `transcriptAt`), `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `shares` (the pages a post or note links to: `url`, `title`, `site`, `kind`, `summary`, and `content`, the page archived in full), `visionAt`, … Fields appear only when they have a value. |
 
 Alongside it are `uploads/` (files, plus generated `@640`/`@1280` webp
 sizes), `index/` (embeddings), `content/` (article text as markdown, vault
-only), `spaces.json` (vault only) and `glossary.json`.
+only), `spaces.json` (searches and lists, vault only), `lists.json` (public
+lists, site only) and `glossary.json`.
 
 ---
 
@@ -586,10 +619,10 @@ only), `spaces.json` (vault only) and `glossary.json`.
 | path | what |
 |---|---|
 | `index.html` · `script.js` · `panels.js` · `styles.css` | the canvas (wall, chips, search, composer), and its panels: detail view with the reader, Spaces, Resurface, sync chip |
-| `card.js` · `card.css` | the one renderer for an entry, shared by every surface: the full card (console), the tile (canvas, capture) and the list row |
-| `tokens.css` | design tokens: colour, type, motion. Light and dark for pages marked `data-themed` (the canvas and the capture page); the console is dark only. |
+| `card.js` · `card.css` | the one renderer for an entry, shared by every surface: the full card (capture's preview), the tile (canvas, capture) and the list row |
+| `tokens.css` | design tokens: colour, type, motion. Light and dark for pages marked `data-themed` (the canvas and the capture page); settings is dark only. |
 | `capture/` | the capture page |
-| `admin/` | the console. `admin/github.js` is the GitHub client everything shares. |
+| `admin/` | settings and the publish review. `admin/github.js` is the GitHub client everything shares. |
 | `bookmarklet/` | the bookmarklet and the iOS Shortcut recipe |
 | `extension/` | the browser extension ([its README](extension/README.md)) |
 | `lib/` | shared modules: `schema`, `store`, `vault`, `capture`, `enrich-local`, `query`, `similar`, `private-media`, `offline`, `article`, `blurhash`, and `vendor/readability.js` (Mozilla Readability, for the extension) |

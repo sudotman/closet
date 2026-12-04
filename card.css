@@ -1097,6 +1097,7 @@ html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-b
 }
 
 .tile__flag {
+  white-space: nowrap;
   padding: 3px 7px;
   border-radius: var(--r-pill);
   font-size: 10.5px;
@@ -1117,6 +1118,21 @@ html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-b
   border-radius: 50%;
   background: var(--warn);
   box-shadow: 0 0 0 2px var(--tile);
+}
+
+/* On a picture the marks float over its corner. On paper and plates
+   they would sit on the words, so there they get a row of their own
+   at the top, wrapping when there are many. */
+.tile--paper .tile__box,
+.tile--plate .tile__box { display: flex; flex-direction: column; }
+.tile--paper .tile__flags,
+.tile--plate .tile__flags {
+  position: static;
+  order: -1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 10px 10px 0;
+  margin-bottom: -8px;
 }
 
 /* paper and plates are light enough that a dark pill shouts */
@@ -1255,3 +1271,62 @@ html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-b
 .tile__flag--note { background: var(--accent-fill); color: var(--accent-ink); }
 /* A stack mark before the count: two offset squares. */
 .tile__flag--group::before { content: '\29C9\00a0'; }
+
+/* ---------------- pages a post or note shares ----------------
+   derived.links: drawn inside the card, and as a plate under a paper
+   tile, so the page is seen with the post that shared it. */
+.card__links { display: grid; gap: 8px; margin-top: 12px; }
+.card__links-item {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--well);
+  color: inherit;
+  text-decoration: none;
+}
+.card__links-item:hover { background: var(--well-hi); }
+.card__links-site { font-size: 11.5px; color: var(--fg-3); }
+.card__links-title { font-size: 13.5px; color: var(--fg); }
+.card__links-sum { font-size: 12.5px; line-height: 1.45; color: var(--fg-2); }
+
+.tile__shared {
+  display: grid;
+  gap: 2px;
+  margin: 0 14px 14px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--well);
+}
+.tile__shared-site { font-size: 11px; color: var(--fg-3); }
+.tile__shared-title {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--fg);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------------- chosen, and being arranged ---------------- */
+.tile.is-selected .tile__box { box-shadow: var(--tile-shadow-hi), 0 0 0 3px var(--accent); }
+.tile.is-selected .tile__box::after {
+  content: '✓';
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.row.is-selected { background: var(--accent-soft); }
+.tile.is-dragging, .row.is-dragging { opacity: 0.4; }
+.tile.is-drop .tile__box { box-shadow: var(--tile-shadow-hi), 0 0 0 2px var(--link); }
+.row.is-drop { box-shadow: 0 2px 0 var(--link) inset; }

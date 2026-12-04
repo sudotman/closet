@@ -25,7 +25,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { cosine, embed } from './embed.mjs';
-import { excludedTags, dataRoot, CODE_ROOT } from './util.mjs';
+import { excludedTags, dataRoot, CODE_ROOT, Schema } from './util.mjs';
 
 /* Measured on 25 hand-tagged entries and 8 topic tags (December
    2026): 71% precision, 71% recall; without the glossary 72%, 46%.
@@ -116,7 +116,7 @@ export function rank(entry, v, pool, params = PARAMS, gloss = new Map()) {
 }
 
 function kindOf(e) {
-  return (e.derived && e.derived.kind) || e.type || '';
+  return Schema.kindOf(e);
 }
 
 /* vectors[i] belongs to entries[i]. Returns Map(id → [tags]) for the

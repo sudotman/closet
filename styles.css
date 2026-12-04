@@ -1496,3 +1496,140 @@ h4.md-h { font-size: 1.02em; }
 .d-use__list .text-btn { text-align: left; }
 .d-use__none { font-size: 13px; color: var(--fg-3); }
 .d-use > .text-btn { justify-self: start; }
+
+/* ---------------- many at once ----------------
+   The bar that acts on everything chosen on the wall (script.js). */
+.selbar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 85;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--bg-raised);
+  box-shadow: var(--pop-shadow);
+  transform: translateX(-50%);
+  animation: toast-in var(--t-med) var(--ease) both;
+}
+.selbar[hidden] { display: none; }
+.selbar__n { padding: 0 10px 0 8px; font-size: 13px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.selbar__input {
+  width: 150px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--well);
+  font-size: 13px;
+  outline: none;
+}
+.selbar__input:focus { border-color: var(--accent); }
+.selbar__btn {
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.selbar__btn:hover { background: var(--well-hi); color: var(--fg); }
+.selbar__btn--bad { color: var(--bad); }
+.selbar__btn--bad:hover { color: var(--bad); }
+html.is-selecting .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+@keyframes selbar-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 720px) {
+  .selbar { left: 12px; right: 12px; width: auto; transform: none; justify-content: center; animation: selbar-up var(--t-med) var(--ease) both; }
+  .selbar__input { flex: 1 1 100%; width: auto; }
+}
+
+/* ---------------- detail: what it is, what it shares, as json ---------------- */
+.d-kind {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--well);
+  font: inherit;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.d-kind:hover, .d-kind:focus { border-color: var(--line-hi); outline: none; }
+.d-kind.is-yours { color: var(--accent); }
+
+.d-shares { display: grid; gap: 10px; }
+.d-share { display: grid; gap: 4px; }
+.d-share__link {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--well);
+  color: inherit;
+  text-decoration: none;
+}
+.d-share__link:hover { background: var(--well-hi); }
+.d-share__site { font-size: 12px; color: var(--fg-3); }
+.d-share__title { font-size: 14px; color: var(--fg); }
+.d-share__sum { margin: 0; font-size: 13px; line-height: 1.5; color: var(--fg-2); }
+.reader--side { max-height: 60vh; overflow: auto; padding: 4px 2px; }
+
+.d-tag--list { background: var(--accent-soft); }
+
+.d-raw { margin-top: 18px; }
+.d-raw summary { cursor: pointer; font-size: 12.5px; color: var(--fg-3); }
+.d-raw summary:hover { color: var(--fg-2); }
+.d-raw__text {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--well);
+  font: 12px/1.5 var(--font-mono);
+  color: var(--fg);
+  resize: vertical;
+}
+.d-raw .pill-btn { margin-top: 8px; }
+/* While choosing, nothing else floats at the bottom, and a shift-click
+   chooses rather than selecting text. */
+html.is-selecting .dock__resurface,
+html.is-selecting .fab { visibility: hidden; }
+html.is-selecting .tile,
+html.is-selecting .row { user-select: none; -webkit-user-select: none; }
+
+/* ---------------- highlighting in the reader ---------------- */
+.reader-hl-btn {
+  position: fixed;
+  z-index: 95;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--pop-shadow);
+  animation: hl-pop var(--t-fast) var(--ease) both;
+}
+.reader-hl-btn[hidden] { display: none; }
+@keyframes hl-pop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* a page a post shares, read in the stage */
+.d-page__back { display: inline-block; margin-bottom: 14px; padding: 0; color: var(--fg-2); }
+.d-page__back:hover { color: var(--accent); }
+.d-share.is-reading .d-share__link { box-shadow: 0 0 0 1px var(--accent) inset; }
+
+/* the grid / list button: shows the view it switches to */
+#viewBtn .view-ico { display: none; }
+#viewBtn[data-to="list"] .view-ico--list,
+#viewBtn[data-to="grid"] .view-ico--grid { display: block; }

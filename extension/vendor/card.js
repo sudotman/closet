@@ -1,60 +1,53 @@
 /* ------------------------------------------------------------------
    closet \u00b7 card.js
    The shared entry model + renderer. Loaded as a classic script by
-   the canvas (index.html), the console (admin/index.html) and the
-   capture surface (capture/), so every preview is the real card, not
-   an approximation.
+   the canvas (index.html), the settings page (admin/) and the capture
+   surface (capture/), so every preview is the real card, not an
+   approximation.
 
    Three shapes of the same entry:
-     createCard   the full card: head, body, tags (the console)
+     createCard   the full card: head, body, tags (capture's preview)
      createTile   the canvas's card: the thing itself, caption below
      createRow    one line, for the canvas's list view
 
-   `type` selects the renderer; `derived.kind` (lib/schema.js) can
-   refine the sigil of a link.
+   The renderer follows from what the entry holds (Schema.layoutOf);
+   its kind (lib/schema.js kindOf) refines the sigil. Pages a post or
+   note links to (derived.shares) are drawn inside it.
    ------------------------------------------------------------------ */
 (function (global) {
   'use strict';
 
   var Schema = global.ClosetSchema || null;
 
-  /* Every renderer, its three-letter fallback sigil, and the fields
-     the console offers for it. Unknown field names fall through to a
-     plain text input, so this table is safe to extend. */
+  /* Every renderer (Schema.layoutOf picks one) and its three-letter
+     fallback sigil. */
   var TYPES = {
-    text:      { sigil: 'TXT', label: 'text',        fields: ['title', 'text'] },
-    image:     { sigil: 'IMG', label: 'image',       fields: ['title', 'src', 'alt'] },
-    link:      { sigil: 'LNK', label: 'link',        fields: ['title', 'url', 'linkText'] },
-    text_link: { sigil: 'REF', label: 'text + link', fields: ['title', 'text', 'url', 'linkText'] },
-    youtube:   { sigil: 'VID', label: 'youtube',     fields: ['title', 'youtubeId'] },
-    article:   { sigil: 'ART', label: 'article',     fields: ['title', 'url', 'linkText'] },
-    quote:     { sigil: 'QUO', label: 'quote',       fields: ['title', 'text', 'url', 'linkText'] },
-    pdf:       { sigil: 'PDF', label: 'pdf',         fields: ['title', 'src', 'url'] },
-    video:     { sigil: 'MOV', label: 'video file',  fields: ['title', 'src'] }
+    text:      { sigil: 'TXT', label: 'text' },
+    image:     { sigil: 'IMG', label: 'image' },
+    link:      { sigil: 'LNK', label: 'link' },
+    text_link: { sigil: 'REF', label: 'text + link' },
+    youtube:   { sigil: 'VID', label: 'youtube' },
+    article:   { sigil: 'ART', label: 'article' },
+    quote:     { sigil: 'QUO', label: 'quote' },
+    pdf:       { sigil: 'PDF', label: 'pdf' },
+    video:     { sigil: 'MOV', label: 'video file' }
   };
 
-  var TYPE_ORDER = [
-    'text', 'image', 'link', 'text_link', 'youtube',
-    'article', 'quote', 'pdf', 'video'
-  ];
-
   function typeInfo(type) {
-    return TYPES[type] || { sigil: '???', label: type || 'unknown', fields: ['title'] };
+    return TYPES[type] || { sigil: '???', label: type || 'unknown' };
   }
 
-  /* Which renderer draws this entry: its type, or failing that the
-     renderer its kind asks for. */
+  /* Which renderer draws this entry: worked out from what it holds. */
   function renderType(entry) {
-    if (entry && TYPES[entry.type]) return entry.type;
-    var k = Schema && entry && entry.derived && Schema.KINDS[entry.derived.kind];
-    return k ? k.render : 'text';
+    if (Schema) return Schema.layoutOf(entry);
+    return (entry && TYPES[entry.type]) ? entry.type : 'text';
   }
 
   /* The type's sigil, except that a link CI identified as a repo, a
      book, a product\u2026 says so. */
   function sigilFor(entry) {
-    var type = entry && entry.type;
-    var k = entry && entry.derived && entry.derived.kind;
+    var type = renderType(entry);
+    var k = Schema ? Schema.kindOf(entry) : (entry && entry.derived && entry.derived.kind);
     if (Schema && (type === 'link' || type === 'article') && Schema.LINK_KINDS[k]) {
       return Schema.KINDS[k].sigil;
     }
@@ -91,7 +84,7 @@
     if (Schema) return Schema.searchDoc(entry);
     return [
       entry.title, entry.text, entry.alt, entry.linkText, entry.url,
-      entry.id, entry.type, (entry.tags || []).join(' ')
+      entry.id, (entry.tags || []).join(' ')
     ].filter(Boolean).join(' ').toLowerCase();
   }
 
@@ -259,6 +252,8 @@
     var body = el('div', 'card__body');
     var content = buildContent(entry, rt, opts);
     if (content) body.appendChild(content);
+    var inside = linksEl(entry, 'card__links');
+    if (inside) body.appendChild(inside);
     card.appendChild(body);
 
     /* Your tags, then \u2014 only where asked for, never on the public
@@ -526,7 +521,31 @@
       return media;
     }
 
-    return el('div', 'card__text card__text--muted', 'unknown type: ' + entry.type);
+    return el('div', 'card__text card__text--muted', 'nothing to show');
+  }
+
+  /* The pages a post or note links to, as CI read them: each a small
+     plate inside the card, linking out. */
+  function linksOf(entry) {
+    var list = derivedOf(entry).shares;
+    return Array.isArray(list) ? list.filter(function (l) { return l && l.url; }) : [];
+  }
+
+  function linksEl(entry, cls) {
+    var list = linksOf(entry);
+    if (!list.length) return null;
+    var box = el('div', cls);
+    list.forEach(function (l) {
+      var a = el('a', cls + '-item');
+      a.href = l.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.appendChild(el('span', cls + '-site', [l.site || hostOf(l.url), l.author].filter(Boolean).join(' \u00b7 ')));
+      a.appendChild(el('span', cls + '-title', l.title || l.url));
+      if (l.summary) a.appendChild(el('span', cls + '-sum', l.summary));
+      box.appendChild(a);
+    });
+    return box;
   }
 
   /* Compact rows open on click; links inside keep working. */
@@ -708,6 +727,15 @@
       caption = false;
     }
 
+    /* A post or note that shares a page shows the page under it. */
+    var shared = linksOf(entry)[0];
+    if (shared && (rt === 'quote' || rt === 'text' || rt === 'text_link')) {
+      var sp = el('div', 'tile__shared');
+      sp.appendChild(el('span', 'tile__shared-site', shared.site || hostOf(shared.url)));
+      sp.appendChild(el('span', 'tile__shared-title', shared.title || shared.url));
+      box.appendChild(sp);
+    }
+
     /* small marks in the corner: private, dead, unsynced */
     var flags = el('span', 'tile__flags');
     if (entry.public === false && opts.showPrivate !== false) {
@@ -830,7 +858,9 @@
 
     var main = el('span', 'row__main');
     main.appendChild(el('span', 'row__title', entryTitle(entry)));
-    var sub = [siteOf(entry), d.summary || (entry.text && entry.text !== entry.title ? entry.text : '')]
+    var firstLink = linksOf(entry)[0];
+    var sub = [siteOf(entry), d.summary || (firstLink && ('\u2197 ' + (firstLink.title || firstLink.url))) ||
+      (entry.text && entry.text !== entry.title ? entry.text : '')]
       .filter(Boolean).join(' \u00b7 ');
     if (opts.snippet) main.appendChild(snippetEl(opts.snippet, 'row__snip'));
     else if (sub) main.appendChild(el('span', 'row__sub', sub.replace(/\s+/g, ' ').slice(0, 180)));
@@ -855,7 +885,6 @@
 
   global.ClosetCard = {
     TYPES: TYPES,
-    TYPE_ORDER: TYPE_ORDER,
     typeInfo: typeInfo,
     renderType: renderType,
     sigilFor: sigilFor,
@@ -868,6 +897,8 @@
     createTile: createTile,
     createRow: createRow,
     pictureOf: pictureOf,
+    linksOf: linksOf,
+    linksEl: linksEl,
     siteOf: siteOf,
     shortDate: shortDate,
     setImage: setImage,

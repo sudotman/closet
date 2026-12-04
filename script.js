@@ -58,7 +58,8 @@
   var addSave   = $('addSave');
 
   var VIEWS = ['grid', 'list'];
-  var SORTS = ['newest', 'oldest', 'original', 'title', 'type'];
+  /* Every order is a sort, or a list's own (lists live in spaces). */
+  var SORTS = ['newest', 'oldest', 'title', 'type'];
   var PAGE = 40;              /* tiles drawn per batch */
 
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -207,12 +208,325 @@
     }
     var el = held[which];
     el.classList.toggle('is-active', entry.__uid === state.activeUid);
+    el.classList.toggle('is-selected', sel.ids.has(entry.id));
     if (state.fresh.has(entry.id)) {
       el.classList.add('is-new');
       state.fresh.delete(entry.id);
       setTimeout(function () { el.classList.remove('is-new'); }, 1700);
     }
     return el;
+  }
+
+  /* ==============================================================
+     many at once
+     Shift- or ⌘-click a tile (or *select all* over a search) to
+     choose; while anything is chosen a click chooses too. The bar at
+     the bottom acts on all of them: tags, lists, published or
+     private, grouped, deleted. A post's pictures go together.
+
+     Viewing one of your lists, its tiles can be dragged into the
+     order you want, or moved with alt + arrows.
+     ============================================================== */
+
+  var sel = { ids: new Set(), bar: null, input: null, count: null, confirm: false };
+
+  function chosen() {
+    var out = [];
+    var seen = new Set();
+    state.entries.forEach(function (e) {
+      if (!sel.ids.has(e.id)) return;
+      var all = e.group && state.groups.get(e.group) ? state.groups.get(e.group) : [e];
+      all.forEach(function (m) { if (!seen.has(m.id)) { seen.add(m.id); out.push(m); } });
+    });
+    return out;
+  }
+
+  /* The tiles chosen, one per group, as the wall shows them. */
+  function chosenTiles() {
+    return state.visible.filter(function (e) { return sel.ids.has(e.id); });
+  }
+
+  function paintSelection() {
+    wall.els.forEach(function (held, uid) {
+      var e = byUid(uid);
+      var on = !!e && sel.ids.has(e.id);
+      if (held.tile) held.tile.classList.toggle('is-selected', on);
+      if (held.row) held.row.classList.toggle('is-selected', on);
+    });
+    document.documentElement.classList.toggle('is-selecting', sel.ids.size > 0);
+    if (!sel.bar) return;
+    sel.bar.hidden = !sel.ids.size;
+    var n = chosenTiles().length || sel.ids.size;
+    sel.count.textContent = n === 1 ? '1 chosen' : n.toLocaleString() + ' chosen';
+    sel.confirm = false;
+    sel.bar.querySelector('[data-act="delete"]').textContent = 'delete';
+  }
+
+  function toggleChosen(entry) {
+    if (sel.ids.has(entry.id)) sel.ids.delete(entry.id); else sel.ids.add(entry.id);
+    paintSelection();
+  }
+
+  function clearChosen() {
+    if (!sel.ids.size) return false;
+    sel.ids.clear();
+    paintSelection();
+    return true;
+  }
+
+  /* Change many entries, then redraw once. */
+  function updateMany(list, fn) {
+    if (!canEdit()) return Promise.reject(new Error('sign in to edit'));
+    var now = Schema.nowIso();
+    return Promise.all(list.map(function (entry) {
+      fn(entry);
+      Schema.normalise(entry);
+      entry.updated = now;
+      entry.__dirty = true;
+      Query.forget(entry);
+      return Store.entries.put(storable(entry));
+    })).then(function () {
+      countFacets();
+      refresh({ keepScroll: true });
+      schedulePush();
+    });
+  }
+
+  function words() {
+    return sel.input.value.split(',').map(function (s) { return s.trim().toLowerCase().replace(/^#/, ''); }).filter(Boolean);
+  }
+
+  var ACTS = {
+    tag: function () {
+      var add = words();
+      if (!add.length) { sel.input.focus(); return notify('type the tags to add', 'bad'); }
+      return updateMany(chosen(), function (e) {
+        add.forEach(function (t) {
+          if (e.tags.indexOf(t) === -1) e.tags.push(t);
+          if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== t; });
+        });
+      }).then(function () { sel.input.value = ''; notify('tagged ' + add.join(', '), 'ok'); });
+    },
+    untag: function () {
+      var drop = words();
+      if (!drop.length) { sel.input.focus(); return notify('type the tags to take off', 'bad'); }
+      return updateMany(chosen(), function (e) {
+        e.tags = e.tags.filter(function (t) { return drop.indexOf(t) === -1; });
+      }).then(function () { sel.input.value = ''; notify('took off ' + drop.join(', '), 'ok'); });
+    },
+    list: function () {
+      var name = sel.input.value.trim();
+      var P = Panels();
+      if (!name) { sel.input.focus(); return notify('type a list name: a new one is made', 'bad'); }
+      var tiles = chosenTiles();
+      return tiles.reduce(function (chain, e) {
+        return chain.then(function () { return P.stepList(name, { op: 'add', id: P.listId(e) }); });
+      }, Promise.resolve()).then(function () {
+        sel.input.value = '';
+        notify(tiles.length + ' into ' + name, 'ok', 3000, { label: 'open', fn: function () { setQuery(Panels().listQuery(name), { now: true }); } });
+      });
+    },
+    publish: function () {
+      return updateMany(chosen(), function (e) { delete e.public; })
+        .then(function () { notify('published: on the site after the sync', 'ok'); });
+    },
+    hide: function () {
+      return updateMany(chosen(), function (e) { e.public = false; })
+        .then(function () { notify('private: off the site after the sync', 'ok'); });
+    },
+    group: function () {
+      var list = chosen();
+      if (list.length < 2) return notify('choose two or more to group', 'bad');
+      var key = list[0].group || list[0].id;
+      return updateMany(list, function (e) { e.group = key; })
+        .then(function () { notify('grouped: one tile now', 'ok'); });
+    },
+    ungroup: function () {
+      return updateMany(chosen().filter(function (e) { return !!e.group; }), function (e) { delete e.group; })
+        .then(function () { notify('ungrouped', 'ok'); });
+    },
+    delete: function (btn) {
+      var list = chosen();
+      if (!sel.confirm) {
+        sel.confirm = true;
+        btn.textContent = 'delete ' + list.length + ' for good?';
+        return;
+      }
+      return list.reduce(function (chain, e) {
+        return chain.then(function () { return deleteEntry(e); });
+      }, Promise.resolve()).then(function () {
+        clearChosen();
+        notify('deleted ' + list.length + ': gone from GitHub after the sync', 'ok');
+      });
+    },
+    all: function () {
+      state.visible.forEach(function (e) { sel.ids.add(e.id); });
+      paintSelection();
+    },
+    none: function () { clearChosen(); }
+  };
+
+  function buildSelectBar() {
+    var bar = document.createElement('div');
+    bar.className = 'selbar';
+    bar.id = 'selBar';
+    bar.hidden = true;
+    bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-label', 'act on what is chosen');
+    sel.count = document.createElement('span');
+    sel.count.className = 'selbar__n';
+    bar.appendChild(sel.count);
+    sel.input = document.createElement('input');
+    sel.input.className = 'selbar__input';
+    sel.input.placeholder = 'tags, or a list';
+    sel.input.autocomplete = 'off';
+    sel.input.spellcheck = false;
+    sel.input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); ACTS.tag(); }
+      if (ev.key === 'Escape') { ev.preventDefault(); sel.input.blur(); }
+    });
+    bar.appendChild(sel.input);
+    [['tag', 'tag', 'add these tags to every one'],
+     ['untag', 'untag', 'take these tags off every one'],
+     ['list', 'to list', 'put them in this list, in the order shown (a new name makes a list)'],
+     ['publish', 'publish', 'put them on the site'],
+     ['hide', 'private', 'take them off the site, keep them in the vault'],
+     ['group', 'group', 'make them one tile'],
+     ['ungroup', 'ungroup', 'each its own tile again'],
+     ['delete', 'delete', 'delete every one, with files only they use'],
+     ['all', 'all', 'choose everything shown'],
+     ['none', 'done', 'choose nothing']
+    ].forEach(function (a) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'selbar__btn' + (a[0] === 'delete' ? ' selbar__btn--bad' : '');
+      b.dataset.act = a[0];
+      b.textContent = a[1];
+      b.title = a[2];
+      b.addEventListener('click', function () {
+        var r = ACTS[a[0]](b);
+        if (r && r.catch) r.catch(function (err) { notify(err.message, 'bad'); });
+      });
+      bar.appendChild(b);
+    });
+    document.body.appendChild(bar);
+    sel.bar = bar;
+  }
+
+  /* ---------------- arranging a list ---------------- */
+
+  /* The list on show, if it is one of yours to arrange. */
+  function arranging() {
+    var q = state.compiled;
+    var P = Panels();
+    if (!q || !q.list || !q.listRank || !canEdit() || !P || !P.lists) return null;
+    var n = q.list.toLowerCase();
+    return P.lists().filter(function (s) { return s.name.toLowerCase() === n; })[0] || null;
+  }
+
+  /* Move a tile to sit just before `before` (null: to the end). */
+  function moveInList(list, entry, before) {
+    var P = Panels();
+    var order = state.visible.filter(function (e) { return e !== entry; });
+    var at = before ? order.indexOf(before) : order.length;
+    var prev = at > 0 ? order[at - 1] : null;
+    return P.stepList(list.name, {
+      op: 'move',
+      id: P.heldId(list, entry),
+      after: prev ? P.heldId(list, prev) : null
+    });
+  }
+
+  var TILE_DRAG = 'application/x-closet-tile';
+
+  function wireArranging() {
+    var dragging = null;
+    [colsEl, listEl].forEach(function (host) {
+      host.addEventListener('pointerdown', function (ev) {
+        var node = ev.target.closest('.tile, .row');
+        if (node) node.draggable = !!arranging();
+      });
+      host.addEventListener('dragstart', function (ev) {
+        var node = ev.target.closest('.tile, .row');
+        if (!node || !arranging()) return;
+        dragging = byUid(node.dataset.uid);
+        node.classList.add('is-dragging');
+        ev.dataTransfer.effectAllowed = 'move';
+        /* Its own type, never text: the page saves any text dropped on it. */
+        ev.dataTransfer.setData(TILE_DRAG, dragging ? dragging.id : '');
+      });
+      host.addEventListener('dragover', function (ev) {
+        if (!dragging) return;
+        var node = ev.target.closest('.tile, .row');
+        if (!node) return;
+        ev.preventDefault();
+        host.querySelectorAll('.is-drop').forEach(function (n) { if (n !== node) n.classList.remove('is-drop'); });
+        node.classList.add('is-drop');
+      });
+      host.addEventListener('drop', function (ev) {
+        var list = arranging();
+        var node = ev.target.closest('.tile, .row');
+        host.querySelectorAll('.is-drop, .is-dragging').forEach(function (n) { n.classList.remove('is-drop', 'is-dragging'); });
+        if (!dragging) return;
+        /* A tile being arranged is never a thing to save. */
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (!list || !node) { dragging = null; return; }
+        var target = byUid(node.dataset.uid);
+        var moved = dragging;
+        dragging = null;
+        if (!target || target === moved) return;
+        /* Dropped on a later tile: after it; on an earlier one: before. */
+        var from = state.visible.indexOf(moved);
+        var to = state.visible.indexOf(target);
+        var before = to > from ? state.visible[to + 1] || null : target;
+        moveInList(list, moved, before);
+      });
+      host.addEventListener('dragend', function () {
+        dragging = null;
+        host.querySelectorAll('.is-drop, .is-dragging').forEach(function (n) { n.classList.remove('is-drop', 'is-dragging'); });
+      });
+    });
+  }
+
+  /* alt + ↑/← or ↓/→ on the active tile: one place up or down. */
+  function nudgeInList(dir) {
+    var list = arranging();
+    var entry = state.activeUid && byUid(state.activeUid);
+    if (!list || !entry) return false;
+    var i = state.visible.indexOf(entry);
+    if (i === -1) return false;
+    var before = dir < 0 ? state.visible[i - 1] : state.visible[i + 2] || null;
+    if (dir < 0 && i === 0) return true;
+    if (dir > 0 && i === state.visible.length - 1) return true;
+    moveInList(list, entry, before).then(function () { setActive(entry.__uid, true); });
+    return true;
+  }
+
+  /* ---------------- a tag, everywhere ---------------- */
+
+  /* Rename a tag on every entry; renaming onto a tag in use merges. */
+  function renameTag(from) {
+    var P = Panels();
+    if (!P || !P.ask) return;
+    P.ask({ value: from, placeholder: 'new name for #' + from, ok: 'rename', max: 60, done: function (to) { retag(from, to); } });
+  }
+
+  function retag(from, to) {
+    to = to.trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-');
+    if (!to || to === from) return;
+    var hit = state.entries.filter(function (e) {
+      return (e.tags || []).indexOf(from) !== -1 || (e.dismissedTags || []).indexOf(from) !== -1;
+    });
+    var merging = state.tagCounts.has(to);
+    updateMany(hit, function (e) {
+      e.tags = Array.from(new Set(e.tags.map(function (t) { return t === from ? to : t; })));
+      if (e.dismissedTags) e.dismissedTags = Array.from(new Set(e.dismissedTags.map(function (t) { return t === from ? to : t; })));
+    }).then(function () {
+      state.tags = state.tags.map(function (t) { return t === from ? to : t; });
+      refresh();
+      notify((merging ? 'merged into #' : 'renamed to #') + to + ' on ' + hit.length, 'ok');
+    }).catch(function (err) { notify(err.message, 'bad'); });
   }
 
   /* Start the wall over: a new filter, order, view or width. */
@@ -375,19 +689,13 @@
       });
     }
 
-    /* A ranked search is already in its best order. */
-    if (ranked) return list.slice();
+    /* A ranked search is already in its best order, and a list is in
+       its own. */
+    if (ranked || (state.compiled && state.compiled.listRank)) return list.slice();
 
-    var byCreated = function (dir) {
-      return function (a, b) {
-        return dir * String(a.created || '').localeCompare(String(b.created || '')) ||
-          dir * (a.__index - b.__index);
-      };
-    };
-    if (state.sort === 'newest') return list.slice().sort(function (a, b) {
-      return Schema.savedTime(b) - Schema.savedTime(a) || b.__index - a.__index;
-    });
-    if (state.sort === 'oldest') return list.slice().sort(byCreated(1));
+    /* newest: when you kept it, not when it was written. */
+    if (state.sort === 'newest') return list.slice().sort(function (a, b) { return Schema.byTime(b, a); });
+    if (state.sort === 'oldest') return list.slice().sort(Schema.byTime);
     if (state.sort === 'title') {
       return list.slice().sort(function (a, b) {
         return Card.entryTitle(a).localeCompare(Card.entryTitle(b));
@@ -573,7 +881,7 @@
     state.entries.forEach(function (e) {
       var k = Schema.kindOf(e);
       if (Schema.IMAGE_KINDS[k]) k = 'image';
-      if (e.type === 'youtube' || e.type === 'video') k = 'video';
+      if (Schema.layoutOf(e) === 'youtube' || Schema.layoutOf(e) === 'video') k = 'video';
       kinds[k] = (kinds[k] || 0) + 1;
       /* is:link takes in every kind of page, as the query does */
       if (Schema.LINK_KINDS[k] && k !== 'link') kinds.link = (kinds.link || 0) + 1;
@@ -738,7 +1046,31 @@
     var n = state.visible.length;
     countEl.textContent = n === 1 ? '1 thing' : n.toLocaleString() + ' things';
     var P = Panels();
-    if (P && P.paintMeta) P.paintMeta($('metaActs'), q);
+    var acts = $('metaActs');
+    if (P && P.paintMeta) P.paintMeta(acts, q);
+    else acts.innerHTML = '';
+    if (P && P.asking && P.asking()) return;   /* a name is being typed */
+    if (canEdit() && state.visible.length) {
+      var choose = document.createElement('button');
+      choose.type = 'button';
+      choose.className = 'text-btn';
+      choose.textContent = 'choose all';
+      choose.title = 'choose everything shown, to act on it at once (shift-click picks one)';
+      choose.addEventListener('click', ACTS.all);
+      acts.insertBefore(choose, acts.firstChild);
+    }
+    /* One tag on: it can be renamed, or merged into another. */
+    var one = state.tags.length === 1 && !q ? state.tags[0]
+      : (!state.tags.length && /^tag:[^\s*]+$/.test(q) ? q.slice(4) : '');
+    if (canEdit() && one) {
+      var ren = document.createElement('button');
+      ren.type = 'button';
+      ren.className = 'text-btn';
+      ren.textContent = 'rename tag';
+      ren.title = 'rename #' + one + ' everywhere, or merge it into another tag';
+      ren.addEventListener('click', function () { renameTag(one); });
+      acts.appendChild(ren);
+    }
   }
 
   /* ==============================================================
@@ -812,6 +1144,21 @@
       console.error(err);
       notify(err.message || 'could not save', 'bad', 5000);
       return [];
+    });
+  }
+
+  /* Save without leaving where you are: a highlight made in the
+     reader. Local first, pushed a moment later, like every save. */
+  function keepQuietly(entries) {
+    if (!canSave()) return Promise.reject(new Error('sign in to save here'));
+    Store.persist().then(paintSync);
+    return Capture.save(entries, []).then(function (saved) {
+      var ids = new Set(saved.map(function (e) { return e.id; }));
+      setEntries(state.entries.filter(function (e) { return !ids.has(e.id); }).concat(saved));
+      countFacets();
+      refresh({ keepScroll: true });
+      schedulePush(4000);
+      return saved;
     });
   }
 
@@ -1031,6 +1378,8 @@
     });
     document.addEventListener('drop', function (ev) {
       if (!canSave()) return;
+      var dragged = (ev.dataTransfer && ev.dataTransfer.types) || [];
+      if (Array.prototype.indexOf.call(dragged, TILE_DRAG) !== -1) return;   /* a tile moved, not a save */
       depth = 0;
       veil.hidden = true;
       var files = filesOf(ev.dataTransfer);
@@ -1171,6 +1520,9 @@
       if (pulled) {
         if (Similar) Similar.reset();
         state.fulltext = null;
+        /* Spaces and lists came with the pull: chips follow. */
+        var P = Panels();
+        if (P && P.reloadSpaces) P.reloadSpaces();
       }
       return reloadFromStore();
     }).then(function () {
@@ -1337,6 +1689,14 @@
      ============================================================== */
 
   function paintSegs() {
+    /* The button shows the view it switches to. */
+    var vb = $('viewBtn');
+    if (vb) {
+      var other = state.view === 'grid' ? 'list' : 'grid';
+      vb.dataset.to = other;
+      vb.title = other + ' view (v)';
+      vb.setAttribute('aria-label', other + ' view');
+    }
     var theme = document.documentElement.dataset.theme || 'auto';
     var meaning = Meaning && Meaning.wanted() ? 'on' : 'off';
     [['#viewSeg', 'view', state.view], ['#sortSeg', 'sort', state.sort], ['#themeSeg', 'theme', theme], ['#meaningSeg', 'meaning', meaning]]
@@ -1416,6 +1776,7 @@
     document.querySelectorAll('#viewSeg button').forEach(function (b) {
       b.addEventListener('click', function () { setView(b.dataset.view); });
     });
+    $('viewBtn').addEventListener('click', function () { setView(state.view === 'grid' ? 'list' : 'grid'); });
     document.querySelectorAll('#sortSeg button').forEach(function (b) {
       b.addEventListener('click', function () {
         state.sort = b.dataset.sort;
@@ -1470,15 +1831,28 @@
     });
     qClear.addEventListener('click', function () { setQuery('', { now: true }); qInput.focus(); });
 
-    /* One listener for every tile and row. */
+    /* One listener for every tile and row: open it, or, with shift
+       or ⌘ held or anything already chosen, choose it. */
     function onPick(ev) {
       var node = ev.target.closest('.tile, .row');
       if (!node || !node.dataset.uid) return;
       var entry = byUid(node.dataset.uid);
-      if (entry) openEntry(entry);
+      if (!entry) return;
+      if (canEdit() && (ev.shiftKey || ev.metaKey || ev.ctrlKey || sel.ids.size)) {
+        ev.preventDefault();
+        toggleChosen(entry);
+        return;
+      }
+      openEntry(entry);
     }
     colsEl.addEventListener('click', onPick);
     listEl.addEventListener('click', onPick);
+    /* A shift-click chooses; it should not also select text. */
+    [colsEl, listEl].forEach(function (host) {
+      host.addEventListener('mousedown', function (ev) {
+        if (ev.shiftKey && canEdit() && ev.target.closest('.tile, .row')) ev.preventDefault();
+      });
+    });
 
     /* The column count follows the width; nothing else needs a redraw. */
     var lastW = 0;
@@ -1609,11 +1983,21 @@
 
     if (e.key === 'Escape') {
       if (!menuEl.hidden) { toggleMenu(false); return; }
+      if (!editing() && clearChosen()) return;
       if (!sheetEl.hidden) { toggleSheet(false); return; }
       if (addEl.classList.contains('is-sheet')) { closeSheet(); return; }
       if (qInput.value) { setQuery('', { now: true }); qInput.blur(); return; }
       if (state.tags.length) { state.tags = []; refresh(); return; }
       if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+      return;
+    }
+
+    if (e.altKey && !editing() && /^Arrow(Up|Down|Left|Right)$/.test(e.key)) {
+      if (nudgeInList(e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1)) { e.preventDefault(); return; }
+    }
+    if (mod && (e.key === 'a' || e.key === 'A') && !editing() && canEdit() && state.visible.length) {
+      e.preventDefault();
+      ACTS.all();
       return;
     }
 
@@ -1666,23 +2050,13 @@
     return Store.open().then(function () { return true; }).catch(function () { return false; });
   }
 
-  /* Archive order: `order` (the files' own order) first, anything
-     not in it after, oldest first. */
-  function ordered(list, order) {
-    var rank = new Map((order || []).map(function (id, i) { return [id, i]; }));
-    return list.slice().sort(function (a, b) {
-      var ra = rank.has(a.id) ? rank.get(a.id) : Infinity;
-      var rb = rank.has(b.id) ? rank.get(b.id) : Infinity;
-      if (ra !== rb) return ra < rb ? -1 : 1;
-      return String(a.created || '').localeCompare(String(b.created || ''));
-    });
-  }
-
+  /* The archive has no order of its own: oldest kept first, the
+     same on every device (Schema.byTime). */
   function readStore() {
-    return Promise.all([Store.entries.all(), Store.meta.get('order', [])]).then(function (r) {
-      var live = r[0].filter(function (e) { return !e.__deleted; });
+    return Store.entries.all().then(function (all) {
+      var live = all.filter(function (e) { return !e.__deleted; });
       live.forEach(function (e, i) { Schema.normalise(e, i); });
-      return ordered(live, r[1]);
+      return live.sort(Schema.byTime);
     });
   }
 
@@ -1842,7 +2216,6 @@
     var body = String(text || '');
     var entry = {
       id: Capture.makeId(body.trim() ? body.split('\n')[0].replace(/^#+\s*/, '') : 'note'),
-      type: 'text',
       title: '',
       text: body,
       tags: [],
@@ -1960,6 +2333,8 @@
     var asked = new URLSearchParams(location.search);
     showStatus('loading');
     wireChrome();
+    buildSelectBar();
+    wireArranging();
     wireComposer();
     watchMore();
     readUrl();
@@ -2046,8 +2421,10 @@
     open: openEntry,
     update: updateEntry,
     remove: deleteEntry,
+    keep: keepQuietly,
     canEdit: canEdit,
     canSave: canSave,
+    refresh: function () { refresh({ keepScroll: true }); },
     signedIn: function () { return state.signedIn; },
     sync: function () { return runSync('sync'); },
     syncState: syncState,

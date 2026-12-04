@@ -36,8 +36,12 @@
    (pulled into uploads/), a title that capture guessed from the
    url, and a note's `text` preview when its file changed (the file
    is the person's words). It adds entries only from inbox/ and from
-   note files, copying what they say. Never `type`, never anything
-   else a person wrote.
+   note files, copying what they say. Never `type` or `kind`, never
+   anything else a person wrote.
+
+   A post or note that links to pages gets them read, and archived
+   in full where text is archived, into derived.shares: the post stays
+   what it is, and the page it shares is searchable and readable.
    ------------------------------------------------------------------ */
 
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
@@ -126,7 +130,8 @@ async function enrichLink(entry) {
   if (page.site) d.site = page.site;
 
   /* A note citing a link, or a quote, is not about that page. */
-  if (entry.type !== 'link' && entry.type !== 'article') return page;
+  const layout = Schema.layoutOf(entry);
+  if (layout !== 'link' && layout !== 'article') return page;
 
   if (page.kind && Schema.LINK_KINDS[page.kind]) d.kind = page.kind;
   if (page.author) d.author = page.author;
@@ -161,7 +166,7 @@ async function enrichLink(entry) {
   }
 
   /* Hero image and favicon only for the card that draws them. */
-  if (entry.type === 'article') {
+  if (layout === 'article') {
     await setHero(entry, page.hero || '');
     if (page.favicon && !isLocal(d.favicon)) {
       const dest = join(UPLOADS, 'favicons');
@@ -177,6 +182,105 @@ async function enrichLink(entry) {
     }
   }
   return page;
+}
+
+/* ---------------- pages a post or note links to ----------------
+   An X post, a note, a quote that shares a link: the link is read
+   like a saved page and kept in derived.shares, so the page is found
+   by search and readable after it is gone, while the entry stays
+   what was saved. */
+const MAX_LINKS = 3;
+const LINK_RE = /\bhttps?:\/\/[^\s<>"')\]]+/gi;
+/* The post's own pictures and short links, never worth a fetch. */
+const MEDIA_HOSTS = /(^|\.)(t\.co|pic\.twitter\.com|twimg\.com|cdninstagram\.com|fbcdn\.net)$/;
+/* Sites that answer a fetch from here with a login wall: kept as a
+   link, not read. */
+const WALLED = /(^|\.)(x\.com|twitter\.com|instagram\.com|threads\.(net|com)|facebook\.com|linkedin\.com)$/;
+
+function hostName(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
+}
+
+function outbound(entry) {
+  const layout = Schema.layoutOf(entry);
+  if (layout !== 'quote' && layout !== 'text' && layout !== 'text_link') return [];
+  const own = Schema.pageKey(entry.url);
+  const out = [];
+  for (const m of String(entry.text || '').matchAll(LINK_RE)) {
+    const url = m[0].replace(/[.,;:!?]+$/, '');
+    const host = hostName(url);
+    if (!host || MEDIA_HOSTS.test(host)) continue;
+    if (/^(x|twitter)\.com$/.test(host) && /\/(photo|video)\/\d+/.test(url)) continue;
+    const key = Schema.pageKey(url);
+    if (key === own || out.some((u) => Schema.pageKey(u) === key)) continue;
+    out.push(url);
+    if (out.length >= MAX_LINKS) break;
+  }
+  return out;
+}
+
+/* Due when the links in the text differ from the links read, or one
+   could not be reached last time. */
+function wantsLinks(entry) {
+  const want = outbound(entry);
+  const have = (entry.derived && entry.derived.shares) || [];
+  return want.join(' ') !== have.map((l) => l.url).join(' ') || have.some((l) => l.unreachable);
+}
+
+async function enrichLinks(entry) {
+  const d = entry.derived;
+  const urls = outbound(entry);
+  if (!urls.length) { delete d.shares; return; }
+  const before = new Map((d.shares || []).map((l) => [l.url, l]));
+  const links = [];
+  let i = 0;
+  for (const url of urls) {
+    i++;
+    const kept = before.get(url);
+    if (kept && !kept.unreachable) { links.push(kept); continue; }
+    const local = Local.fromUrl(url);
+    const link = { url, site: local.site || hostName(url), kind: local.kind };
+    if (WALLED.test(hostName(url))) { links.push(link); continue; }
+    const page = await readPage(url);
+    if (page.unreachable) {
+      console.log(`  link unreachable (${page.error}): ${url}`);
+      link.unreachable = true;
+      links.push(link);
+      continue;
+    }
+    if (page.dead) { link.dead = true; links.push(link); continue; }
+    if (page.ok) {
+      if (page.title) link.title = clean(page.title, 140);
+      if (page.site) link.site = page.site;
+      if (page.kind && Schema.LINK_KINDS[page.kind]) link.kind = page.kind;
+      if (page.author) link.author = page.author;
+      if (page.summary) link.summary = clean(page.summary, 300);
+      if (page.words) link.words = page.words;
+      /* Archived in full, as a page saved on its own would be. */
+      if (ARCHIVE_TEXT && page.text && page.words > 200) {
+        const key = `${entry.id}~${i}`;
+        const path = join(CONTENT, `${key}.md`);
+        const article = page.markdown
+          ? await archiveImages(entry, page.markdown, page.images || [], key)
+          : { text: page.text, images: 0 };
+        const body = Article.fileText({
+          title: link.title || page.title || url,
+          url: page.canonical || url,
+          date: nowIso(),
+          author: page.author,
+          text: article.text
+        });
+        if (!DRY) {
+          await mkdir(CONTENT, { recursive: true });
+          await writeFile(path, body);
+        }
+        link.content = rel(path);
+      }
+    }
+    console.log(`  link      ${link.title || url}`);
+    links.push(link);
+  }
+  d.shares = links;
 }
 
 /* A copy of the article the extension made at save time, committed
@@ -247,8 +351,8 @@ async function enrichVideo(entry) {
 const MAX_IMAGES = 30;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;   /* per article, after webp */
 
-async function archiveImages(entry, markdown, urls) {
-  const dir = join(UPLOADS, 'content', entry.id);
+async function archiveImages(entry, markdown, urls, key = entry.id) {
+  const dir = join(UPLOADS, 'content', key);
   const local = new Map();
   let bytes = 0;
   for (const url of urls.slice(0, MAX_IMAGES)) {
@@ -428,7 +532,7 @@ async function main() {
 
   /* With vision on, images it has never looked at are due too. No
      ENRICH_VERSION bump: turning vision on should not redo the rest. */
-  const unseen = (e) => VISION && e.type === 'image' && !(e.derived && e.derived.visionAt);
+  const unseen = (e) => VISION && Schema.layoutOf(e) === 'image' && !(e.derived && e.derived.visionAt);
   /* Articles archived before pictures were kept: fetch them once more
      for their pictures (contentImages records that it happened). */
   const textOnly = (e) => ARCHIVE_TEXT && e.derived && e.derived.content && e.derived.contentImages == null;
@@ -436,10 +540,14 @@ async function main() {
      check brings its pictures home.) */
   /* Article cards whose picture predates the hero rule (no heroFrom):
      look once more, so a site's logo gives way to the article's own. */
-  const oldHero = (e) => e.type === 'article' && e.derived && isLocal(e.derived.hero) && e.derived.heroFrom == null;
+  const oldHero = (e) => Schema.layoutOf(e) === 'article' && e.derived && isLocal(e.derived.hero) && e.derived.heroFrom == null;
+  /* Anything due for its own sake; the rest are here only for the
+     pages they link to, and get just those read. No ENRICH_VERSION
+     bump: reading links should not redo everything else. */
+  const due = (e) => ALL || Schema.needsEnrichment(e) || unseen(e) || textOnly(e) || oldHero(e);
   const todo = (MISSING
     ? entries.filter((e) => !(e.derived && e.derived.summary))
-    : entries.filter((e) => ALL || Schema.needsEnrichment(e) || unseen(e) || textOnly(e) || oldHero(e))
+    : entries.filter((e) => due(e) || wantsLinks(e))
   ).slice(0, LIMIT);
   vocabulary = [...new Set(entries.flatMap((e) => e.tags || []))].sort();
 
@@ -462,19 +570,26 @@ async function main() {
   /* Four at a time: hides latency without hammering any one host. */
   await pool(todo, 4, async (entry) => {
     const kind = Schema.kindOf(entry);
-    console.log(`· ${entry.id} (${entry.type}/${kind})`);
+    const layout = Schema.layoutOf(entry);
+    console.log(`· ${entry.id} (${layout}/${kind})`);
     let page = null;
     let seen = null;
     /* Here only for vision or pictures, not because it is stale. */
     const visionOnly = !ALL && !Schema.needsEnrichment(entry);
+    if (!MISSING && !due(entry)) {
+      try { await enrichLinks(entry); }
+      catch (err) { console.warn(`  ! ${entry.id} links: ${err.message}`); }
+      return;
+    }
     try {
-      if (entry.type === 'youtube' && entry.youtubeId) page = await enrichVideo(entry);
+      if (layout === 'youtube' && entry.youtubeId) page = await enrichVideo(entry);
       /* An X or Instagram post brought in by the extension already
          carries its words and media; both sites answer a fetch from
          here with a login wall. */
-      else if (entry.url && entry.type !== 'image' && !SOCIAL[entry.source]) page = await enrichLink(entry);
-      if (entry.type === 'image') seen = await enrichImage(entry);
-      if (entry.type === 'pdf') page = (await enrichPdf(entry)) || page;
+      else if (entry.url && layout !== 'image' && !SOCIAL[entry.source]) page = await enrichLink(entry);
+      if (layout === 'image') seen = await enrichImage(entry);
+      if (layout === 'pdf') page = (await enrichPdf(entry)) || page;
+      if (wantsLinks(entry)) await enrichLinks(entry);
     } catch (err) {
       console.warn(`  ! ${entry.id}: ${err.message}`);
     }

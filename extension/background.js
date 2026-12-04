@@ -359,7 +359,7 @@ function within(promise, ms) {
    changes. Resolves to the entry, or null when there was no article
    or it was given up; never rejects. */
 function archiveArticle(entry, tabId, settings) {
-  if (!settings.vault || !tabId || !/^(article|link)$/.test(entry.type) || !/^https?:/i.test(entry.url || '')) {
+  if (!settings.vault || !tabId || !/^(article|link)$/.test(Schema.layoutOf(entry)) || !/^https?:/i.test(entry.url || '')) {
     return Promise.resolve(null);
   }
   var path = 'content/' + entry.id + '.md';
@@ -429,7 +429,6 @@ function build(kind, info, click, settings) {
   } else if (kind === 'image') {
     if (!/^https?:/i.test(click.srcUrl || '')) throw new Error('That image has no address to save (it is embedded in the page).');
     entry = Capture.blank('extension');
-    entry.type = 'image';
     entry.src = click.srcUrl;
     entry.title = info.title || '';
     entry.alt = info.title || '';
@@ -746,7 +745,7 @@ function pagesNow() {
     var byId = new Map(all.map(function (e) { return [e.id, e]; }));
     all.forEach(function (e) {
       if (e.__deleted) return;
-      if (e.type === 'quote') {
+      if (Schema.layoutOf(e) === 'quote') {
         /* Filed under its page, or wherever it was lifted from. */
         var home = e.of && byId.get(e.of);
         var k = Schema.pageKey((home && home.url) || e.url);

@@ -381,7 +381,6 @@
         var picPath = pic ? 'uploads/' + id + (video ? '-poster' : '') + '.' + extFor(pic.type, pictureUrl) : '';
         if (video) {
           var vPath = 'uploads/' + id + '.' + extFor(video.type, m.url);
-          e.type = 'video';
           e.derived.kind = 'video';
           e.src = '/' + vPath;
           e.size = video.size;
@@ -391,7 +390,6 @@
           return out;
         }
         /* A picture, or a video kept as its poster. */
-        e.type = 'image';
         e.derived.kind = 'image';
         e.src = '/' + picPath;
         e.alt = titleOf(post);
@@ -440,6 +438,9 @@
         var blobs = made.map(function (r) { return r.blob; }).filter(Boolean);
         var extras = made.map(function (r) { return r.extra; }).filter(Boolean);
         if (!entries.length) entries = [textEntry(name, post)];
+        /* When you kept it, not when it was posted: `created` is the
+           post's date, and *newest* sorts by this. */
+        if (post.savedAt) entries.forEach(function (e) { e.savedAt = post.savedAt; });
         /* A post's pictures are one thing: the wall shows them as one
            tile, and each can still be taken out or deleted. */
         if (entries.length > 1) {
@@ -525,6 +526,11 @@
     var tab = null;
     var mem = null;
     var sincePush = 0;
+    /* Bookmarks and saved posts come newest first, with no date of
+       their own: each is stamped a second before the one above it, so
+       *newest* keeps the order you saved them in. */
+    var runAt = Date.now();
+    var nth = 0;
     function pause(ms) { return tab ? call(tab.id, 'util', 'wait', [ms]) : sleep(ms); }
 
     function keep(post) {
@@ -540,6 +546,7 @@
           });
         }
         state.phase = 'saving';
+        post.savedAt = new Date(runAt - (nth++) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
         report();
         return savePost(name, post, opts).then(function (r) {
           mem.seen[pid] = { n: r.n, t: post.tags.slice() };

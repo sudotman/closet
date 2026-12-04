@@ -72,7 +72,8 @@ export function textFor(entry, { tags = true } = {}) {
     (d.objects || []).join(', '),
     entry.text,
     d.ocr,
-    d.transcript
+    d.transcript,
+    (d.shares || []).map((l) => [l.title, l.summary].filter(Boolean).join('. ')).join(' ')
   ].filter(Boolean).join('. '), 1400);
 }
 

@@ -5,12 +5,16 @@
      detail       one thing, open: itself on the left (the picture,
                   the video, the note to write, the archived article)
                   and what is known about it on the right: title,
+                  what it is (yours to correct), the pages it shares,
                   tags and suggestions, your note on it, what links
-                  to it, published or private, facts
+                  to it, its lists, published or private, facts, and
+                  the entry as JSON
      notes        a note is markdown (lib/notes.js): written in a
                   plain text box, read rendered, with [[links]] to
                   anything, offered as you type
-     spaces       saved searches; one can be pinned to open first
+     spaces       saved searches and lists (things in an order you
+                  set); one can be pinned to open first, and a list
+                  can be public
      resurface    old things one at a time, least recently seen first
      sync chip    the state of this browser against GitHub
      toast        one line, sometimes with an undo
@@ -134,16 +138,78 @@
      spaces
      ============================================================== */
 
-  var spaces = { list: [], loaded: false };
+  var spaces = { list: [], loaded: false, open: [] };
+
+  function isList(s) { return !!s && Array.isArray(s.ids); }
+  function listQuery(name) { return 'list:"' + String(name).replace(/"/g, '') + '"'; }
+
+  /* Lists answer list:"name" searches; the public ones come from the
+     site for whoever is not signed in. */
+  function allLists() {
+    return spaces.list.filter(isList).concat(spaces.open);
+  }
+  if (window.ClosetQuery) {
+    window.ClosetQuery.useLists(function (name) {
+      var n = String(name).toLowerCase();
+      var hit = allLists().filter(function (s) { return s.name.toLowerCase() === n; })[0];
+      return hit ? hit.ids : null;
+    });
+  }
+
+  function loadOpenLists() {
+    return fetch('lists.json', { cache: 'no-cache' }).then(function (res) {
+      return res.ok ? res.json() : { lists: [] };
+    }).then(function (data) {
+      spaces.open = ((data && data.lists) || []).filter(function (s) {
+        return s && s.name && Array.isArray(s.ids);
+      }).map(function (s) { return { name: String(s.name), ids: s.ids.map(String), public: true, readOnly: true }; });
+    }).catch(function () { spaces.open = []; });
+  }
 
   function loadSpaces() {
-    if (!Vault || !window.ClosetStore) return Promise.resolve([]);
-    return Vault.spaces().then(function (list) {
-      spaces.list = list;
+    var mine = Vault && window.ClosetStore
+      ? Vault.spaces().catch(function () { return []; })
+      : Promise.resolve([]);
+    return Promise.all([mine, loadOpenLists()]).then(function (r) {
+      spaces.list = r[0];
+      /* Your own lists win over the site's copy of them. */
+      var own = new Set(r[0].map(function (s) { return s.name.toLowerCase(); }));
+      spaces.open = spaces.open.filter(function (s) { return !own.has(s.name.toLowerCase()); });
       spaces.loaded = true;
       if (C()) C().repaintChips();
+      return r[0];
+    });
+  }
+
+  /* Every space as the wall uses it: a list searches as list:"name". */
+  function shownSpaces() {
+    return spaces.list.concat(spaces.open).map(function (s) {
+      return isList(s) ? Object.assign({}, s, { query: listQuery(s.name) }) : s;
+    });
+  }
+
+  function listsHolding(entry) {
+    return spaces.list.filter(function (s) { return isList(s) && Schema.listIndex(s.ids, entry) !== -1; });
+  }
+
+  /* Add to, take out of, or move within a list; made if new. */
+  function stepList(name, step) {
+    return Vault.stepList(name, step).then(function (list) {
+      spaces.list = list;
+      C().repaintChips();
+      C().refresh();
       return list;
-    }).catch(function () { return []; });
+    }).catch(function (err) { toast(err.message, 'bad'); });
+  }
+
+  /* The id a list keeps for an entry: a post's pictures go in as one
+     (Schema.listKey). */
+  function listId(entry) { return Schema.listKey(entry); }
+
+  /* The id `list` holds for `entry`: its own, or its group's. */
+  function heldId(list, entry) {
+    var i = Schema.listIndex(list.ids, entry);
+    return i === -1 ? listId(entry) : list.ids[i];
   }
 
   function saveSpaces(list) {
@@ -158,8 +224,8 @@
   }
 
   function pinnedSpace() {
-    return (spaces.loaded ? Promise.resolve(spaces.list) : loadSpaces()).then(function (list) {
-      return list.filter(function (s) { return s.pinned; })[0] || null;
+    return (spaces.loaded ? Promise.resolve() : loadSpaces()).then(function () {
+      return shownSpaces().filter(function (s) { return s.pinned; })[0] || null;
     });
   }
 
@@ -169,18 +235,35 @@
     host.innerHTML = '';
     var form = $('spaceForm');
     if (!form.hidden) return;
-    var i = spaces.list.findIndex(function (s) { return s.query === q; });
-    if (q && i === -1 && window.ClosetStore) {
+    var shown = shownSpaces();
+    var i = spaces.list.findIndex(function (s, j) { return shown[j].query === q; });
+    var openList = spaces.open.filter(function (s) { return listQuery(s.name) === q; })[0];
+    if (openList) {
+      /* A public list, read from the site: nothing to change here. */
+    } else if (q && i === -1 && window.ClosetStore) {
       host.appendChild(button('text-btn', 'save as a space', 'keep this search, like a folder that fills itself', function () {
-        form.hidden = false;
-        host.innerHTML = '';
-        var input = $('spaceName');
-        input.value = q.replace(/^like:.*/, 'more like this').slice(0, 40);
-        input.focus();
-        input.select();
+        ask({ value: q.replace(/^like:.*/, 'more like this').slice(0, 40), placeholder: 'name this space' });
       }));
+      /* A search's results, as they stand, become a list to arrange. */
+      if (C().canEdit()) {
+        host.appendChild(button('text-btn', 'make a list of these', 'keep what this search finds now, in an order you can change', function () {
+          ask({ value: q.replace(/^like:.*/, 'more like this').slice(0, 40), placeholder: 'name the list', ok: 'make list', done: makeList });
+        }));
+      }
     } else if (i !== -1) {
       var space = spaces.list[i];
+      if (isList(space) && C().canEdit()) {
+        host.appendChild(button('text-btn', space.public ? '● public list' : '○ make public',
+          space.public ? 'take this list off the site' : 'show this list on the site: only its published things', function () {
+            saveSpaces(spaces.list.map(function (s, j) {
+              var copy = Object.assign({}, s);
+              if (j === i) { if (s.public) delete copy.public; else copy.public = true; }
+              return copy;
+            })).then(function () {
+              toast(space.public ? 'off the site after the sync' : 'on the site after the sync, with only what is published', 'ok', 4200);
+            });
+          }));
+      }
       host.appendChild(button('text-btn', space.pinned ? '◆ opens first' : '◇ open with this',
         space.pinned ? 'stop opening with this space' : 'open the closet on this space', function () {
           saveSpaces(spaces.list.map(function (s, j) {
@@ -200,23 +283,64 @@
             if (!space.offline) C().warmOffline();
           }));
       }
-      host.appendChild(button('text-btn', 'forget space', 'forget ' + space.name, function () {
+      host.appendChild(button('text-btn', isList(space) ? 'forget list' : 'forget space', 'forget ' + space.name + ' (what it holds stays)', function () {
         saveSpaces(spaces.list.filter(function (_, j) { return j !== i; }));
       }));
     }
     host.appendChild(button('text-btn', 'clear', 'show everything', function () { C().clearFilters(); }));
   }
 
+  /* What the search on show finds now, as a list to arrange. */
+  function makeList(name) {
+    if (spaces.list.some(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })) {
+      toast('there is already a space called “' + name + '”', 'bad');
+      return;
+    }
+    var ids = [];
+    var seen = new Set();
+    C().visible().forEach(function (e) {
+      var id = listId(e);
+      if (!seen.has(id)) { seen.add(id); ids.push(id); }
+    });
+    saveSpaces(spaces.list.concat([{ name: name, ids: ids }])).then(function () {
+      C().setQuery(listQuery(name));
+      toast('made the list “' + name + '”', 'ok');
+    });
+  }
+
+  /* The one field under the chips, for whatever needs a name: a new
+     space, a new list, a tag's new name. `done(value)` gets the text;
+     with no `done`, it saves the search on show as a space. */
+  var asking = null;
+
+  function ask(opts) {
+    var form = $('spaceForm');
+    var input = $('spaceName');
+    asking = opts.done || null;
+    $('metaActs').innerHTML = '';
+    form.hidden = false;
+    input.placeholder = opts.placeholder || 'name this space';
+    input.setAttribute('aria-label', opts.placeholder || 'space name');
+    input.maxLength = opts.max || 40;
+    form.querySelector('button[type=submit]').textContent = opts.ok || 'save';
+    input.value = opts.value || '';
+    input.focus();
+    input.select();
+  }
+
   $('spaceForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var name = $('spaceName').value.trim();
-    var query = C().query().trim();
+    var done = asking;
+    asking = null;
     $('spaceForm').hidden = true;
+    if (done) { C().repaintChips(); if (name) done(name); return; }
+    var query = C().query().trim();
     if (!name || !query) { C().repaintChips(); return; }
     saveSpaces(spaces.list.concat([{ name: name, query: query }]));
     toast('saved “' + name + '”', 'ok');
   });
-  function cancelSpace() { $('spaceForm').hidden = true; C().repaintChips(); }
+  function cancelSpace() { asking = null; $('spaceForm').hidden = true; C().repaintChips(); }
   $('spaceCancel').addEventListener('click', cancelSpace);
   $('spaceName').addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancelSpace(); }
@@ -228,6 +352,7 @@
 
   var detail = {
     id: null,
+    shared: null,       // the url of a shared page being read in the stage
     pushed: false,      // we added a history entry, so back closes us
     confirm: false,     // delete asked once
     reading: false,
@@ -242,8 +367,11 @@
 
   function open(entry, opts) {
     opts = opts || {};
+    /* Following a link while peeking from Resurface is still a peek. */
+    if (rs.peeking && isOpen() && detail.opts && detail.opts.peek) opts.peek = true;
     var was = isOpen();
     var leaving = detail.id && detail.id !== entry.id ? current() : null;
+    if (detail.id !== entry.id) detail.shared = null;
     detail.id = entry.id;
     detail.confirm = false;
     if (Vault && !entry.__draft) markSeen(entry.id, 'opened');
@@ -274,6 +402,7 @@
 
   function close(fromPop) {
     if (!isOpen()) return;
+    hideHlButton();
     var id = detail.id;
     var a = document.activeElement;
     if (a && $('detail').contains(a)) a.blur();   /* saves what was being typed */
@@ -287,6 +416,9 @@
       else history.replaceState(history.state, '', location.pathname + location.search);
     }
     detail.pushed = false;
+    var peek = detail.opts && detail.opts.peek;
+    detail.opts = null;
+    if (peek && rs.peeking) { backToResurface(); return; }
     var e = C().byId(id);
     if (e) C().setActive(e.__uid, true);
   }
@@ -304,6 +436,7 @@
   }
 
   function step(dir) {
+    if (detail.opts && detail.opts.peek) return;
     var list = C().visible();
     var entry = current();
     var i = entry ? wallIndex(list, entry) : -1;
@@ -380,6 +513,10 @@
     var i = wallIndex(list, entry);
     $('detailPrev').disabled = i <= 0;
     $('detailNext').disabled = i === -1 || i >= list.length - 1;
+    /* A peek from Resurface steps through Resurface, not the wall. */
+    var peek = !!(detail.opts && detail.opts.peek);
+    $('detailPrev').hidden = peek;
+    $('detailNext').hidden = peek;
     $('detail').dataset.type = Card.renderType(entry);
   }
 
@@ -454,6 +591,12 @@
     var rt = Card.renderType(entry);
     var d = entry.derived || {};
     var edit = C().canEdit();
+
+    /* A page the post shares, read in the big space; the post is one
+       click back. */
+    var shared = detail.shared && Card.linksOf(entry).filter(function (l) { return l.url === detail.shared && l.content; })[0];
+    if (shared) { stage.appendChild(sharedPage(entry, shared)); return; }
+    detail.shared = null;
 
     if (rt === 'image') {
       stage.appendChild(stageImage(entry, entry.src));
@@ -566,6 +709,26 @@
     }
   }
 
+  function sharedPage(entry, l) {
+    var page = el('div', 'd-page d-page--plate d-page--shared');
+    page.appendChild(button('text-btn d-page__back', '← back to the post', 'the post that shared this', function () {
+      detail.shared = null;
+      paintStage(entry);
+      paintSide();
+    }));
+    page.appendChild(el('p', 'd-page__site', [l.site || Card.hostOf(l.url), l.author,
+      l.words ? Math.max(1, Math.round(l.words / 220)) + ' min read' : ''].filter(Boolean).join(' · ')));
+    page.appendChild(el('h2', 'd-page__title', l.title || l.url));
+    if (l.summary) page.appendChild(el('p', 'd-page__sum', l.summary));
+    var acts = el('div', 'd-page__acts');
+    acts.appendChild(linkButton(l.url, 'open ' + (l.site || Card.hostOf(l.url) || 'the page') + ' ↗', 'pill-btn pill-btn--primary'));
+    page.appendChild(acts);
+    var body = el('div', 'reader');
+    page.appendChild(body);
+    readArchived(entry, l.content, body);
+    return page;
+  }
+
   /* ---------------- a note: write it, read it ---------------- */
 
   function firstLineOf(text) {
@@ -632,7 +795,7 @@
     return same === 1 ? '[[' + t + ']]' : '[[' + entry.id + (t ? '|' + t : '') + ']]';
   }
 
-  function isNoteEntry(e) { return (e.type === 'text' || e.type === 'text_link') && !e.__deleted && !e.__draft; }
+  function isNoteEntry(e) { return (Schema.layoutOf(e) === 'text' || Schema.layoutOf(e) === 'text_link') && !e.__deleted && !e.__draft; }
 
   /* "use this in…": put a save into a note you are writing (as an
      embedded card, at the end) or start a note with it. */
@@ -1070,6 +1233,91 @@
     });
   }
 
+  /* ---------------- highlighting in the reader ----------------
+     Select a passage in an archived copy and a **highlight** button
+     appears over it. It saves the passage as the extension would: a
+     quote pointing at the passage (#:~:text=…), filed under this page
+     by `of`, private like every new save, saved locally first. */
+
+  var hlPick = { btn: null, entry: null, text: '' };
+
+  function hlButton() {
+    if (hlPick.btn) return hlPick.btn;
+    var b = el('button', 'reader-hl-btn', 'highlight');
+    b.type = 'button';
+    b.hidden = true;
+    b.title = 'keep this passage, filed under this page';
+    /* Keep the selection: a mousedown would clear it before the click. */
+    b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+    b.addEventListener('click', function () { keepHighlight(); });
+    document.body.appendChild(b);
+    hlPick.btn = b;
+    document.addEventListener('selectionchange', function () {
+      var sel = window.getSelection();
+      if (!sel || sel.isCollapsed) hideHlButton();
+    });
+    $('detailStage').addEventListener('scroll', hideHlButton, { passive: true });
+    return b;
+  }
+
+  function hideHlButton() {
+    if (hlPick.btn) hlPick.btn.hidden = true;
+  }
+
+  function readerHighlights(entry, body) {
+    if (!C().canEdit() || !window.ClosetCapture || !entry.url) return;
+    var check = function () {
+      setTimeout(function () {
+        var sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount) { hideHlButton(); return; }
+        /* Only what lies in the article: a triple-click runs on past it. */
+        var range = sel.getRangeAt(0).cloneRange();
+        if (!range.intersectsNode(body)) { hideHlButton(); return; }
+        if (!body.contains(range.startContainer)) range.setStart(body, 0);
+        if (!body.contains(range.endContainer)) range.setEnd(body, body.childNodes.length);
+        var text = range.toString().replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
+        if (text.length < 3) { hideHlButton(); return; }
+        var r = range.getBoundingClientRect();
+        var b = hlButton();
+        hlPick.entry = entry;
+        hlPick.text = text;
+        b.hidden = false;
+        var w = b.offsetWidth || 90;
+        var x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+        var y = r.top > 56 ? r.top - 44 : r.bottom + 10;
+        b.style.left = Math.round(x) + 'px';
+        b.style.top = Math.round(y) + 'px';
+      }, 0);
+    };
+    body.addEventListener('mouseup', check);
+    body.addEventListener('keyup', check);
+    body.addEventListener('touchend', check);
+  }
+
+  function keepHighlight() {
+    var entry = hlPick.entry;
+    var text = hlPick.text;
+    hideHlButton();
+    if (!entry || !text || detail.id !== entry.id) return;
+    var q = window.ClosetCapture.fromSelection(
+      { text: text, url: entry.url, title: Card.entryTitle(entry) },
+      { source: 'reader', fragment: true }
+    );
+    q.of = entry.id;
+    C().keep([q]).then(function (saved) {
+      var sel = window.getSelection();
+      if (sel) sel.removeAllRanges();
+      if (detail.id === entry.id) paintDetail();
+      var made = saved && saved[0];
+      toast('highlighted', 'ok', 4500, made ? {
+        label: 'undo',
+        fn: function () {
+          C().remove(made).then(function () { if (detail.id === entry.id) paintDetail(); });
+        }
+      } : null);
+    }).catch(function (err) { toast(err.message || 'could not save the highlight', 'bad'); });
+  }
+
   function highlightList(quotes, cls) {
     var list = el('ul', 'hl-list' + (cls ? ' ' + cls : ''));
     quotes.forEach(function (q) {
@@ -1123,6 +1371,7 @@
       host.appendChild(body);
       renderText(body, text);
       if (quotes.length) markIn(body, quotes);
+      readerHighlights(entry, body);
     }).catch(function (err) {
       host.innerHTML = '';
       host.appendChild(el('p', 'reader__loading', err.message));
@@ -1148,9 +1397,10 @@
     var rt = Card.renderType(entry);
     side.innerHTML = '';
 
-    /* what it is, and when */
+    /* what it is, and when: the kind is yours to correct */
     var top = el('p', 'd-kicker');
-    top.appendChild(el('span', 'd-kicker__kind', Schema.kindOf(entry)));
+    if (edit) top.appendChild(kindPicker(entry));
+    else top.appendChild(el('span', 'd-kicker__kind', Schema.kindOf(entry)));
     if (entry.created) top.appendChild(el('span', null, 'saved ' + day(entry.created)));
     if (entry.public === false && C().signedIn()) top.appendChild(el('span', 'd-badge', 'private'));
     if (entry.__dirty) top.appendChild(el('span', 'd-badge d-badge--warn', 'not synced'));
@@ -1196,6 +1446,10 @@
     /* what the machines read off it */
     var plate = (rt === 'article' || rt === 'link') && !Card.pictureOf(entry);
     if (d.summary && !plate) side.appendChild(el('p', 'd-summary', d.summary));
+
+    /* the pages it shares, as CI read them */
+    var shares = sharesOf(entry);
+    if (shares) side.appendChild(section(Card.linksOf(entry).length === 1 ? 'shares' : 'shares these', shares));
 
     /* highlights: a page's, or the page a highlight came from */
     var hls = highlightsOf(entry);
@@ -1320,6 +1574,9 @@
       side.appendChild(section('link', u));
     }
 
+    /* the lists it is in */
+    if (edit && !entry.__draft) side.appendChild(section('lists', listsBox(entry)));
+
     /* published or private */
     if (edit) {
       var pub = Schema.isPublic(entry);
@@ -1419,6 +1676,9 @@
     }
     side.appendChild(acts);
 
+    /* the entry itself, for anything the panel does not reach */
+    if (edit && !entry.__draft) side.appendChild(rawBox(entry));
+
     if (edit) {
       var danger = el('div', 'd-danger');
       if (!detail.confirm) {
@@ -1442,7 +1702,8 @@
           var after = kin.length ? kin[Math.min(at, kin.length - 1)] : list[i + 1] || list[i - 1] || null;
           C().remove(e).then(function () {
             toast('deleted: gone from GitHub after the sync', 'ok');
-            if (after) open(after); else close();
+            if (detail.opts && detail.opts.peek) close();
+            else if (after) open(after); else close();
           }).catch(function (err) { toast(err.message, 'bad'); });
         }));
       }
@@ -1450,6 +1711,169 @@
     } else if (!C().signedIn() && window.ClosetStore && document.documentElement.classList.contains('is-app')) {
       side.appendChild(el('p', 'd-hint', 'sign in to edit, tag and publish.'));
     }
+  }
+
+  /* What it is. The machines' guess until you say otherwise; saying
+     so is kept as `kind` and CI never overrules it. */
+  function kindPicker(entry) {
+    var d = entry.derived || {};
+    var guess = d.kind && Schema.KINDS[d.kind] ? d.kind : '';
+    var sel = el('select', 'd-kind');
+    sel.title = entry.kind ? 'what you said it is' : 'what the machines think it is: change it if they are wrong';
+    sel.setAttribute('aria-label', 'what it is');
+    Object.keys(Schema.KINDS).forEach(function (k) {
+      var o = el('option', null, k + (k === guess && entry.kind && entry.kind !== guess ? ' (guessed)' : ''));
+      o.value = k;
+      sel.appendChild(o);
+    });
+    sel.value = Schema.kindOf(entry);
+    if (entry.kind) sel.classList.add('is-yours');
+    sel.addEventListener('change', function () {
+      var v = sel.value;
+      change(function (e) {
+        if (v === guess) delete e.kind;
+        else e.kind = v;
+      }).then(function () { C().refresh(); });
+    });
+    return sel;
+  }
+
+  /* The pages a post or note links to: each with its archived copy,
+     when there is one, readable here. */
+  function sharesOf(entry) {
+    var links = Card.linksOf(entry);
+    if (!links.length) return null;
+    var box = el('div', 'd-shares');
+    links.forEach(function (l) {
+      var item = el('div', 'd-share');
+      var a = el('a', 'd-share__link');
+      a.href = l.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.appendChild(el('span', 'd-share__site', [l.site || Card.hostOf(l.url), l.author, l.dead ? 'dead link' : ''].filter(Boolean).join(' · ')));
+      a.appendChild(el('span', 'd-share__title', (l.title || l.url) + ' ↗'));
+      item.appendChild(a);
+      if (l.summary) item.appendChild(el('p', 'd-share__sum', l.summary));
+      if (l.content && C().signedIn()) {
+        var reading = detail.shared === l.url;
+        if (reading) item.classList.add('is-reading');
+        item.appendChild(button('text-btn', reading ? 'reading it ←' : 'read the archived copy',
+          reading ? 'back to the post' : 'read the page as it was kept, in the big space', function () {
+            detail.shared = reading ? null : l.url;
+            paintStage(entry);
+            paintSide();
+            $('detailStage').scrollTop = 0;
+          }));
+      }
+      box.appendChild(item);
+    });
+    return box;
+  }
+
+  function readArchived(entry, path, host) {
+    var O = window.ClosetOffline;
+    host.appendChild(el('p', 'reader__loading', 'fetching the archived copy…'));
+    var got = texts.has(path) ? Promise.resolve(texts.get(path))
+      : O ? O.text(path)
+        : Vault.readPrivate(path).then(function (blob) {
+          if (!blob) throw new Error('the archived copy is not in the vault');
+          return blob.text();
+        });
+    got.then(function (text) {
+      texts.set(path, text);
+      if (detail.id !== entry.id) return;
+      host.innerHTML = '';
+      host.appendChild(el('p', 'reader__label', 'archived copy, kept by CI'));
+      var body = el('div', 'reader__body');
+      host.appendChild(body);
+      renderText(body, text);
+    }).catch(function (err) {
+      host.innerHTML = '';
+      host.appendChild(el('p', 'reader__loading', err.message));
+    });
+  }
+
+  /* Its lists: each one a way back to the list, or out of it; and a
+     field to put it in another (a new name makes a new list). */
+  function listsBox(entry) {
+    var box = el('div', 'd-tags');
+    var id = listId(entry);
+    listsHolding(entry).forEach(function (s) {
+      var chipEl = el('span', 'd-tag d-tag--list');
+      chipEl.appendChild(button('d-tag__name', s.name, 'open the list ' + s.name, function () {
+        close();
+        C().setQuery(listQuery(s.name));
+      }));
+      var x = button('d-tag__x', '×', 'take it out of ' + s.name, function () {
+        var held = heldId(s, entry);
+        stepList(s.name, { op: 'remove', id: held }).then(function () { paintSide(); });
+      });
+      x.setAttribute('aria-label', 'take out of ' + s.name);
+      chipEl.appendChild(x);
+      box.appendChild(chipEl);
+    });
+    var input = el('input', 'd-tag-input');
+    input.placeholder = 'add to a list';
+    input.setAttribute('list', 'dListList');
+    input.autocomplete = 'off';
+    input.enterKeyHint = 'done';
+    var dl = el('datalist');
+    dl.id = 'dListList';
+    var holding = listsHolding(entry).map(function (s) { return s.name; });
+    spaces.list.filter(isList).forEach(function (s) {
+      if (holding.indexOf(s.name) === -1) { var o = el('option'); o.value = s.name; dl.appendChild(o); }
+    });
+    var commit = function () {
+      var name = input.value.trim();
+      input.value = '';
+      if (!name) return;
+      var same = spaces.list.filter(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })[0];
+      if (same && !isList(same)) { toast('“' + same.name + '” is a search, not a list', 'bad'); return; }
+      stepList(same ? same.name : name, { op: 'add', id: id }).then(function () {
+        toast(same ? 'added to ' + same.name : 'made the list “' + name + '”', 'ok', 1800);
+        paintSide();
+      });
+    };
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+    });
+    input.addEventListener('change', commit);
+    box.append(input, dl);
+    return box;
+  }
+
+  /* The entry as JSON: the escape hatch for anything the panel does
+     not reach. The id stays; what the machines worked out (derived)
+     is shown but kept as they wrote it. */
+  function rawBox(entry) {
+    var box = el('details', 'd-raw');
+    box.appendChild(el('summary', null, 'as json'));
+    var area = el('textarea', 'd-raw__text');
+    area.spellcheck = false;
+    var shown = Schema.compact(entry);
+    area.value = JSON.stringify(shown, null, 2);
+    area.rows = Math.min(24, area.value.split('\n').length + 1);
+    var note = el('p', 'd-hint', 'edit and apply. the id and derived stay as they are.');
+    var apply = button('pill-btn', 'apply', 'replace this entry with the json above', function () {
+      var next;
+      try { next = JSON.parse(area.value); } catch (err) { toast('not json: ' + err.message, 'bad'); return; }
+      if (!next || typeof next !== 'object' || Array.isArray(next)) { toast('an entry is one json object', 'bad'); return; }
+      change(function (e) {
+        Object.keys(e).forEach(function (k) {
+          if (k !== 'id' && k !== 'derived' && k.indexOf('__') !== 0) delete e[k];
+        });
+        Object.keys(next).forEach(function (k) {
+          if (k !== 'id' && k !== 'derived' && k.indexOf('__') !== 0) e[k] = next[k];
+        });
+        Schema.normalise(e);
+      }).then(function () {
+        toast('applied', 'ok', 1500);
+        C().refresh();
+        paintDetail();
+      });
+    });
+    box.append(area, note, apply);
+    return box;
   }
 
   $('detailClose').addEventListener('click', function () { close(); });
@@ -1685,10 +2109,27 @@
     showResurfaced();
   }
 
+  /* A peek: the entry opens over Resurface, which waits where it was
+     and comes back when the entry closes. */
   function openResurfaced() {
     var item = rs.queue[rs.at];
-    closeResurface();
-    if (item) C().open(item.e);
+    if (!item) return;
+    $('resurface').hidden = true;
+    rs.peeking = true;
+    C().open(item.e, { peek: true });
+  }
+
+  /* Back from a peek: the same place in the queue, without what was
+     deleted while looking. */
+  function backToResurface() {
+    rs.peeking = false;
+    rs.queue = rs.queue.filter(function (it) { return !!C().byId(it.e.id); });
+    if (!rs.queue.length) { closeResurface(); toast('that was the last one', 'ok'); return; }
+    rs.at = Math.min(rs.at, rs.queue.length - 1);
+    rs.queue[rs.at].e = C().byId(rs.queue[rs.at].e.id);
+    $('resurface').hidden = false;
+    document.documentElement.classList.add('has-detail');
+    showResurfaced();
   }
 
   function deleteResurfaced() {
@@ -1709,6 +2150,7 @@
   }
 
   function closeResurface() {
+    rs.peeking = false;
     $('resurface').hidden = true;
     $('resurfaceStage').innerHTML = '';
     if ($('detail').hidden) document.documentElement.classList.remove('has-detail');
@@ -1796,7 +2238,15 @@
     current: function () { return detail.id; },
     resurface: resurface,
     pinnedSpace: pinnedSpace,
-    spaces: function () { return spaces.list; }
+    spaces: shownSpaces,
+    lists: function () { return spaces.list.filter(isList); },
+    reloadSpaces: loadSpaces,
+    stepList: stepList,
+    listId: listId,
+    heldId: heldId,
+    listQuery: listQuery,
+    ask: ask,
+    asking: function () { return !$('spaceForm').hidden; }
   };
 
   loadSpaces();

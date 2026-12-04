@@ -60,9 +60,53 @@ order:
    notification (`docs/parity-plan.md`, Phase 4.2: Web Push from a
    scheduled workflow, VAPID keys as secrets). Until then an iOS
    Shortcuts automation can open `/?resurface=1` each morning.
-4. **Connections.** Built: **use this in** (a save into a note, as an
-   embed) and `![[…]]` embeds in notes. Left: a save into a *space*.
-   Spaces are saved searches, so "add to a space" only means something
-   for a space that is a tag (`tag:x`); for the rest it would need
-   spaces that also hold a list of ids.
+4. ~~Connections.~~ Built: **use this in** (a save into a note, as an
+   embed), `![[…]]` embeds in notes, and a save into a *list* (spaces
+   that hold ids, below).
 5. ~~Triage.~~ Built: Resurface's *triage* mode (keep, someday, drop).
+
+---
+
+## Contents, not types; the console into the canvas
+
+Built (December 2026). Nothing about an entry is a choice beyond what a
+person wrote: how a card is drawn follows from what it holds
+(`Schema.layoutOf`), what it is can be corrected (`kind`), and the console
+is gone into the canvas. The README describes each piece; what is worth
+knowing beyond it:
+
+- **`type` goes in two steps.** Every reader computes the layout, but an
+  entry that still carries a `type` is drawn by it, so nothing changes on
+  screen until `scripts/migrate.mjs --write` runs. That run drops `type`
+  wherever the fields draw the same card and lists the rest (the public
+  archive has one: a note that also holds a picture, left by the old
+  console's type switch). Those keep `type` until someone settles them in
+  *as json*.
+- **Pages a post links to** (`derived.shares`) are picked up by their own
+  check (`wantsLinks`), not an `ENRICH_VERSION` bump, so turning this on
+  reads the links without redoing everything else. Up to three per entry.
+  X, Instagram, Threads, Facebook and LinkedIn links are kept as links,
+  not read: they answer CI with a login wall.
+- **Import save time.** New imports stamp `savedAt` in bookmark order.
+  Existing ones need a backfill, from the day each id first reached the
+  vault's git history: on a clone of the vault,
+  `CLOSET_ROOT=<clone> node scripts/migrate.mjs --saved` to see it, then
+  `--saved --write`, commit and push. File order was not usable for this:
+  a push writes new rows in id order, not import order.
+- **Files** are written oldest saved first by `migrate.mjs`; the sharded
+  manifest no longer writes `order` (an old one is still read).
+- **Lists** are spaces with `ids`. Edits are steps replayed onto the
+  vault's copy on push (`mergeSpaces`); the set of spaces and their
+  settings still go as the browser has them. Public lists are written to
+  the site as `lists.json` after each spaces push.
+
+Left:
+
+- **Choosing on a phone** is *choose all*, then tapping to drop; there is
+  no long-press to start choosing one.
+- **Renaming a list**: there is none yet. Forget it and make it again,
+  or add a rename step to `lib/vault.js`.
+- **The publish review** in settings is informational: the canvas pushes
+  a moment after each edit, so by the time you look, most changes have
+  gone. A *hold public changes until reviewed* switch would make it a
+  gate, at the cost of a second kind of pending change in `lib/vault.js`.

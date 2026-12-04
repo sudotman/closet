@@ -11,7 +11,17 @@
      CLOSET_ROOT                         path to a separate archive
      --dates                             backfill `created` from the
                                          file's git history
-   ------------------------------------------------------------------ */
+     --saved                             backfill `savedAt` of X and
+                                         Instagram imports from the
+                                         day each first appeared in
+                                         git history (run it on a
+                                         clone of the vault)
+
+   Every run also drops `type` where the layout worked out from the
+   entry's fields (Schema.layoutOf) draws the same card, and lists the
+   entries where it would not: those keep their `type` until a person
+   settles them. Rows are written oldest saved first, then by id: the
+   archive has no hand-made order. */
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -23,6 +33,7 @@ const root = dataRoot();
 const Schema = createRequire(import.meta.url)(join(CODE_ROOT, 'lib', 'schema.js'));
 const write = process.argv.includes('--write');
 const dates = process.argv.includes('--dates');
+const savedFlag = process.argv.includes('--saved');
 const vault = process.argv.includes('--vault');
 const shard = process.argv.includes('--shard');
 const unshard = process.argv.includes('--unshard');
@@ -68,7 +79,24 @@ async function firstSeenDates() {
   return seen;
 }
 
-const dateMap = dates ? await firstSeenDates() : new Map();
+const dateMap = dates || savedFlag ? await firstSeenDates() : new Map();
+
+/* Imports carry when the post was written (`created`), not when you
+   kept it. The day it first reached the archive is the nearest thing
+   on record; within that day the post date orders them. */
+const IMPORTED = { x: 1, instagram: 1 };
+function savedDay(id) {
+  const when = dateMap.get(id);
+  return when ? when.slice(0, 10) + 'T12:00:00Z' : '';
+}
+
+/* Old renderer names that the computed layout draws as the same
+   card. */
+const SAME = { link: 'article' };
+const mismatched = [];
+let typesDropped = 0;
+let quotesKinded = 0;
+let savedFilled = 0;
 
 /* ---------- the walk ---------- */
 const changes = [];
@@ -84,8 +112,26 @@ for (let i = 0; i < list.length && (!layout || dates); i++) {
   const was = JSON.stringify(entry);
   Schema.normalise(entry, i);
 
-  if (!entry.created && dateMap.has(entry.id)) {
+  if (dates && !entry.created && dateMap.has(entry.id)) {
     entry.created = dateMap.get(entry.id).replace(/\.\d{3}/, '');
+  }
+  if (savedFlag && !entry.savedAt && IMPORTED[entry.source] && savedDay(entry.id)) {
+    const day = savedDay(entry.id);
+    if (day > String(entry.created || '')) { entry.savedAt = day; savedFilled++; }
+  }
+
+  /* `type` goes where the fields already say the same thing. A quote
+     is the one layout a field cannot show, so its kind says it. */
+  if (entry.type) {
+    if (entry.type === 'quote' && Schema.kindOf(entry) !== 'quote' && !entry.kind) {
+      entry.derived.kind = 'quote';
+      quotesKinded++;
+    }
+    const bare = Object.assign({}, entry);
+    delete bare.type;
+    const would = Schema.layoutFromFields(bare);
+    if (would === entry.type || SAME[entry.type] === would) { delete entry.type; typesDropped++; }
+    else mismatched.push(`${entry.id}  ${entry.type} -> ${would}`);
   }
   DROP_TOP.forEach((k) => delete entry[k]);
   DROP_DERIVED.forEach((k) => delete entry.derived[k]);
@@ -101,6 +147,12 @@ for (let i = 0; i < list.length && (!layout || dates); i++) {
   list[i] = Schema.compact(entry);
   if (JSON.stringify(list[i]) !== was) changes.push(entry.id);
 }
+
+/* No hand-made order: oldest saved first, then by id, so a new save
+   lands at the end and two devices write the same file. */
+list.sort((a, b) => Schema.savedTime(a) - Schema.savedTime(b) ||
+  String(a.created || '').localeCompare(String(b.created || '')) ||
+  String(a.id).localeCompare(String(b.id)));
 
 const files = Archive.plan(snapshot, list, { layout });
 
@@ -118,6 +170,14 @@ console.log('kinds     ' + Object.entries(byKind)
   .sort((a, b) => b[1] - a[1])
   .map(([k, n]) => `${k} ${n}`)
   .join(' · '));
+
+if (typesDropped) console.log(`type      dropped from ${typesDropped}` + (quotesKinded ? ` (${quotesKinded} quotes given their kind)` : ''));
+if (savedFilled) console.log(`savedAt   filled for ${savedFilled} imports`);
+if (mismatched.length) {
+  console.log(`type kept ${mismatched.length}: the fields would draw a different card`);
+  mismatched.slice(0, 40).forEach((m) => console.log('  ' + m));
+  if (mismatched.length > 40) console.log(`  … ${mismatched.length - 40} more`);
+}
 
 const undated = list.filter((e) => !e.created).length;
 if (undated) console.log(`undated   ${undated}${dates ? '' : '  (try --dates)'}`);

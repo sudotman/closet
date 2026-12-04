@@ -82,6 +82,10 @@
           <button type="button" class="icon-btn icon-btn--add" id="addBtn" title="save something (n)" aria-label="save something" hidden>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4 V16 M4 10 H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
           </button>
+          <button type="button" class="icon-btn" id="viewBtn" title="list view (v)" aria-label="list view">
+            <svg class="view-ico view-ico--list" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.5 H16 M4 10 H16 M4 14.5 H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+            <svg class="view-ico view-ico--grid" viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.6" /><rect x="11" y="3.5" width="5.5" height="5.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.6" /><rect x="3.5" y="11" width="5.5" height="5.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.6" /><rect x="11" y="11" width="5.5" height="5.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.6" /></svg>
+          </button>
           <button type="button" class="icon-btn" id="menuBtn" title="view, order, theme" aria-label="menu" aria-haspopup="true" aria-expanded="false" aria-controls="menu">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.6" fill="currentColor" /><circle cx="10" cy="10" r="1.6" fill="currentColor" /><circle cx="15.5" cy="10" r="1.6" fill="currentColor" /></svg>
           </button>
@@ -185,8 +189,8 @@
         <div class="seg" id="sortSeg" role="group" aria-label="order">
           <button type="button" data-sort="newest">newest</button>
           <button type="button" data-sort="oldest">oldest</button>
-          <button type="button" data-sort="original">yours</button>
           <button type="button" data-sort="title">a–z</button>
+          <button type="button" data-sort="type">kind</button>
         </div>
       </div>
       <div class="menu__group">
@@ -208,7 +212,7 @@
         <a href="capture/#connect" id="menuConnect">sign in &amp; sync</a>
         <button type="button" id="importBtn">import…</button>
         <a href="capture/">capture page</a>
-        <a href="admin/">console</a>
+        <a href="admin/">settings</a>
         <button type="button" id="helpBtn">shortcuts <kbd>?</kbd></button>
       </div>
     </div>

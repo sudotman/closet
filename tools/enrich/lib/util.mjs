@@ -7,6 +7,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
 
 /* Where this code lives, and where the archive it works on lives.
    The same unless CLOSET_ROOT points elsewhere, which is how a vault
@@ -15,6 +16,9 @@ export const CODE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..
 export function dataRoot() {
   return process.env.CLOSET_ROOT ? resolve(process.env.CLOSET_ROOT) : CODE_ROOT;
 }
+
+/* lib/schema.js, the one entry model the browser uses too. */
+export const Schema = createRequire(import.meta.url)(join(CODE_ROOT, 'lib', 'schema.js'));
 
 const loaded = new Map();
 

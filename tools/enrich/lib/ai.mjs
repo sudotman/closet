@@ -21,7 +21,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { optional, clean, excludedTags, dataRoot } from './util.mjs';
+import { optional, clean, excludedTags, dataRoot, Schema } from './util.mjs';
 
 const MODEL = process.env.CLOSET_MODEL || 'claude-haiku-5-5';
 const BATCH = 8;
@@ -126,7 +126,7 @@ const MAX_BYTES = 4.5 * 1024 * 1024;   /* the API takes 5 MB per picture */
 /* The picture block for an image entry, or null: not an image, kept
    back by CLOSET_IMAGES, or no file the API can take. */
 async function pictureFor(entry) {
-  if (entry.type !== 'image' || !entry.src || IMAGES === 'off') return null;
+  if (Schema.layoutOf(entry) !== 'image' || !entry.src || IMAGES === 'off') return null;
   if (IMAGES === 'public' && entry.public === false) return null;
   const src = String(entry.src);
   if (/^https?:\/\//i.test(src)) {

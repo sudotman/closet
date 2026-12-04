@@ -140,7 +140,7 @@
 
   function offerAgain(r) {
     var can = r.existing && !r.archiving && status && status.vault &&
-      /^(article|link)$/.test(entry.type) && /^https?:/i.test((tab && tab.url) || '');
+      /^(article|link)$/.test(ClosetSchema.layoutOf(entry)) && /^https?:/i.test((tab && tab.url) || '');
     $('again').hidden = !can;
   }
 
@@ -185,7 +185,7 @@
       $('tags').value = (entry.tags || []).join(', ');
       $('note').textContent = r.existing
         ? 'Saved again. First saved ' + ago(entry.created) + '.'
-        : entry.type === 'quote'
+        : ClosetSchema.layoutOf(entry) === 'quote'
           ? (r.page ? 'Saved the selection, and the page with it (private).'
             : entry.of ? 'Saved the selection, filed under the page.' : 'Saved the selection as a quote.')
           : '';

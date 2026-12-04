@@ -185,15 +185,8 @@
       });
     });
 
-    /* Vault order first, then anything only the site still holds. */
-    var order = Array.from(new Set(res.slice().reverse().reduce(function (ids, rows) {
-      return ids.concat(rows.map(function (row) { return row.id; }));
-    }, [])));
-
     return Store.entries.mergeRemote(remote).then(function (merged) {
-      return Store.meta.set('order', order).then(function () {
-        return Promise.all([pullSpaces(vault, head), pullListings(vault, head), pullSeen(vault, head)]);
-      }).then(function (read) {
+      return Promise.all([pullSpaces(vault, head), pullListings(vault, head), pullSeen(vault, head)]).then(function (read) {
         if (stamp && read.every(function (ok) { return ok !== false; })) return Store.meta.set(key, stamp);
       }).then(function () {
         return Store.meta.set('pulledAt', Schema.nowIso());
@@ -373,17 +366,6 @@
           var dropped = rows.filter(function (r) { return drop.has(r.id); });
           rows = rows.filter(function (r) { return !drop.has(r.id); });
 
-          /* The console can reorder; nothing else touches order. */
-          if (opts.order && opts.order.length) {
-            var rank = new Map(opts.order.map(function (id, i) { return [id, i]; }));
-            var was = new Map(rows.map(function (r, i) { return [r.id, i]; }));
-            rows.sort(function (a, b) {
-              var ra = rank.has(a.id) ? rank.get(a.id) : Infinity;
-              var rb = rank.has(b.id) ? rank.get(b.id) : Infinity;
-              if (ra !== rb) return ra < rb ? -1 : 1;
-              return was.get(a.id) - was.get(b.id);
-            });
-          }
 
           var archiveChanges = Archive.plan(snapshot, rows.map(Schema.compact));
           var fileEdits = accepted.some(function (e) {
@@ -438,7 +420,6 @@
     return attempt(1);
   }
 
-  /* opts.order: the full id order to write (the console's reorder). */
   function push(opts) {
     var progress = { conflicts: 0 };
     function attempt(n) {
@@ -475,7 +456,7 @@
 
     return snapshot().then(function (res) {
       var hasFiles = res[1].some(function (blob) { return isAnnotationFile(blob.path); });
-      if (!vault || (!res[0].length && !hasFiles && !res[2].length && !opts.order)) return res;
+      if (!vault || (!res[0].length && !hasFiles && !res[2].length)) return res;
       return checkVault().then(function () { return vault.client.headSha(config().branch); })
         .then(function (sha) {
           head = sha;
@@ -489,7 +470,7 @@
       var extra = !vault ? [] : res[1].filter(function (b) { return isAnnotationFile(b.path); })
         .map(function (b) { return { path: String(b.path).replace(/^\//, ''), blob: b.blob }; })
         .concat(res[2].map(function (p) { return { path: p, remove: true }; }));
-      if (!dirty.length && !opts.order && !extra.length) return { pushed: 0, localOnly: 0 };
+      if (!dirty.length && !extra.length) return { pushed: 0, localOnly: 0 };
 
       /* Without a vault there is nowhere private to put these. They
          stay dirty and stay here. A delete always goes, so the site
@@ -498,7 +479,7 @@
         return e.__deleted || Schema.isPublic(e);
       });
       var localOnly = dirty.length - sendable.length;
-      if (!sendable.length && !opts.order && !extra.length) return { pushed: 0, localOnly: localOnly };
+      if (!sendable.length && !extra.length) return { pushed: 0, localOnly: localOnly };
 
       var sentFiles = new Set();
       sendable.filter(function (e) { return !e.__deleted; }).forEach(function (e) {
@@ -514,7 +495,7 @@
       return list.reduce(function (chain, target) {
         return chain.then(function () {
           return pushTo(target, sendable, staged, vault && vault.client, {
-            order: opts.order, siteClient: site && site.client, extra: extra,
+            siteClient: site && site.client, extra: extra,
             head: target === vault ? head : null
           }).then(function (result) {
             results[target.name] = result;
@@ -613,7 +594,6 @@
       var now = Schema.nowIso();
       var entry = {
         id: Notes.idForPath(copy),
-        type: 'text',
         title: (onId ? 'note on ' + onId : Schema.entryTitle(mine || {})) + ' (conflict, ' + device() + ')',
         text: Notes.preview(body),
         note: copy,
@@ -785,67 +765,202 @@
     return c.readRaw(String(path).replace(/^\//, ''));
   }
 
-  /* ---------------- spaces ----------------
-     Saved searches. They live in the vault as spaces.json \u2014 private,
-     because what you search for says a lot \u2014 and in this browser
-     when there is no vault. */
+  /* ---------------- spaces and lists ----------------
+     A space is a saved search ({ name, query }) or a list ({ name,
+     ids }): things you put in an order yourself. They live in the
+     vault as spaces.json, private because what you search for and
+     keep together says a lot, and in this browser when there is no
+     vault.
+
+     Lists merge and never overwrite. Each change to a list is kept
+     as a step (add, remove, move after) until it is pushed, and the
+     steps are replayed onto the list as the vault has it, so two
+     devices adding to one list both keep what they added. The set of
+     spaces and their settings go as this browser has them.
+
+     A list marked public is also written to the site as lists.json,
+     holding only its public entries, so the public wall can show it. */
 
   var SPACES = 'spaces.json';
+  var LISTS = 'lists.json';
 
   function cleanSpaces(list) {
-    return (list || []).filter(function (s) { return s && s.name && s.query; }).map(function (s) {
-      var out = { name: String(s.name), query: String(s.query) };
+    return (list || []).filter(function (s) {
+      return s && s.name && (s.query || Array.isArray(s.ids));
+    }).map(function (s) {
+      var out = { name: String(s.name) };
+      if (Array.isArray(s.ids)) {
+        var seen = new Set();
+        out.ids = s.ids.map(String).filter(function (id) {
+          if (!id || seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        if (s.public) out.public = true;
+      } else out.query = String(s.query);
       if (s.pinned) out.pinned = true;
       if (s.offline) out.offline = true;
       return out;
     });
   }
 
-  function spaces() {
+  function isList(space) { return !!space && Array.isArray(space.ids); }
+
+  /* One step onto a list of ids. */
+  function applyStep(ids, step) {
+    var out = ids.filter(function (id) { return id !== step.id; });
+    if (step.op === 'remove') return out;
+    if (step.op === 'add' && ids.indexOf(step.id) !== -1) return ids.slice();
+    if (step.op === 'add' && !step.top && step.after == null) { out.push(step.id); return out; }
+    /* move, or an add with a place: after `after`, or first. */
+    var at = step.after == null ? 0 : out.indexOf(step.after) + 1;
+    if (step.after != null && at === 0) at = out.length;
+    out.splice(at, 0, step.id);
+    return out;
+  }
+
+  function replay(ids, steps, name) {
+    return steps.filter(function (st) { return st.list === name; }).reduce(applyStep, ids.slice());
+  }
+
+  function spacesRow() {
     return Store.meta.get('spaces', null).then(function (row) {
-      return cleanSpaces(row && row.list);
+      row = row || {};
+      return { list: cleanSpaces(row.list), dirty: !!row.dirty, steps: row.steps || [] };
     });
+  }
+
+  function spaces() {
+    return spacesRow().then(function (row) { return row.list; });
   }
 
   function pullSpaces(c, head) {
     if (!c) return Promise.resolve();
-    return Store.meta.get('spaces', null).then(function (row) {
-      if (row && row.dirty) return pushSpaces();
+    return spacesRow().then(function (row) {
+      if (row.dirty) return pushSpaces();
       return c.readFile(SPACES, head).then(function (file) {
         if (!file) return;
         var parsed = JSON.parse(file.text);
-        return Store.meta.set('spaces', { list: cleanSpaces(parsed.spaces || parsed), dirty: false });
+        return Store.meta.set('spaces', { list: cleanSpaces(parsed.spaces || parsed), dirty: false, steps: [] });
       });
     }).catch(function (err) { console.warn('[closet] spaces not read', err); return false; });
   }
 
-  function pushSpaces() {
-    var c = vaultClient();
-    if (!c || !signedIn()) return Promise.resolve({ pushed: false });
-    return spaces().then(function (list) {
-      var text = JSON.stringify({ spaces: list }, null, 2) + '\n';
-      function attempt(n) {
-        return c.commitFiles({
-          message: 'closet: spaces',
-          files: [{ path: SPACES, text: text }]
-        }).catch(function (err) {
-          if ((err.status === 409 || err.status === 422) && n < RETRIES) return attempt(n + 1);
-          throw err;
-        });
-      }
-      return attempt(1).then(function () {
-        return Store.meta.set('spaces', { list: list, dirty: false });
-      }).then(function () { return { pushed: true }; });
+  /* This browser's spaces over the vault's: its own set and settings,
+     each list rebuilt from the vault's copy plus the steps taken here. */
+  function mergeSpaces(local, remote, steps) {
+    var theirs = new Map(cleanSpaces(remote).map(function (s) { return [s.name, s]; }));
+    return local.map(function (s) {
+      if (!isList(s)) return s;
+      var other = theirs.get(s.name);
+      if (!isList(other)) return s;
+      return Object.assign({}, s, { ids: replay(other.ids, steps, s.name) });
     });
   }
 
-  /* Replace the list; pushed to the vault when there is one. */
+  function pushSpaces() {
+    var c = vaultClient();
+    if (!c || !signedIn()) return publishLists().then(function () { return { pushed: false }; });
+    var sent = 0;
+    function attempt(n) {
+      return Promise.all([spacesRow(), c.readFile(SPACES)]).then(function (r) {
+        var row = r[0];
+        sent = row.steps.length;
+        var remote = r[1] ? JSON.parse(r[1].text) : null;
+        var list = remote ? mergeSpaces(row.list, remote.spaces || remote, row.steps) : row.list;
+        return c.commitFiles({
+          message: 'closet: spaces',
+          files: [{ path: SPACES, text: JSON.stringify({ spaces: list }, null, 2) + '\n' }]
+        }).then(function () { return list; });
+      }).catch(function (err) {
+        if ((err.status === 409 || err.status === 422) && n < RETRIES) return attempt(n + 1);
+        throw err;
+      });
+    }
+    return attempt(1).then(function (list) {
+      /* Steps taken while the push ran stay, and are applied over. */
+      return spacesRow().then(function (now) {
+        var later = now.steps.slice(sent);
+        var merged = list.map(function (s) {
+          return isList(s) ? Object.assign({}, s, { ids: replay(s.ids, later, s.name) }) : s;
+        });
+        return Store.meta.set('spaces', { list: merged, dirty: later.length > 0, steps: later });
+      });
+    }).then(function () {
+      return publishLists();
+    }).then(function () { return { pushed: true }; });
+  }
+
+  /* The public lists, as the site should have them: only entries that
+     are themselves public, so nothing private is named there. */
+  function publishLists() {
+    var cfg = config();
+    var site = clientFor(cfg.site);
+    if (!site || !signedIn()) return Promise.resolve(false);
+    return Promise.all([spaces(), Store.entries.all(), site.readFile(LISTS)]).then(function (r) {
+      var open = new Set();
+      r[1].forEach(function (e) {
+        if (e.__deleted || !Schema.isPublic(e)) return;
+        open.add(e.id);
+        if (e.group) open.add('group:' + e.group);
+      });
+      var lists = r[0].filter(function (s) { return isList(s) && s.public; }).map(function (s) {
+        return { name: s.name, ids: s.ids.filter(function (id) { return open.has(id); }) };
+      });
+      var text = JSON.stringify({ lists: lists }, null, 2) + '\n';
+      var had = r[2] ? r[2].text.replace(/\r\n/g, '\n') : null;
+      if (had === text || (!had && !lists.length)) return false;
+      return site.commitFiles({
+        message: 'closet: lists',
+        files: [lists.length ? { path: LISTS, text: text } : { path: LISTS, remove: true }]
+      }).then(function () { return true; });
+    }).catch(function (err) { console.warn('[closet] lists not published', err); return false; });
+  }
+
+  /* Replace the spaces (their set and settings); pushed to the vault
+     when there is one. Steps not yet pushed are kept. */
   function setSpaces(list) {
     var clean = cleanSpaces(list);
-    return Store.meta.set('spaces', { list: clean, dirty: true }).then(function () {
-      if (!vaultClient() || !signedIn()) return { pushed: false, list: clean };
-      return pushSpaces().then(function (r) { r.list = clean; return r; });
+    return spacesRow().then(function (row) {
+      return Store.meta.set('spaces', { list: clean, dirty: true, steps: row.steps });
+    }).then(function () {
+      if (!vaultClient() || !signedIn()) return publishLists().then(function () { return { pushed: false, list: clean }; });
+      return pushSpaces().then(function (r) { return spaces().then(function (now) { r.list = now; return r; }); });
     });
+  }
+
+  /* One change to a list: { op: 'add' | 'remove' | 'move', id,
+     after (an id, or null for first), top (add first) }. A list that
+     does not exist yet is made. Resolves to the spaces. */
+  function listStep(name, step) {
+    var st = { list: String(name), op: step.op, id: String(step.id) };
+    if (step.after !== undefined) st.after = step.after == null ? null : String(step.after);
+    if (step.top) st.top = true;
+    return spacesRow().then(function (row) {
+      var list = row.list.slice();
+      var i = list.findIndex(function (s) { return s.name === st.list; });
+      if (i === -1) { list.push({ name: st.list, ids: [] }); i = list.length - 1; }
+      if (!isList(list[i])) throw new Error('\u201c' + st.list + '\u201d is a search, not a list');
+      list[i] = Object.assign({}, list[i], { ids: applyStep(list[i].ids, st) });
+      return Store.meta.set('spaces', { list: list, dirty: true, steps: row.steps.concat([st]) }).then(function () {
+        return list;
+      });
+    });
+  }
+
+  /* Push list steps a moment after the last one, so dragging an item
+     down a list is one commit, not one per step. */
+  var listTimer = null;
+  function listChanged() {
+    clearTimeout(listTimer);
+    listTimer = setTimeout(function () {
+      if (vaultClient() && signedIn()) pushSpaces().catch(function (err) { console.warn('[closet] lists not pushed', err); });
+      else publishLists();
+    }, 2500);
+  }
+
+  function stepList(name, step) {
+    return listStep(name, step).then(function (list) { listChanged(); return list; });
   }
 
   /* ---------------- seen ----------------
@@ -966,6 +1081,10 @@
     isAnnotationFile: isAnnotationFile,
     spaces: spaces,
     setSpaces: setSpaces,
+    stepList: stepList,
+    applyStep: applyStep,
+    mergeSpaces: mergeSpaces,
+    publishLists: publishLists,
     seenState: seenState,
     markSeen: markSeen
   };

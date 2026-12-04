@@ -25,19 +25,22 @@ as a design change to raise with the user, not an implementation detail.
    step in front of a save.
 2. **The user never has to file anything.** Classification, tags and
    summaries are suggestions written to `derived`. Don't add required fields,
-   folders or type pickers to capture.
+   folders or type pickers to capture. There is no stored type: how a card
+   is drawn follows from what the entry holds (`Schema.layoutOf`), so a save
+   can't be the wrong type. Don't add one back.
 3. **Private by default; anything on an entry may be published.** New saves
    are private (`public: false`, vault only). Never store data that mustn't
    go public on an entry: no EXIF GPS, no tokens, no personal metadata. Never
    write private data to this repo. Pages serves all of it.
 4. **People's words win over machines'.** CI writes only `derived`. It never
-   changes `type`, a human-written title, or `tags`, and never re-suggests a
-   tag in `dismissedTags`.
+   changes `kind` (a person's correction of `derived.kind`), a human-written
+   title, or `tags`, and never re-suggests a tag in `dismissedTags`.
 5. **Sync merges and never overwrites.** Pushes read the archive at the
    branch head and apply only changed entries, retrying if the branch moved.
    Deletes are tombstones (`__deleted`) until pushed. Unpublishing copies
-   files to the vault *before* the site drops them. Keep all of this intact
-   in `lib/vault.js` and `admin/github.js`.
+   files to the vault *before* the site drops them. Lists sync as steps
+   replayed onto the vault's copy. Keep all of this intact in
+   `lib/vault.js` and `admin/github.js`.
 6. **No server, no build step, no third-party scripts.** Every file is served
    exactly as it is on disk. Don't add a bundler, a framework, a CDN script
    or a backend. The GitHub token lives in the page, so any third-party
@@ -60,12 +63,12 @@ no package.json at the root. Only `tools/enrich/` has dependencies.
 | area | files | notes |
 |---|---|---|
 | save | `capture/`, `lib/capture.js`, `lib/enrich-local.js`, `bookmarklet/`, `extension/`, `sw.js` (share target) | every capture point builds entries through `lib/capture.js`. The extension also archives the article in the tab (`lib/article.js` + `lib/vendor/readability.js`) and marks highlights on saved pages (`extension/highlights.js`, optional permission). X bookmarks and Instagram saved posts come in through `extension/social.js` (reader: `social-page.js`, page: `import.html`) |
-| sync | `lib/store.js` (IndexedDB), `lib/vault.js` (two-repo push/pull), `admin/github.js` (API client) | shared by canvas, console, capture page and extension |
-| understand | `tools/enrich/` (`index.mjs`, `lib/{page,video,media,embed,tags,vision,ai}.mjs`), `.github/workflows/enrich.yml`, `glossary.json` | Node ESM, CI only, never in a browser |
-| find / revisit | `index.html`, `script.js`, `panels.js`, `lib/query.js`, `lib/similar.js`, `lib/private-media.js`, `lib/offline.js` | search is a scan; "more like this" reads `index/vectors.bin`; archived text is cached on the device by `lib/offline.js` |
+| sync | `lib/store.js` (IndexedDB), `lib/vault.js` (two-repo push/pull, spaces and lists), `admin/github.js` (API client) | shared by canvas, settings, capture page and extension |
+| understand | `tools/enrich/` (`index.mjs`, `lib/{page,video,media,embed,tags,vision,ai}.mjs`), `.github/workflows/enrich.yml`, `glossary.json` | Node ESM, CI only, never in a browser. Links inside a post or note are read into `derived.shares` (`enrichLinks` in `index.mjs`) |
+| find / revisit | `index.html`, `script.js`, `panels.js`, `lib/query.js`, `lib/similar.js`, `lib/private-media.js`, `lib/offline.js` | search is a scan; "more like this" reads `index/vectors.bin`; archived text is cached on the device by `lib/offline.js`. Every order is a sort (`Schema.byTime`) or a list's own |
 | render | `card.js`, `card.css`, `tokens.css`, `styles.css` | `card.js` is the **only** entry renderer: change cards there |
-| edit / publish | `admin/` | the console |
-| schema | `lib/schema.js`, `lib/archive.js` | entry fields and archive layout shared by browser, scripts and CI |
+| edit / publish | `panels.js` (the detail view: one entry, its kind, lists, json), `script.js` (choosing many, the bar, arranging a list), `admin/` (settings and the publish review) | there is no entry form outside the canvas |
+| schema | `lib/schema.js`, `lib/archive.js` | entry fields, `layoutOf` / `kindOf` / `byTime`, and archive layout shared by browser, scripts and CI |
 | data | `entries.json`, `uploads/`, `index/`, `glossary.json` | `content/` and `spaces.json` exist only in the vault |
 | docs | `docs/parity-plan.md`, `docs/tbd.md`, `docs/tagging.md` | roadmap, next changes, tagger measurements |
 
@@ -96,10 +99,12 @@ no package.json at the root. Only `tools/enrich/` has dependencies.
 | `lib/*`, `card.js`, `admin/github.js` | `node scripts/extension.mjs` to refresh `extension/vendor/` (written as pure ASCII for Safari). Never edit `vendor/` by hand. `--check` exits 1 if it's stale. It compares bytes, so on a Windows checkout (`core.autocrlf=true`) it can flag files that differ only in CRLF. |
 | files the canvas or capture page need offline | `PRECACHE` in `sw.js`, and bump `VERSION` there |
 | the entry shape | `lib/schema.js`, plus `scripts/migrate.mjs` (must stay idempotent), plus the README's *An entry* table |
+| how fields map to a card (`Schema.layoutOf`) | `card.js` renderers, `SAME` in `scripts/migrate.mjs` (old types the new rule draws alike), the README's *An entry* table |
 | what enrichment produces | bump `ENRICH_VERSION` in `lib/schema.js` so CI redoes stale entries |
 | the tag set | `glossary.json` (one line per tag), plus `docs/tagging.md` if you migrate old tags |
 | kind detection for a site | `DOMAIN_RULES` in `lib/enrich-local.js` (shared by capture and CI) |
 | search syntax | `lib/query.js` header comment, plus the README's search table |
+| the shape of `spaces.json` or `lists.json` | `cleanSpaces` and `mergeSpaces` in `lib/vault.js`, `loadOpenLists` in `panels.js` |
 | a user-facing feature | the README section for its stage of the loop |
 
 ## Working alongside CI and devices
