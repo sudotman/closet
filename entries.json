@@ -1,142 +1,7 @@
 {
   "root": [
     {
-      "id": "link-portfolio",
-      "type": "link",
-      "title": "portfolio",
-      "url": "https://satyam.lol",
-      "linkText": "satyam.lol",
-      "tags": [
-        "work"
-      ],
-      "dismissedTags": [
-        "cyber"
-      ],
-      "created": "2025-09-06T18:07:40+05:30",
-      "updated": "2026-12-01T13:19:38Z",
-      "derived": {
-        "kind": "link",
-        "summary": "Placeholder homepage for the satyam.lol website, greeting visitors in Hindi and Urdu while the site is still being assembled. The welcome message repeats the same notice across these languages.",
-        "site": "satyam.lol",
-        "words": 21,
-        "lang": "en",
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "originalTitle": "satyam kashyap - XR team lead & filmmaker"
-      }
-    },
-    {
-      "id": "yt-defect-gi",
-      "type": "youtube",
-      "title": "defect gi",
-      "youtubeId": "w3VeKnW9cNo",
-      "tags": [
-        "history"
-      ],
-      "dismissedTags": [
-        "film"
-      ],
-      "created": "2025-09-09T16:03:09+05:30",
-      "updated": "2026-12-01T13:20:05Z",
-      "derived": {
-        "kind": "video",
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "site": "youtube.com",
-        "originalTitle": "Hanoi Hannah - GI!",
-        "author": "Вахтанг Небридзе",
-        "category": "People & Blogs",
-        "summary": "A Hanoi Hannah broadcast aimed at American GIs, a wartime propaganda piece from the Vietnam era addressed to soldiers.",
-        "autoTags": [
-          "work"
-        ]
-      }
-    },
-    {
-      "id": "yt-heart",
-      "type": "youtube",
-      "title": "fills my heart everytime I see this",
-      "youtubeId": "ROIGX9zaRbk",
-      "tags": [
-        "games"
-      ],
-      "dismissedTags": [
-        "home"
-      ],
-      "created": "2025-09-09T16:03:09+05:30",
-      "updated": "2026-12-01T13:19:38Z",
-      "derived": {
-        "kind": "video",
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "site": "youtube.com",
-        "originalTitle": "everest sherpas get geoguessr world record",
-        "author": "RAINBOLT TWO",
-        "summary": "support pema's youtube channel: @sherpa8833 100% of all ad revenue on this video goes directly to pema & gyaltsen.",
-        "category": "Entertainment"
-      }
-    },
-    {
-      "id": "yt-party4u",
-      "type": "youtube",
-      "title": "party4u",
-      "youtubeId": "agu22bqGHto",
-      "tags": [
-        "music"
-      ],
-      "dismissedTags": [
-        "cyber"
-      ],
-      "created": "2025-09-09T16:03:09+05:30",
-      "updated": "2026-12-01T13:19:38Z",
-      "derived": {
-        "kind": "video",
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "site": "youtube.com",
-        "originalTitle": "Charli xcx - party 4 u (official video)",
-        "author": "Charli xcx",
-        "summary": "Charli xcx - party 4 u (official video) Director: Mitch Ryan Management: Sam Pringle, Twiggy Rowley, Brandon Creed Creative Director: Imogene Strauss Atlantic Records VP, Creative: Andrew Reid EVP, Marketing: Marisa Aron Coordinator Creative: Caroline DeFranco Production Company: Cadence Films EP/Co-Founder: Lorenzo Ragioneri EP/HOP: Jeff Sommar Producer: Sarah Park Director of Photography: Ben C…",
-        "keywords": [
-          "charli xcx",
-          "party 4 u",
-          "charli xcx - party 4 u",
-          "party 4 u - charli xcx",
-          "charli xcx party 4 u",
-          "party 4 u charli xcx",
-          "charli xcx party for you",
-          "party for you",
-          "party for you charli xcx",
-          "charli xcx - party for you",
-          "party for you - charli xcx",
-          "charli xcx party on you"
-        ],
-        "category": "Music"
-      }
-    },
-    {
-      "id": "textlink-paper",
-      "type": "text_link",
-      "title": "paper",
-      "text": "my favorite paper on carcinization ;)",
-      "url": "https://blog.satyamkashyap.com/2025/07/carcinization-on-internet.html",
-      "linkText": "carcinization.blog",
-      "tags": [
-        "reading"
-      ],
-      "dismissedTags": [
-        "philosophy"
-      ],
-      "created": "2025-09-06T18:07:40+05:30",
-      "updated": "2026-12-01T13:19:38Z",
-      "derived": {
-        "kind": "note",
-        "summary": "Carcinization is the idea that many unrelated crustaceans have independently evolved a crab-like body plan, as a recurring pattern across evolutionary history. It is a term popularised as a playful observation about convergent evolution."
-      }
-    },
-    {
       "id": "img-chair",
-      "type": "image",
       "title": "the meaning",
       "src": "/uploads/sometimes-you-mix-the-past-with-the-present-and-your-happiness-disappears..jpg",
       "alt": "chair",
@@ -181,8 +46,31 @@
       }
     },
     {
+      "id": "link-portfolio",
+      "title": "portfolio",
+      "url": "https://satyam.lol",
+      "linkText": "satyam.lol",
+      "tags": [
+        "work"
+      ],
+      "dismissedTags": [
+        "cyber"
+      ],
+      "created": "2025-09-06T18:07:40+05:30",
+      "updated": "2026-12-01T13:19:38Z",
+      "derived": {
+        "kind": "link",
+        "summary": "Placeholder homepage for the satyam.lol website, greeting visitors in Hindi and Urdu while the site is still being assembled. The welcome message repeats the same notice across these languages.",
+        "site": "satyam.lol",
+        "words": 21,
+        "lang": "en",
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "originalTitle": "satyam kashyap - XR team lead & filmmaker"
+      }
+    },
+    {
       "id": "text-note",
-      "type": "text",
       "title": "note",
       "text": "less is always more.",
       "tags": [
@@ -198,8 +86,112 @@
       }
     },
     {
+      "id": "textlink-paper",
+      "title": "paper",
+      "text": "my favorite paper on carcinization ;)",
+      "url": "https://blog.satyamkashyap.com/2025/07/carcinization-on-internet.html",
+      "linkText": "carcinization.blog",
+      "tags": [
+        "reading"
+      ],
+      "dismissedTags": [
+        "philosophy"
+      ],
+      "created": "2025-09-06T18:07:40+05:30",
+      "updated": "2026-12-01T13:19:38Z",
+      "derived": {
+        "kind": "note",
+        "summary": "Carcinization is the idea that many unrelated crustaceans have independently evolved a crab-like body plan, as a recurring pattern across evolutionary history. It is a term popularised as a playful observation about convergent evolution."
+      }
+    },
+    {
+      "id": "yt-defect-gi",
+      "title": "defect gi",
+      "youtubeId": "w3VeKnW9cNo",
+      "tags": [
+        "history"
+      ],
+      "dismissedTags": [
+        "film"
+      ],
+      "created": "2025-09-09T16:03:09+05:30",
+      "updated": "2026-12-01T13:20:05Z",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "site": "youtube.com",
+        "originalTitle": "Hanoi Hannah - GI!",
+        "author": "Вахтанг Небридзе",
+        "category": "People & Blogs",
+        "summary": "A Hanoi Hannah broadcast aimed at American GIs, a wartime propaganda piece from the Vietnam era addressed to soldiers.",
+        "autoTags": [
+          "work"
+        ]
+      }
+    },
+    {
+      "id": "yt-heart",
+      "title": "fills my heart everytime I see this",
+      "youtubeId": "ROIGX9zaRbk",
+      "tags": [
+        "games"
+      ],
+      "dismissedTags": [
+        "home"
+      ],
+      "created": "2025-09-09T16:03:09+05:30",
+      "updated": "2026-12-01T13:19:38Z",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "site": "youtube.com",
+        "originalTitle": "everest sherpas get geoguessr world record",
+        "author": "RAINBOLT TWO",
+        "summary": "support pema's youtube channel: @sherpa8833 100% of all ad revenue on this video goes directly to pema & gyaltsen.",
+        "category": "Entertainment"
+      }
+    },
+    {
+      "id": "yt-party4u",
+      "title": "party4u",
+      "youtubeId": "agu22bqGHto",
+      "tags": [
+        "music"
+      ],
+      "dismissedTags": [
+        "cyber"
+      ],
+      "created": "2025-09-09T16:03:09+05:30",
+      "updated": "2026-12-01T13:19:38Z",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "site": "youtube.com",
+        "originalTitle": "Charli xcx - party 4 u (official video)",
+        "author": "Charli xcx",
+        "summary": "Charli xcx - party 4 u (official video) Director: Mitch Ryan Management: Sam Pringle, Twiggy Rowley, Brandon Creed Creative Director: Imogene Strauss Atlantic Records VP, Creative: Andrew Reid EVP, Marketing: Marisa Aron Coordinator Creative: Caroline DeFranco Production Company: Cadence Films EP/Co-Founder: Lorenzo Ragioneri EP/HOP: Jeff Sommar Producer: Sarah Park Director of Photography: Ben C…",
+        "keywords": [
+          "charli xcx",
+          "party 4 u",
+          "charli xcx - party 4 u",
+          "party 4 u - charli xcx",
+          "charli xcx party 4 u",
+          "party 4 u charli xcx",
+          "charli xcx party for you",
+          "party for you",
+          "party for you charli xcx",
+          "charli xcx - party for you",
+          "party for you - charli xcx",
+          "charli xcx party on you"
+        ],
+        "category": "Music"
+      }
+    },
+    {
       "id": "pahari-embodiment",
-      "type": "image",
       "title": "i love my himalayan nest <3",
       "src": "/uploads/outer_siraji_satyam_image.jpeg",
       "tags": [
@@ -243,8 +235,29 @@
       }
     },
     {
+      "id": "cyber-music-type-shit-3",
+      "title": "cyber music type shit <3",
+      "url": "https://strudel.cc/",
+      "linkText": "strudel.cc",
+      "tags": [
+        "cyber",
+        "music"
+      ],
+      "created": "2025-09-09T11:54:43+00:00",
+      "updated": "2026-12-01T13:08:19Z",
+      "derived": {
+        "kind": "link",
+        "summary": "Strudel is a music live coding environment for the browser, porting the TidalCycles pattern language to JavaScript.",
+        "site": "strudel.cc",
+        "words": 1,
+        "lang": "en",
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "originalTitle": "Strudel REPL"
+      }
+    },
+    {
       "id": "expert-from-albert-maltz-s-work",
-      "type": "image",
       "title": "expert from albert maltz's work",
       "url": "https://www.marxists.org/history/erol/1946-1956/maltz/maltz-what-ask-writers.pdf",
       "linkText": "\"what shall we ask of writers?\"",
@@ -283,31 +296,28 @@
       }
     },
     {
-      "id": "cyber-music-type-shit-3",
-      "type": "link",
-      "title": "cyber music type shit <3",
-      "url": "https://strudel.cc/",
-      "linkText": "strudel.cc",
+      "id": "hosts-films-on-their-server-has-paywalled-hd-but",
+      "title": "hosts films on their server - has paywalled HD but rare finds are available.",
+      "url": "https://ww1.lookmovie.pn/",
+      "linkText": "lookmovie",
       "tags": [
         "cyber",
-        "music"
+        "piracy"
       ],
-      "created": "2025-09-09T11:54:43+00:00",
-      "updated": "2026-12-01T13:08:19Z",
+      "created": "2025-09-09T17:57:08+05:30",
+      "updated": "2026-12-02T13:40:48Z",
       "derived": {
         "kind": "link",
-        "summary": "Strudel is a music live coding environment for the browser, porting the TidalCycles pattern language to JavaScript.",
-        "site": "strudel.cc",
-        "words": 1,
-        "lang": "en",
+        "summary": "A streaming site offering movies and episodes free in 1080p, with new titles added hourly. Some HD content is paywalled, while rare finds remain available.",
+        "site": "ww1.lookmovie.pn",
+        "lang": "en-US",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "originalTitle": "Strudel REPL"
+        "originalTitle": "Watch latest movies and shows free - ww1.lookmovie.pn"
       }
     },
     {
       "id": "open-source-converter-any-file-to-any-file",
-      "type": "link",
       "title": "open-source converter - any file to any file.",
       "url": "https://vert.sh//",
       "linkText": "vert.sh",
@@ -329,30 +339,7 @@
       }
     },
     {
-      "id": "hosts-films-on-their-server-has-paywalled-hd-but",
-      "type": "link",
-      "title": "hosts films on their server - has paywalled HD but rare finds are available.",
-      "url": "https://ww1.lookmovie.pn/",
-      "linkText": "lookmovie",
-      "tags": [
-        "cyber",
-        "piracy"
-      ],
-      "created": "2025-09-09T17:57:08+05:30",
-      "updated": "2026-12-02T13:40:48Z",
-      "derived": {
-        "kind": "link",
-        "summary": "A streaming site offering movies and episodes free in 1080p, with new titles added hourly. Some HD content is paywalled, while rare finds remain available.",
-        "site": "ww1.lookmovie.pn",
-        "lang": "en-US",
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "originalTitle": "Watch latest movies and shows free - ww1.lookmovie.pn"
-      }
-    },
-    {
       "id": "servers-aggregator-decent-ui",
-      "type": "link",
       "title": "servers aggregator - decent UI.",
       "url": "https://rivestream.org/",
       "linkText": "rivestream",
@@ -366,43 +353,7 @@
       }
     },
     {
-      "id": "yt-margin-call",
-      "type": "youtube",
-      "title": "fire sale - 2008",
-      "youtubeId": "6D7KVozqRvk",
-      "tags": [
-        "film"
-      ],
-      "created": "2025-09-09T18:19:55+05:30",
-      "updated": "2026-12-01T13:08:37Z",
-      "derived": {
-        "kind": "video",
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "site": "youtube.com",
-        "originalTitle": "Fire sale – Margin Call (2011)",
-        "author": "Weyland",
-        "summary": "Floor head Sam Rogers (Kevin Spacey) is briefing his staff on the current \"fill or kill\" situation where the goal is to drop all toxic assets ASAP. Film: Margin Call Released: 2011 Director: J.C. Chandor Distributors: Lionsgate, Roadside Attractions, Benaroya Pictures",
-        "keywords": [
-          "margin call",
-          "eric dale",
-          "stanley tucci",
-          "peter sullivan",
-          "financial crisis",
-          "j.c. chandor",
-          "jeremy irons",
-          "paul bettany",
-          "demi moore",
-          "kevin spacey",
-          "simon baker",
-          "dick fuld"
-        ],
-        "category": "Film & Animation"
-      }
-    },
-    {
       "id": "a-love-letter-to-donkey-kong-country",
-      "type": "youtube",
       "title": "a love letter to donkey kong country",
       "youtubeId": "IwEyob2jmXI",
       "tags": [
@@ -438,7 +389,6 @@
     },
     {
       "id": "precisely-when",
-      "type": "image",
       "title": "precisely when",
       "src": "/uploads/seven_samurai.jfif",
       "tags": [
@@ -483,7 +433,6 @@
     },
     {
       "id": "we-have-to",
-      "type": "text",
       "title": "we have to",
       "text": "we have to declare holy war against what we see every single day on the television.\n - herzog",
       "tags": [
@@ -499,8 +448,41 @@
       }
     },
     {
+      "id": "yt-margin-call",
+      "title": "fire sale - 2008",
+      "youtubeId": "6D7KVozqRvk",
+      "tags": [
+        "film"
+      ],
+      "created": "2025-09-09T18:19:55+05:30",
+      "updated": "2026-12-01T13:08:37Z",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "site": "youtube.com",
+        "originalTitle": "Fire sale – Margin Call (2011)",
+        "author": "Weyland",
+        "summary": "Floor head Sam Rogers (Kevin Spacey) is briefing his staff on the current \"fill or kill\" situation where the goal is to drop all toxic assets ASAP. Film: Margin Call Released: 2011 Director: J.C. Chandor Distributors: Lionsgate, Roadside Attractions, Benaroya Pictures",
+        "keywords": [
+          "margin call",
+          "eric dale",
+          "stanley tucci",
+          "peter sullivan",
+          "financial crisis",
+          "j.c. chandor",
+          "jeremy irons",
+          "paul bettany",
+          "demi moore",
+          "kevin spacey",
+          "simon baker",
+          "dick fuld"
+        ],
+        "category": "Film & Animation"
+      }
+    },
+    {
       "id": "piracy-for-shows-has-some-intrusive-ads",
-      "type": "link",
       "title": "piracy for shows - has some intrusive ads",
       "url": "https://www.1shows.ru/",
       "linkText": "1shows",
@@ -523,7 +505,6 @@
     },
     {
       "id": "india",
-      "type": "text",
       "title": "india",
       "text": "article 51a(h) of the indian constitution",
       "tags": [
@@ -560,7 +541,6 @@
     },
     {
       "id": "grigori-perelman",
-      "type": "text",
       "title": "grigori perelman",
       "text": "i'm not interested in money or fame, I don't want to be on display like an animal in a zoo. i'm not a hero of mathematics.",
       "tags": [
@@ -580,7 +560,6 @@
     },
     {
       "id": "deng-xiaoping",
-      "type": "text",
       "title": "deng xiaoping",
       "text": "if you open the window for some fresh air, you must expect some flies to blow in",
       "tags": [
@@ -598,7 +577,6 @@
     },
     {
       "id": "deng-xiaoping-2",
-      "type": "text",
       "title": "deng xiaoping’s words",
       "text": "poverty is not socialism, to be rich is glorious",
       "tags": [
@@ -614,29 +592,7 @@
       }
     },
     {
-      "id": "juniper-s-5th-wall-breaking",
-      "type": "youtube",
-      "title": "juniper's 5th wall breaking",
-      "youtubeId": "k9bOW5cNMvA",
-      "tags": [
-        "games"
-      ],
-      "created": "2026-09-15T00:28:09+05:30",
-      "updated": "2026-12-01T13:08:37Z",
-      "derived": {
-        "kind": "video",
-        "enrichedAt": "2026-12-02T11:04:03Z",
-        "enrichVersion": 4,
-        "site": "youtube.com",
-        "originalTitle": "When Games Break The 5th Wall",
-        "author": "Juniper Dev",
-        "summary": "In this video, I investigate everything there is behind fourth wall breaks in games.. and what walls lie beyond it. Why do games break the fourth wall? How do they do it? Do people even read descriptions anymore? I don't know. But I do know this is one of my favorite videos I've made as of late. Enjoy. I make videos on games and game development Contact → juniperdev@rightclick.gg 0:00 What is the…",
-        "category": "Gaming"
-      }
-    },
-    {
       "id": "goat-on-goat-wallace-on-lynch",
-      "type": "youtube",
       "title": "goat on goat - wallace on lynch",
       "youtubeId": "C0Cvtu2FfGw",
       "tags": [
@@ -656,8 +612,27 @@
       }
     },
     {
+      "id": "juniper-s-5th-wall-breaking",
+      "title": "juniper's 5th wall breaking",
+      "youtubeId": "k9bOW5cNMvA",
+      "tags": [
+        "games"
+      ],
+      "created": "2026-09-15T00:28:09+05:30",
+      "updated": "2026-12-01T13:08:37Z",
+      "derived": {
+        "kind": "video",
+        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichVersion": 4,
+        "site": "youtube.com",
+        "originalTitle": "When Games Break The 5th Wall",
+        "author": "Juniper Dev",
+        "summary": "In this video, I investigate everything there is behind fourth wall breaks in games.. and what walls lie beyond it. Why do games break the fourth wall? How do they do it? Do people even read descriptions anymore? I don't know. But I do know this is one of my favorite videos I've made as of late. Enjoy. I make videos on games and game development Contact → juniperdev@rightclick.gg 0:00 What is the…",
+        "category": "Gaming"
+      }
+    },
+    {
       "id": "need-to-keep-moving",
-      "type": "image",
       "title": "need to keep moving",
       "src": "/uploads/home-x.jpeg",
       "tags": [
@@ -701,7 +676,6 @@
     },
     {
       "id": "ai-shoemakers-and-the-present-satyam-kashyap-axz0x",
-      "type": "article",
       "title": "ai, shoemakers and the present — satyam kashyap",
       "url": "https://satyam.lol/blog/ai-shoemakers-and-the-present/",
       "linkText": "satyam.lol",

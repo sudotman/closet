@@ -88,11 +88,15 @@ knowing beyond it:
   X, Instagram, Threads, Facebook and LinkedIn links are kept as links,
   not read: they answer CI with a login wall.
 - **Import save time.** New imports stamp `savedAt` in bookmark order.
-  Existing ones need a backfill, from the day each id first reached the
-  vault's git history: on a clone of the vault,
-  `CLOSET_ROOT=<clone> node scripts/migrate.mjs --saved` to see it, then
-  `--saved --write`, commit and push. File order was not usable for this:
-  a push writes new rows in id order, not import order.
+  `migrate.mjs --saved` can backfill old ones from the day each id first
+  reached the vault's git history. On the vault (December 2026) that day
+  was the same for all 2,357 imports, the day of the one big import, so
+  it was not written: it would bunch them together and lose the spread
+  that sorting by post date gives. File order was no help either: a
+  push writes new rows in id order, not import order.
+- **Migrated** (December 2026): `type` dropped from 2,385 of 2,386 vault
+  entries and 26 of 27 public ones; nothing else changed. The one kept
+  is a note that also holds a picture.
 - **Files** are written oldest saved first by `migrate.mjs`; the sharded
   manifest no longer writes `order` (an old one is still read).
 - **Lists** are spaces with `ids`. Edits are steps replayed onto the

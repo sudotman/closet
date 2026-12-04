@@ -104,8 +104,11 @@ const changes = [];
 /* Fields earlier versions wrote that mean nothing now. */
 const DROP_TOP = ['x', 'y', 'lastSeen', 'seenCount'];
 const DROP_DERIVED = ['vec', 'gps'];
-/* Only the article card draws these. */
-const ARTICLE_ONLY = ['hero', 'favicon'];
+/* A page's picture and icon. Cards that draw words only never show
+   them; every other card may (a video file's poster is its hero), so
+   they stay there. */
+const PICTURES = ['hero', 'favicon'];
+const WORDS_ONLY = { text: 1, quote: 1, text_link: 1 };
 
 for (let i = 0; i < list.length && (!layout || dates); i++) {
   const entry = list[i];
@@ -119,6 +122,9 @@ for (let i = 0; i < list.length && (!layout || dates); i++) {
     const day = savedDay(entry.id);
     if (day > String(entry.created || '')) { entry.savedAt = day; savedFilled++; }
   }
+
+  /* The card it is drawn as now, before `type` is touched. */
+  const drawnAs = Schema.layoutOf(entry);
 
   /* `type` goes where the fields already say the same thing. A quote
      is the one layout a field cannot show, so its kind says it. */
@@ -135,7 +141,7 @@ for (let i = 0; i < list.length && (!layout || dates); i++) {
   }
   DROP_TOP.forEach((k) => delete entry[k]);
   DROP_DERIVED.forEach((k) => delete entry.derived[k]);
-  if (entry.type !== 'article') ARTICLE_ONLY.forEach((k) => delete entry.derived[k]);
+  if (WORDS_ONLY[drawnAs]) PICTURES.forEach((k) => delete entry.derived[k]);
 
   /* `updated` marks a human edit. Earlier versions also stamped it on
      every machine write, so values from before now carry no meaning. */
