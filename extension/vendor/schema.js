@@ -17,6 +17,9 @@
      public   absent means published. Only `public: false` is stored.
      of       a highlight's article: the id of the entry it was lifted
               from. Written by capture; a person may change it.
+     keep     true: a person wants the thing's own file in the archive
+              (a YouTube video, a post saved by its link), not only a
+              way to it. See copyState. CI never writes it.
      group    entries that are one thing together (the pictures of one
               Instagram post, a comic's panels): the same string on
               each. The wall shows a group as one tile. Each member is
@@ -78,7 +81,7 @@
   /* Field order when an entry is written, so diffs stay readable. */
   var KEY_ORDER = [
     'id', 'type', 'kind', 'title', 'text', 'note', 'url', 'linkText', 'src', 'alt', 'youtubeId',
-    'size', 'parts', 'fingerprint', 'of', 'group', 'tags', 'dismissedTags', 'public', 'created', 'savedAt', 'updated', 'source', 'derived'
+    'size', 'parts', 'fingerprint', 'of', 'group', 'keep', 'tags', 'dismissedTags', 'public', 'created', 'savedAt', 'updated', 'source', 'derived'
   ];
 
   var MEDIA_PART_BYTES = 90 * 1024 * 1024;
@@ -149,6 +152,36 @@
     if (ext === 'pdf') return 'pdf';
     if (/^(mp4|webm|mov|m4v|ogv)$/.test(ext)) return 'video';
     if (/^(jpe?g|png|gif|webp|avif|svg|jfif|heic)$/.test(ext)) return 'image';
+    return '';
+  }
+
+  /* ---------------- a copy of its own ----------------
+     Whether the thing itself (its picture, video or file) is in the
+     archive, or only a way to it. A file saved by its address is
+     copied in by CI unasked; a video that plays from a site, or a post
+     saved by its link, is copied only when a person asks (`keep`).
+     Notes and pages need none: their words are the archive.
+
+       'kept'     its file is here (uploads/)
+       'keeping'  on its way: CI is to copy it, or a person asked for
+                  a copy that has not arrived
+       'away'     it plays or shows only from where it came from
+       ''         nothing to copy */
+  var FILE_KINDS = { video: 1, post: 1, audio: 1, image: 1 };
+
+  function copyState(entry) {
+    if (!entry) return '';
+    var src = String(entry.src || '');
+    if (/^\/?uploads\//.test(src)) return 'kept';
+    var d = entry.derived || {};
+    if (/^https?:/i.test(src)) {
+      /* CI copies these anyway; one it could not (too big, gone) waits
+         for a person. */
+      return d.tooBig || d.dead ? 'away' : 'keeping';
+    }
+    if (entry.youtubeId || (!src && entry.url && FILE_KINDS[kindOf(entry)])) {
+      return entry.keep ? 'keeping' : 'away';
+    }
     return '';
   }
 
@@ -396,6 +429,7 @@
     layoutOf: layoutOf,
     layoutFromFields: layoutFromFields,
     isQuote: isQuote,
+    copyState: copyState,
     listKey: listKey,
     listIndex: listIndex,
     isPublic: isPublic,

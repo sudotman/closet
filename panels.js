@@ -1577,6 +1577,9 @@
     /* the lists it is in */
     if (edit && !entry.__draft) side.appendChild(section('lists', listsBox(entry)));
 
+    /* its own file: here, on its way, or only where it came from */
+    if (edit && !entry.__draft && Schema.copyState(entry)) side.appendChild(section('a copy', copyBox(entry, vault)));
+
     /* published or private */
     if (edit) {
       var pub = Schema.isPublic(entry);
@@ -1736,6 +1739,48 @@
       }).then(function () { C().refresh(); });
     });
     return sel;
+  }
+
+  /* Whether the thing itself is in the archive. A file saved by its
+     address is copied by CI unasked; a video on a site, or a post
+     saved by its link, only when you ask (`keep`). Nothing fetches
+     from those sites yet, so asking marks it to be found
+     (is:keeping) when something does. */
+  function copyBox(entry, vault) {
+    var state = Schema.copyState(entry);
+    var d = entry.derived || {};
+    var host = entry.youtubeId ? 'youtube.com' : Card.hostOf(entry.url || d.fetchedFrom || entry.src || '') || 'the site';
+    var box = el('div');
+    if (state === 'kept') {
+      box.appendChild(el('p', 'd-hint d-hint--top', (entry.url || d.fetchedFrom)
+        ? 'its file is in the archive: it stays if ' + host + ' takes it down.'
+        : 'its file is in the archive.'));
+      return box;
+    }
+    if (/^https?:/i.test(entry.src || '')) {
+      box.appendChild(el('p', 'd-hint d-hint--top',
+        d.dead ? 'gone from ' + host + ': there is nothing left to copy.'
+          : d.tooBig ? 'too big to copy (over ' + Math.round(Schema.LARGE_MEDIA_BYTES / 1048576) + ' MB). to keep it, download it and drop the file in.'
+            : vault ? 'plays from ' + host + ' until CI copies it into the vault, on its next run.'
+              : 'plays from ' + host + ': with no vault, nothing copies it.'));
+      return box;
+    }
+    var keep = !!entry.keep;
+    var seg = el('div', 'seg d-seg');
+    [['link only', false], ['keep a copy', true]].forEach(function (opt) {
+      var b = button(keep === opt[1] ? 'is-on' : '', opt[0], null, function () {
+        if (keep === opt[1]) return;
+        change(function (e) { if (opt[1]) e.keep = true; else delete e.keep; })
+          .then(function () { C().refresh(); });
+      });
+      b.setAttribute('aria-pressed', keep === opt[1] ? 'true' : 'false');
+      seg.appendChild(b);
+    });
+    box.appendChild(seg);
+    box.appendChild(el('p', 'd-hint', keep
+      ? 'asked for. nothing copies from ' + host + ' yet: it waits, and is:keeping finds it.'
+      : 'only on ' + host + '. if it goes from there, it is gone here too.'));
+    return box;
   }
 
   /* The pages a post or note links to: each with its archived copy,

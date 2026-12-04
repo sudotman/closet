@@ -47,7 +47,17 @@ order:
    (the workflow's own token sees only its repo). The export becomes
    "clone the vault and its media repos". Two catches: invariant 7 changes,
    and the vault only *shrinks* if its history is rewritten (`git
-   filter-repo` and a force push), which can't be undone.
+   filter-repo` and a force push), which can't be undone. Split by how
+   full a repo is, not by the site a video came from.
+
+   Built first: **keep a copy** (`keep: true`, `Schema.copyState`,
+   `is:kept` / `is:keeping` / `is:unkept`, the detail view's *a copy*,
+   the bar's *keep a copy*). A direct video link is copied by CI unasked.
+   Left, in order: the extension fetching marked X and Instagram posts
+   saved by link (from a logged-in tab, as the import does); then a
+   script you run yourself for YouTube and other video sites (yt-dlp: CI
+   runners are refused by YouTube, and its terms forbid downloading, so
+   it never runs unasked).
 2. ~~Transcripts for video.~~ Built: whisper.cpp, run once on a laptop
    for the first 1,259 videos and by CI for new ones
    (`tools/enrich/transcribe.mjs`). Left: non-English speech is

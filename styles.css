@@ -1116,6 +1116,7 @@ textarea.d-title:focus { background: var(--well); }
 .d-field--url { font-size: 13px; color: var(--fg-2); }
 
 .d-hint { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--fg-3); }
+.d-hint--top { margin-top: 0; }
 
 .d-facts { display: grid; gap: 7px; margin: 0; }
 .d-facts > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; font-size: 13px; }

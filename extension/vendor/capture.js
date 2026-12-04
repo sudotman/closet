@@ -222,6 +222,13 @@
       entry.alt = entry.title;
       delete entry.url;
       delete entry.linkText;
+    } else if (meta.kind === 'video' && Local.VIDEO_EXT.test(clean)) {
+      /* A link straight to a video file: a video that plays at once
+         from where it is, and that CI copies into the vault, so it
+         outlives the server it came from. */
+      entry.src = clean;
+      delete entry.url;
+      delete entry.linkText;
     }
     /* Anything else is a page: the rich link card, which looks like a
        plain link until CI fills in the rest. A PDF's kind makes it a
@@ -403,7 +410,12 @@
   }
 
   function captureKey(entry) {
-    var url = entry.url || (Schema.layoutOf(entry) === 'image' && /^https?:/i.test(entry.src || '') ? entry.src : '');
+    /* A picture or video saved by its address is that address, before
+       CI copies it in (a remote src) and after (derived.fetchedFrom). */
+    var media = /^(image|video)$/.test(Schema.layoutOf(entry));
+    var url = entry.url ||
+      (media && /^https?:/i.test(entry.src || '') ? entry.src : '') ||
+      (media && entry.derived && entry.derived.fetchedFrom) || '';
     if (entry.youtubeId) return 'youtube:' + entry.youtubeId;
     if (Schema.layoutOf(entry) === 'quote') return JSON.stringify(['quote', Schema.pageKey(url), entry.text]);
     if (entry.fingerprint) return JSON.stringify(['file', entry.fingerprint]);

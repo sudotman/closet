@@ -33,8 +33,8 @@ as a design change to raise with the user, not an implementation detail.
    go public on an entry: no EXIF GPS, no tokens, no personal metadata. Never
    write private data to this repo. Pages serves all of it.
 4. **People's words win over machines'.** CI writes only `derived`. It never
-   changes `kind` (a person's correction of `derived.kind`), a human-written
-   title, or `tags`, and never re-suggests a tag in `dismissedTags`.
+   changes `kind` (a person's correction of `derived.kind`), `keep` (a
+   person asking for a copy), a human-written title, or `tags`, and never re-suggests a tag in `dismissedTags`.
 5. **Sync merges and never overwrites.** Pushes read the archive at the
    branch head and apply only changed entries, retrying if the branch moved.
    Deletes are tombstones (`__deleted`) until pushed. Unpublishing copies

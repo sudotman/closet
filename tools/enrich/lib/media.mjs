@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, extname } from 'node:path';
-import { optional, fetchWithLimit, slugify, CODE_ROOT } from './util.mjs';
+import { optional, fetchWithLimit, slugify, CODE_ROOT, UA } from './util.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -22,6 +22,71 @@ const EXT_FOR = {
   'image/webp': 'webp', 'image/avif': 'avif', 'image/svg+xml': 'svg',
   'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico'
 };
+
+const VIDEO_EXT_FOR = {
+  'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/x-m4v': 'm4v'
+};
+
+/* A video file saved by its url, brought into the archive: streamed,
+   capped at `maxBytes`, and written as one file, or as numbered parts
+   (name.mp4.001, .002…) above `partBytes`, which is how an upload too
+   big for one git file is kept (Schema.mediaPaths). Writes nothing
+   when `dry`. Returns { ok, name, files, bytes, parts } or
+   { ok: false, error, status, unreachable, tooBig }. */
+export async function downloadVideo(url, destDir, stem, { maxBytes, partBytes, dry = false, timeout = 600000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    let res;
+    try {
+      res = await fetch(url, {
+        redirect: 'follow',
+        signal: controller.signal,
+        headers: { 'User-Agent': UA, Accept: 'video/*,*/*;q=0.5' }
+      });
+    } catch (err) {
+      return { ok: false, unreachable: true, error: err.message };
+    }
+    if (!res.ok) return { ok: false, status: res.status, error: 'HTTP ' + res.status };
+    const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    /* A page, not a file (a login wall, an expired link): leave it. */
+    if (type && !/^video\//.test(type) && type !== 'application/octet-stream') {
+      res.body && res.body.cancel().catch(() => {});
+      return { ok: false, error: 'not a video file (' + type + ')' };
+    }
+    const length = Number(res.headers.get('content-length') || 0);
+    if (length > maxBytes) {
+      res.body && res.body.cancel().catch(() => {});
+      return { ok: false, tooBig: true, error: 'too big (' + Math.round(length / 1048576) + ' MB)' };
+    }
+    const chunks = [];
+    let bytes = 0;
+    for await (const chunk of res.body) {
+      bytes += chunk.length;
+      if (bytes > maxBytes) {
+        controller.abort();
+        return { ok: false, tooBig: true, error: 'too big (over ' + Math.round(maxBytes / 1048576) + ' MB)' };
+      }
+      chunks.push(chunk);
+    }
+    if (!bytes) return { ok: false, error: 'empty file' };
+    const buffer = Buffer.concat(chunks, bytes);
+    const ext = VIDEO_EXT_FOR[type] || extname(new URL(url).pathname).replace('.', '').toLowerCase() || 'mp4';
+    const name = `${slugify(stem) || 'video'}.${ext}`;
+    const count = bytes > partBytes ? Math.ceil(bytes / partBytes) : 1;
+    const files = count === 1 ? [name]
+      : Array.from({ length: count }, (_, i) => name + '.' + String(i + 1).padStart(3, '0'));
+    if (!dry) {
+      await mkdir(destDir, { recursive: true });
+      for (let i = 0; i < count; i++) {
+        await writeFile(join(destDir, files[i]), count === 1 ? buffer : buffer.subarray(i * partBytes, (i + 1) * partBytes));
+      }
+    }
+    return { ok: true, name, files, bytes, parts: count };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function readUpload(entry, root) {
   const names = Schema.mediaPaths(entry);

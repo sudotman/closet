@@ -1111,6 +1111,7 @@ html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-b
 .tile__flag--dead { background: rgba(200, 50, 31, 0.85); }
 .tile__flag--sugg { background: var(--accent-fill); color: var(--accent-ink); }
 .tile__flag--offline::before { content: '\2193\00a0'; }
+.tile__flag--keeping::before { content: '\21e3\00a0'; }
 .tile__flag--dirty {
   width: 8px;
   height: 8px;
@@ -1140,6 +1141,8 @@ html.is-flow .card--link:not(.card--compact) { width: 100%; box-sizing: border-b
 .tile--plate .tile__flag--private,
 .tile--paper .tile__flag--offline,
 .tile--plate .tile__flag--offline,
+.tile--paper .tile__flag--keeping,
+.tile--plate .tile__flag--keeping,
 .tile--plate .tile__flag--hl { color: var(--fg-3); background: var(--well); backdrop-filter: none; }
 
 .tile.is-dead .tile__title,

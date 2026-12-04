@@ -299,6 +299,26 @@ few to trust yet. See [docs/tagging.md](docs/tagging.md).
 
 ### Videos
 
+A link straight to a video file (`…/clip.mp4`, `.webm`, `.mov`, `.m4v`) is
+saved as a video that plays at once from where it is. The vault's CI then
+copies the file into `uploads/`, so it outlives the server it came from:
+over 90 MB it is kept in numbered parts, over 300 MB it stays a link
+(`derived.tooBig`), and a link that no longer answers is marked dead. The
+address it came from is kept in `derived.fetchedFrom`, so pasting it again
+finds the same entry. The public site's CI never copies videos; a published
+one gets its file from the vault like any upload. YouTube links stay embeds,
+and other video sites stay links to the page.
+
+**Keeping a copy.** A YouTube video, or a post saved by its link, plays or
+shows only from where it came from: if it goes there, it's gone here. The
+detail view's *a copy* says which an entry is, and *keep a copy* asks for
+its own file (`keep: true`). To ask for many at once, search for them
+(`is:unkept site:vimeo.com`, `list:"best of film"`), choose all, and press
+*keep a copy* on the bar. Search `is:kept` (its file is here), `is:keeping`
+(asked for, or a file CI is about to copy) or `is:unkept`. Nothing fetches
+from those sites yet, so for now asking marks it, and CI's log lists what is
+waiting by site. X and Instagram imports carry their files already.
+
 CI transcribes each saved video once with [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
 (`large-v3-turbo`, any language, with voice detection so music isn't read as
 words). What it hears goes in `derived.transcript`: searchable, part of
@@ -382,7 +402,7 @@ leading `-`:
 | | |
 |---|---|
 | `"two words"` · `-word` | exact phrase · must not appear |
-| `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested`, `highlight` (a quote filed under a saved page), `dupe` (the same page or video saved twice) or `unenriched` (CI hasn't read it yet) |
+| `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested`, `highlight` (a quote filed under a saved page), `dupe` (the same page or video saved twice), `unenriched` (CI hasn't read it yet), or `kept` / `keeping` / `unkept` (whether its own file is here: *Videos*) |
 | `list:reading` · `list:"a name"` | what a list holds, in the list's own order |
 | `tag:cyber` · `-tag:work` · `tag:cyb*` | your tags |
 | `site:youtube.com` | where it links, subdomains included |
@@ -597,6 +617,7 @@ changed. Each entry looks like this:
 | `title` | the small label above the content |
 | `tags` · `dismissedTags` | your tags · suggestions you turned down |
 | `of` | a highlight's page: the id of the entry it was lifted from. Older quotes are matched to their page by address instead. |
+| `keep` | `true`: you asked for the thing's own file (a YouTube video, a post saved by its link), not only a way to it. CI never writes it. `is:keeping` finds the ones still waiting. |
 | `group` | entries that are one thing together, like the pictures of one post or a comic's panels: the same string on each. The wall shows a group as one tile with a count; opening it shows every member. A tag added or removed in the detail view applies to the whole group. Each member is still its own entry, so one can be deleted, or taken out of the group (*take this one out*). |
 | what it holds | a picture: `src`, `alt` · a note: `text` · a page: `url`, `linkText` · a quote or a note citing a link: `text`, `url`, `linkText` · YouTube: `youtubeId` · a PDF or video file: `src` |
 | `public` | only ever `false`, and only in the vault. Absent means published. |
@@ -605,7 +626,7 @@ changed. Each entry looks like this:
 | `fingerprint` | content hash used to recognise repeated file or long-text captures |
 | `note` | markdown path for a file-backed note. The `text` field holds its opening. |
 | `source` | where it came from: `capture` · `share` · `bookmarklet` · `extension` · `reader` (highlighted in the archived copy) · `x` · `instagram` · `inbox` |
-| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `transcript` (what a video says, with `transcriptLang` and `transcriptAt`), `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `shares` (the pages a post or note links to: `url`, `title`, `site`, `kind`, `summary`, and `content`, the page archived in full), `visionAt`, … Fields appear only when they have a value. |
+| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `transcript` (what a video says, with `transcriptLang` and `transcriptAt`), `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `fetchedFrom` (where CI copied a picture or video saved by its address from), `tooBig`, `links` (ids a note links to with `[[…]]`), `shares` (the pages a post or note links to: `url`, `title`, `site`, `kind`, `summary`, and `content`, the page archived in full), `visionAt`, … Fields appear only when they have a value. |
 
 Alongside it are `uploads/` (files, plus generated `@640`/`@1280` webp
 sizes), `index/` (embeddings), `content/` (article text as markdown, vault

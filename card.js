@@ -748,6 +748,12 @@
       dead.title = 'the link no longer answers';
       flags.appendChild(dead);
     }
+    /* A copy asked for that has not arrived: shown to its owner. */
+    if (entry.keep && opts.showPrivate !== false && Schema && Schema.copyState(entry) === 'keeping') {
+      var kp = el('span', 'tile__flag tile__flag--keeping', 'keeping');
+      kp.title = 'a copy is asked for and not here yet';
+      flags.appendChild(kp);
+    }
     if (entry.__dirty) {
       var dot = el('span', 'tile__flag tile__flag--dirty');
       dot.title = 'not synced yet';

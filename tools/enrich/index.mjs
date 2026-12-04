@@ -32,8 +32,8 @@
    inbox/ files become entries, note files written outside closet
    get entries, and changed note files refresh their entry's preview.
 
-   What CI may change: `derived`, an `image` entry's remote `src`
-   (pulled into uploads/), a title that capture guessed from the
+   What CI may change: `derived`, an image's or video file's remote
+   `src` (pulled into uploads/; a video only into a private vault), a title that capture guessed from the
    url, and a note's `text` preview when its file changed (the file
    is the person's words). It adds entries only from inbox/ and from
    note files, copying what they say. Never `type` or `kind`, never
@@ -47,6 +47,8 @@
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { join } from 'node:path';
 
 import { optional, pool, clean, countWords, nowIso, excludedTags, CODE_ROOT, dataRoot } from './lib/util.mjs';
@@ -67,6 +69,7 @@ const Local = require(join(CODE_ROOT, 'lib', 'enrich-local.js'));
 const Article = require(join(CODE_ROOT, 'lib', 'article.js'));
 
 const ROOT = dataRoot();
+const run = promisify(execFile);
 const UPLOADS = join(ROOT, 'uploads');
 const CONTENT = join(ROOT, 'content');
 const INDEX = join(ROOT, 'index');
@@ -182,6 +185,47 @@ async function enrichLink(entry) {
     }
   }
   return page;
+}
+
+/* ---------------- a video saved by its url ----------------
+   A link straight to a video file is saved as a video that plays from
+   where it is. Here it is copied into the vault, so it outlives that
+   server. Only into a private vault: the public site gets the file
+   when the entry is published, like any upload. Over
+   LARGE_MEDIA_BYTES it stays a link. CI's checkout leaves video files
+   out, so a new one is staged by name (`git add --sparse`); the
+   workflow's own `git add` would refuse it. */
+async function pullVideo(entry) {
+  const d = entry.derived;
+  const from = entry.src;
+  if (!ARCHIVE_TEXT) {
+    console.log('  video stays a link here: files are copied into the vault');
+    return null;
+  }
+  const got = await media.downloadVideo(from, UPLOADS, entry.id, {
+    maxBytes: Schema.LARGE_MEDIA_BYTES, partBytes: Schema.MEDIA_PART_BYTES, dry: DRY
+  });
+  if (!got.ok) {
+    console.log(`  video not copied: ${got.error}`);
+    if (got.unreachable) return { unreachable: true, error: got.error };
+    if (got.status === 404 || got.status === 410) d.dead = true;
+    if (got.tooBig) d.tooBig = true;
+    return null;
+  }
+  entry.src = '/uploads/' + got.name;
+  entry.size = got.bytes;
+  if (got.parts > 1) entry.parts = got.parts; else delete entry.parts;
+  d.fetchedFrom = from;
+  d.kind = d.kind || 'video';
+  delete d.dead;
+  delete d.tooBig;
+  console.log(`  video     copied (${Math.round(got.bytes / 1048576)} MB${got.parts > 1 ? ', ' + got.parts + ' parts' : ''})`);
+  if (!DRY) {
+    const paths = got.files.map((f) => 'uploads/' + f);
+    try { await run('git', ['add', '--sparse', '--', ...paths], { cwd: ROOT }); }
+    catch (err) { console.warn(`  ~ not staged (${err.message.split('\n')[0]}); commit ${paths.join(', ')} by hand`); }
+  }
+  return null;
 }
 
 /* ---------------- pages a post or note links to ----------------
@@ -456,6 +500,7 @@ async function enrichImage(entry) {
        outlives the server it came from. */
     const got = await media.download(entry.src, UPLOADS, entry.id);
     if (got.ok) {
+      d.fetchedFrom = entry.src;   /* so the same address saved again is the same entry */
       entry.src = rel(got.path);
       buffer = got.buffer;
       localPath = got.path;
@@ -557,6 +602,18 @@ async function main() {
   console.log(`tags      ${ai.available() ? 'model ' + ai.model : 'local (embeddings)'}`);
   console.log(`vision    ${VISION ? 'on (model ' + vision.model + ')' : 'off'}`);
   console.log(`text      ${ARCHIVE_TEXT ? 'archived to content/' : 'not archived'}`);
+  /* Copies a person asked for (`keep`) that CI cannot make: video on
+     a site, a post behind a login. Listed so the wait is visible. */
+  const waiting = entries.filter((e) => e.keep && Schema.copyState(e) === 'keeping' && !/^https?:/i.test(e.src || ''));
+  if (waiting.length) {
+    const hosts = {};
+    for (const e of waiting) {
+      const h = e.youtubeId ? 'youtube.com' : (e.url || '').replace(/^https?:\/\/(www\.)?/i, '').split('/')[0];
+      hosts[h] = (hosts[h] || 0) + 1;
+    }
+    console.log(`keeping   ${waiting.length} asked for, not copied here: ` +
+      Object.entries(hosts).map(([h, n]) => `${h} ${n}`).join(' · '));
+  }
   if (DRY) console.log('mode      dry run');
   console.log('');
 
@@ -589,6 +646,7 @@ async function main() {
       else if (entry.url && layout !== 'image' && !SOCIAL[entry.source]) page = await enrichLink(entry);
       if (layout === 'image') seen = await enrichImage(entry);
       if (layout === 'pdf') page = (await enrichPdf(entry)) || page;
+      if (layout === 'video' && /^https?:/i.test(entry.src || '')) page = (await pullVideo(entry)) || page;
       if (wantsLinks(entry)) await enrichLinks(entry);
     } catch (err) {
       console.warn(`  ! ${entry.id}: ${err.message}`);

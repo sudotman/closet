@@ -330,6 +330,19 @@
       return updateMany(chosen(), function (e) { delete e.public; })
         .then(function () { notify('published: on the site after the sync', 'ok'); });
     },
+    /* Ask for a copy of each that plays or shows only from elsewhere
+       (Schema.copyState). The rest are skipped: kept already, or with
+       nothing to copy. */
+    keep: function () {
+      var list = chosen();
+      var want = list.filter(function (e) { return Schema.copyState(e) === 'away' && !e.keep; });
+      var here = list.filter(function (e) { return Schema.copyState(e) === 'kept'; }).length;
+      var also = [here ? here + ' already here' : '', (list.length - want.length - here) ? (list.length - want.length - here) + ' with nothing to copy or on its way' : '']
+        .filter(Boolean).join(', ');
+      if (!want.length) return notify('nothing to ask for' + (also ? ': ' + also : ''), 'bad', 3200);
+      return updateMany(want, function (e) { e.keep = true; })
+        .then(function () { notify(want.length + ' to keep: is:keeping finds them' + (also ? ' (' + also + ')' : ''), 'ok', 4200); });
+    },
     hide: function () {
       return updateMany(chosen(), function (e) { e.public = false; })
         .then(function () { notify('private: off the site after the sync', 'ok'); });
@@ -391,6 +404,7 @@
      ['list', 'to list', 'put them in this list, in the order shown (a new name makes a list)'],
      ['publish', 'publish', 'put them on the site'],
      ['hide', 'private', 'take them off the site, keep them in the vault'],
+     ['keep', 'keep a copy', 'ask for each video or post’s own file, not only the link'],
      ['group', 'group', 'make them one tile'],
      ['ungroup', 'ungroup', 'each its own tile again'],
      ['delete', 'delete', 'delete every one, with files only they use'],
