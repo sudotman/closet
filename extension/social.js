@@ -421,7 +421,7 @@
       : C.fromUrl(post.url, { source: name, id: id, title: '@' + post.handle });
     e.id = id;
     e.source = name;
-    if (e.type === 'quote') e.linkText = '@' + post.handle;
+    if (Schema().isQuote(e)) e.linkText = '@' + post.handle;
     e.tags = post.tags.slice();
     e.created = post.at || nowIso();
     e.derived.site = SOURCES[name].site;

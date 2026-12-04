@@ -74,7 +74,7 @@
         var entry = f.entry;
         if (state.files.length === 1 && state.text.trim()) {
           entry.title = firstLine(state.text);
-          if (entry.type === 'image') entry.alt = entry.title;
+          if (Schema.layoutOf(entry) === 'image') entry.alt = entry.title;
         }
         entry.tags = state.tags.slice();
         entry.public = el.pub.checked;
@@ -315,7 +315,7 @@
 
     /* A highlight from a page already in the closet is filed under it. */
     var linked = Promise.all(entries.map(function (e) {
-      return e.type === 'quote' ? Capture.linkHighlight(e).catch(function () { return null; }) : null;
+      return Schema.isQuote(e) ? Capture.linkHighlight(e).catch(function () { return null; }) : null;
     }));
 
     return linked.then(function () { return Capture.save(entries, blobs); })
@@ -736,7 +736,7 @@
             var e = res.entries[0];
             state.seed = {
               url: e.url || '', title: e.title || '',
-              selection: e.type === 'quote', source: 'share'
+              selection: Schema.isQuote(e), source: 'share'
             };
             el.field.value = e.text || e.url || e.title || '';
             state.text = el.field.value;

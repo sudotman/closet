@@ -102,7 +102,7 @@ function apply(entry, heard) {
 
 function waiting(entry) {
   const d = entry.derived || {};
-  return entry.type === 'video' && !entry.__deleted && VIDEO.test(entry.src || '') &&
+  return Schema.layoutOf(entry) === 'video' && !entry.__deleted && VIDEO.test(entry.src || '') &&
     String(entry.src).startsWith('/uploads/') && !d.transcriptAt;
 }
 

@@ -17,7 +17,7 @@
 import { readUpload } from './lib/media.mjs';
 import { embed, textFor } from './lib/embed.mjs';
 import { rank, PARAMS, loadGlossary } from './lib/tags.mjs';
-import { dataRoot } from './lib/util.mjs';
+import { dataRoot, Schema } from './lib/util.mjs';
 import { readArchive } from './lib/archive.mjs';
 
 const ROOT = dataRoot();
@@ -78,7 +78,7 @@ async function runVision() {
   const images = [];
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
-    if (e.type !== 'image' || !(e.tags || []).length || !e.src || /^https?:/i.test(e.src)) continue;
+    if (Schema.layoutOf(e) !== 'image' || !(e.tags || []).length || !e.src || /^https?:/i.test(e.src)) continue;
     const buffer = await readUpload(e, ROOT);
     if (buffer) images.push({ i, e, buffer });
   }
