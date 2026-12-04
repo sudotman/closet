@@ -10,7 +10,7 @@ forgotten it was there.**
 
 closet is a personal knowledge archive. It started as a page of links and
 grew into a PKMS for the things you *keep*: links, articles, quotes, images,
-screenshots, videos, PDFs, notes. Notes you write go in another tool. It keeps
+screenshots, videos, PDFs, and the notes you write about them, as markdown Obsidian can open. It keeps
 the parts of a PKMS that pay for themselves and drops the rest. There are no
 folders to maintain, no server to run, no app to install, and no format you
 can't leave.
@@ -26,7 +26,7 @@ Five rules, and what each one costs to keep.
 | **Saving takes a second.** If saving is slow, you stop doing it. | A save button in every place you already are: browser extension, share sheet, bookmarklet, iOS Shortcut, paste. A save lands on the device first, so the network never blocks it. |
 | **You never file anything.** Folders are a decision made at the worst moment. | CI classifies, titles, summarises, tags, reads text out of images, and checks links later. You can correct it, and you never have to. |
 | **Search is the navigation.** You remember fragments, not locations. | Find things by word, tag, kind, site, date, colour, text inside a picture, or "more like this". Saved searches (Spaces) replace folders. |
-| **Old things come back.** An archive you never revisit is a landfill. | Resurface shows old cards one at a time, least recently seen first. |
+| **Old things come back.** An archive you never revisit is a landfill. | Resurface brings back a few each day (this day in other years, a tag you're into lately, what you never opened), and triage goes through a big import once. |
 | **It stays yours.** Private by default, readable forever. | Plain JSON and files in git repositories you own. Publishing is a per-entry choice. Cloning the repo is the export. |
 
 One constraint sits under all five: **no server and no build step.** GitHub
@@ -95,7 +95,7 @@ python -m http.server 4000      # http://localhost:4000 · console at /admin/
 | where you are | how you save |
 |---|---|
 | **desktop browser**: Chrome, Edge, Brave, Firefox, Zen, Safari | the [extension](extension/README.md): toolbar button or <kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd>, <kbd>Alt</kbd><kbd>Shift</kbd><kbd>D</kbd> to save without opening anything, or right-click a page, link, image or selection |
-| **any browser, nothing installed** | the [bookmarklet](https://closet.satyam.lol/bookmarklet/), which saves the page or your selection as a quote |
+| **any browser, nothing installed** | the [bookmarklet](https://closet.satyam.lol/bookmarklet/), which saves the page or your selection as a quote (filed under its page, which is saved too, privately, if it isn't yet) |
 | **Android, desktop Chrome** | install closet as an app, then *Share → closet* from anywhere |
 | **iPhone, iPad** | a Shortcut in the share sheet, because Safari has no share targets ([the recipe](https://closet.satyam.lol/bookmarklet/)). Links and text save at once; pictures are copied by the Shortcut and saved with one tap on *paste the picture* |
 | **the closet itself** | signed in, or in the installed app: the first tile is a composer. Paste (<kbd>⌘V</kbd>) or drop a link, text, image, video or PDF **anywhere on the page** and it's saved, with an undo. On a phone, **+** opens the same composer, with a button that saves what's on the clipboard. |
@@ -112,11 +112,16 @@ capture page, share target, and extension use the same matching rules.
 a page also runs Readability in the tab, logged in and fully rendered, and
 commits the text as `content/<id>.md` to the vault, in the same push as the
 entry. Paywalled pages, pages behind a login and sites that turn bots away
-are kept too. CI's own fetch is the fallback for everything else, and never
-overwrites a copy your browser made; it only brings that copy's pictures
-home. Turn on *mark my highlights on pages i saved* in the extension's
+are kept too. Its pictures are fetched in the tab as well (up to 30,
+saved as webp under `uploads/content/<id>/`), so sites that block bots
+don't lose them; if any can't be read, they are all left to CI. CI's own
+fetch is the fallback for everything else, and never overwrites a copy
+your browser made. On a page you saved before, the popup offers **archive
+this page again**: the article as this tab shows it replaces the vault's
+copy. Turn on *mark my highlights on pages i saved* in the extension's
 options and your highlights show where they stand when you come back to a
-page, with a **highlight** button for adding more. Tracking parameters (`utm_*`,
+page, with a **highlight** button for adding more. Single-page sites are
+marked again as you move between their pages. Tracking parameters (`utm_*`,
 `fbclid`…) are stripped from urls.
 
 **X bookmarks and Instagram saved posts come in too.** The extension's
@@ -185,6 +190,7 @@ by calling this workflow.
 | domain, guessed title and kind | kind: site rules, then JSON-LD / `og:type`, then word count |
 | | tag suggestions |
 | | OCR on images |
+| | what each saved video says (whisper.cpp; see *Videos* below) |
 | | with a key: what's in each picture (caption, objects, text, kind) |
 | | webp sizes at 640 and 1280 |
 | | `index/vectors.bin`: one embedding per entry, for "more like this" |
@@ -288,6 +294,28 @@ It's off by default. Keep it on only if it beats the text tagger on your own
 images; `npm run eval-vision` measures that. Five hand-tagged images is too
 few to trust yet. See [docs/tagging.md](docs/tagging.md).
 
+### Videos
+
+CI transcribes each saved video once with [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+(`large-v3-turbo`, any language, with voice detection so music isn't read as
+words). What it hears goes in `derived.transcript`: searchable, part of
+"more like this", fed to the summary, and shown under *said in the video*
+when you're signed in. Whisper makes up short lines over music ("Thank you."),
+so anything that short is dropped; a video with no speech gets only
+`transcriptAt`, so it isn't tried again.
+
+A run transcribes for up to ten minutes and leaves the rest for the next.
+For a large backlog, run it on your own machine first (Apple Silicon is much
+faster than a CI runner), then push:
+
+```bash
+brew install whisper-cpp ffmpeg
+# models in ~/.cache/closet-whisper/: ggml-large-v3-turbo-q5_0.bin and
+# ggml-silero-v5.1.2.bin from huggingface.co/ggerganov/whisper.cpp and
+# huggingface.co/ggml-org/whisper-vad
+CLOSET_ROOT=../closet-vault node tools/enrich/transcribe.mjs
+```
+
 ### Running it by hand
 
 ```bash
@@ -343,7 +371,7 @@ the theme (auto, light, dark; remembered per browser).
 ### Search
 
 Search filters the canvas as you type. Every plain word must appear somewhere:
-in the title, tags, summary, text, OCR, site or url. Title matches rank first.
+in the title, tags, summary, text, OCR, what a video says, site or url. Title matches rank first.
 You can add filters in any order, and any filter can be negated with a
 leading `-`:
 
@@ -354,10 +382,11 @@ leading `-`:
 | `tag:cyber` · `-tag:work` · `tag:cyb*` | your tags |
 | `site:youtube.com` | where it links, subdomains included |
 | `before:2025` · `after:2024-06` · `on:2025-03-14` · `after:30d` | when it was saved (`after:` includes the period named) |
-| `has:ocr` | `ocr summary text url image tags suggestions content palette author objects caption highlights` |
+| `has:ocr` | `ocr summary text url image tags suggestions content palette author objects caption transcript highlights` |
 | `object:goat` · `object:chair*` | something Claude saw in a picture (plurals work) |
 | `color:#c04` · `color:teal` | near the picture's palette. Colour names cover a region of colour. |
 | `like:<id>` | more like this. **≈ more like this** in an open entry does the same. |
+| `like:"space:<name>"` | saves near a space's but not in it. The space's **≈ related** chip. |
 
 There's no search index, because a scan over a few thousand entries takes
 about a millisecond. "More like this" reads `index/vectors.bin`, which CI
@@ -379,21 +408,50 @@ Without a vault they stay in the browser.
 ## Come back to it
 
 - **Resurface** (bottom left, or <kbd>r</kbd>) shows old things one at a
-  time, the ones you've seen least recently first. Keep one with
-  <kbd>→</kbd>, open it with <kbd>⏎</kbd>, or delete it with <kbd>⌫</kbd>.
-  What you've "seen" is kept in the browser, not in git.
+  time. Go on with <kbd>→</kbd>, open one with <kbd>⏎</kbd>, or delete it
+  with <kbd>⌫</kbd>. It has three modes:
+  - **today**: a few picked for today. Things you saved around this day
+    in an earlier year, an old save from a tag you've been saving lately,
+    and something you've never opened, then whatever you've seen least
+    recently. Each says why it came up.
+  - **years ago**: everything saved around this day in earlier years.
+  - **triage** (signed in): every save once, the tags you used most
+    recently first. **keep** (<kbd>→</kbd>), **someday** (<kbd>s</kbd>,
+    tags it `someday`) or **drop** (<kbd>⌫</kbd>). It's for going through
+    a big import once, so what's left is worth keeping.
+
+  What you've seen, opened and triaged is stored in the vault as
+  `seen.json`, so every device agrees. It's pushed at most every ten
+  minutes, and without a vault it stays in the browser.
+- **A space as a project:** open a space and a **≈ related** chip appears
+  beside it. It shows saves that sit close to the space's contents but
+  aren't in it yet (`like:"space:<name>"`), the ones you forgot you had.
 - **The reader:** open an article and its archived text is right there
   under it, pictures included, with your highlights listed at the top and
   marked in the text. It works for vault entries only, because public
   repos never archive someone else's article.
 - **Offline:** an article you open is kept on the device, and after each
-  sync the 20 newest are fetched ahead of time. Their tiles say
+  sync the 20 newest are fetched ahead of time, plus every article in a
+  space you mark **keep offline** (up to 200). Their tiles say
   *offline*, and they open with no connection.
 - **Highlights:** a page's tile counts its highlights, and its detail view
   lists them; a highlight's says which page it came from. The ↗ beside
   each opens the page scrolled to the passage.
 - **Dead links** are struck through and badged *dead link*. `is:dead`
   finds them all.
+
+### Write and link
+
+- <kbd>w</kbd> starts a **note**. Notes are markdown files in the vault
+  (`notes/<name>.md`), so the vault opens as it is in Obsidian.
+- `[[` links to anything by title or id, and every open entry lists what
+  is **linked from** it.
+- A line that is only `![[…]]` **embeds** the save: the note shows its
+  card.
+- **use this in** (in any open save, signed in) adds the save to the end
+  of a note you pick, as an embed, or starts a new note with it.
+- **your note** on a save (a link, a picture, a highlight) is your
+  thinking about it. It's always private, in `notes/on/<id>.md`.
 
 ---
 
@@ -515,7 +573,7 @@ commits only the shards that changed. Each entry looks like this:
 | `fingerprint` | content hash used to recognise repeated file or long-text captures |
 | `note` | markdown path for a file-backed note. The `text` field holds its opening. |
 | `source` | where it came from: `capture` · `share` · `bookmarklet` |
-| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `visionAt`, … Fields appear only when they have a value. |
+| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `transcript` (what a video says, with `transcriptLang` and `transcriptAt`), `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `visionAt`, … Fields appear only when they have a value. |
 
 Alongside it are `uploads/` (files, plus generated `@640`/`@1280` webp
 sizes), `index/` (embeddings), `content/` (article text as markdown, vault

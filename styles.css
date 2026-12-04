@@ -1176,7 +1176,15 @@ textarea.d-title:focus { background: var(--well); }
   font-size: 22px;
   font-style: italic;
 }
-.resurface__count { flex: 1; font-size: 13px; color: var(--fg-3); }
+.resurface__count { flex: 1; font-size: 13px; color: var(--fg-3); text-align: right; }
+.resurface__modes { flex: 0 1 auto; }
+.resurface__modes button { flex: 0 0 auto; height: 28px; font-size: 13px; }
+.resurface__why { display: block; margin-bottom: 4px; color: var(--fg-2); }
+@media (max-width: 560px) {
+  .resurface__top { flex-wrap: wrap; }
+  .resurface__modes { order: 3; flex: 1 1 100%; }
+  .resurface__modes button { flex: 1 1 0; }
+}
 .resurface__stage {
   display: grid;
   place-items: center;
@@ -1188,6 +1196,7 @@ textarea.d-title:focus { background: var(--well); }
 .resurface__tile .tile__note,
 .resurface__tile .tile__quote { max-height: 52vh; }
 .resurface__done {
+  text-align: center;
   font-family: var(--font-serif);
   font-size: 26px;
   font-style: italic;
@@ -1475,3 +1484,15 @@ h4.md-h { font-size: 1.02em; }
   .d-note__bar { margin: -6px 0 14px; }
   .md { font-size: 16px; }
 }
+
+/* ==================================================================
+   notes: embedded saves, and "use this in"
+   ================================================================== */
+
+.md-embed { margin: 12px 0; }
+.md-embed__tile { max-width: 360px; cursor: pointer; }
+.d-use { display: grid; gap: 6px; }
+.d-use__list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.d-use__list .text-btn { text-align: left; }
+.d-use__none { font-size: 13px; color: var(--fg-3); }
+.d-use > .text-btn { justify-self: start; }

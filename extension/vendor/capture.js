@@ -147,9 +147,43 @@
     return entry;
   }
 
+  /* The address a highlight points at, without the passage: the
+     page itself (an ordinary #anchor is kept). */
+  function withoutFragment(url) {
+    var raw = String(url || '');
+    var at = raw.indexOf('#');
+    if (at < 0) return raw;
+    var hash = raw.slice(at + 1).split(':~:')[0];
+    return raw.slice(0, at) + (hash ? '#' + hash : '');
+  }
+
+  /* The page a highlight came from, as the link entry saving that
+     address would make. Private whatever the caller's publish
+     setting: you kept a passage, not necessarily the page. Not
+     saved here. opts: url (instead of the quote's), title, text,
+     source. */
+  function pageOf(quote, opts) {
+    opts = opts || {};
+    var url = opts.url || withoutFragment(quote && quote.url);
+    if (!/^https?:/i.test(url)) return null;
+    var page = fromUrl(url, {
+      source: opts.source || (quote && quote.source),
+      title: opts.title || (quote && quote.title) || '',
+      text: opts.text || ''
+    });
+    if (!page) return null;
+    page.public = false;
+    return page;
+  }
+
   /* The entry a highlight belongs to, from what this browser holds:
      the page saved at the same address. Sets the quote's `of` and
-     resolves to that entry, or null when the page is not saved. */
+     resolves to that entry, or null when the page is not saved.
+
+     A highlight from the bookmarklet has nothing else to file it
+     under, so its page is saved here first when it is missing
+     (privately, as pageOf makes it). The extension builds its own
+     page instead, to save both in one batch. */
   function linkHighlight(quote) {
     var key = Schema.pageKey(quote && quote.url);
     if (!key) return Promise.resolve(null);
@@ -157,8 +191,15 @@
       var page = all.filter(function (e) {
         return !e.__deleted && e.type !== 'quote' && e.id !== quote.id && Schema.pageKey(e.url) === key;
       })[0] || null;
-      if (page) quote.of = page.id;
-      return page;
+      if (page) { quote.of = page.id; return page; }
+      if (quote.source !== 'bookmarklet') return null;
+      var made = pageOf(quote);
+      if (!made) return null;
+      return save([made]).then(function (saved) {
+        var row = saved[0] || null;
+        if (row) quote.of = row.id;
+        return row;
+      });
     });
   }
 
@@ -499,6 +540,7 @@
     textFragment: textFragment,
     withFragment: withFragment,
     linkHighlight: linkHighlight,
+    pageOf: pageOf,
     fromShare: fromShare,
     fromAnything: fromAnything,
     isBareUrl: isBareUrl,

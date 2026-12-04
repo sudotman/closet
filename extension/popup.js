@@ -1,5 +1,7 @@
 /* closet extension · popup.js — saves the moment it opens, then lets
-   you fix the title, add tags, publish, or take it back. */
+   you fix the title, add tags, publish, or take it back. On a page
+   saved before, it offers to archive the article again from the tab
+   (background.js, rearchive). */
 (function () {
   'use strict';
 
@@ -8,6 +10,7 @@
   var entry = null;
   var previous = null;
   var status = null;
+  var tab = null;
 
   /* Promise form: the only one Firefox's browser.* takes, and what
      Chrome (MV3) and Safari return too. */
@@ -130,6 +133,34 @@
     });
   }
 
+  /* ---------------- archive again ----------------
+     A page saved before: its article as this tab shows it now
+     replaces the vault's copy. Not offered while a save is already
+     reading it (a page whose copy came from CI). */
+
+  function offerAgain(r) {
+    var can = r.existing && !r.archiving && status && status.vault &&
+      /^(article|link)$/.test(entry.type) && /^https?:/i.test((tab && tab.url) || '');
+    $('again').hidden = !can;
+  }
+
+  $('againBtn').addEventListener('click', function () {
+    var b = $('againBtn');
+    b.disabled = true;
+    b.textContent = 'archiving…';
+    $('againHint').textContent = 'reading the article in this tab.';
+    send({ type: 'rearchive', id: entry.id, tab: { id: tab.id, url: tab.url } }).then(function (r) {
+      b.textContent = 'archived again';
+      $('againHint').textContent = r.words + ' words' +
+        (r.pictures == null ? '; pictures follow from CI.' : ', ' + r.pictures + (r.pictures === 1 ? ' picture.' : ' pictures.'));
+      setTimeout(poll, 300);
+    }).catch(function (err) {
+      b.disabled = false;
+      b.textContent = 'archive this page again';
+      $('againHint').textContent = err.message;
+    });
+  });
+
   /* ---------------- open ---------------- */
 
   $('optionsBtn').addEventListener('click', function () { ext.runtime.openOptionsPage(); window.close(); });
@@ -143,7 +174,7 @@
       return;
     }
     return ext.tabs.query({ active: true, currentWindow: true }).then(function (tabs) {
-      var tab = tabs[0];
+      tab = tabs[0];
       if (!tab) throw new Error('No tab to save.');
       return send({ type: 'save', tab: { id: tab.id, url: tab.url, title: tab.title } });
     }).then(function (r) {
@@ -161,6 +192,7 @@
       $('note').hidden = !$('note').textContent;
       $('openBtn').href = s.canvas + '#' + encodeURIComponent(entry.id);
       paintVisibility();
+      offerAgain(r);
       setState('busy', r.existing ? 'saved again' : 'saved');
       return send({ type: 'tags' }).then(function (t) {
         wire(t.tags);

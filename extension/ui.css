@@ -119,6 +119,9 @@ body.options { padding: 40px 20px; }
 .seg button.is-on { background: var(--fg); color: var(--ink-900); }
 .seg + .hint { margin: 6px 0 0; }
 
+.again { margin-top: 14px; }
+.again .hint { margin: 6px 0 0; }
+
 .foot { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 .foot .btn:last-child { margin-left: auto; }
 

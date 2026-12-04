@@ -108,7 +108,10 @@ function itemFor(entry, page) {
     kind: d.kind || '',
     title: entry.title || (page && page.title) || '',
     site: d.site || '',
-    excerpt: clean((page && page.text) || entry.text || entry.alt || d.ocr || d.summary || '', 1200)
+    /* A video's words come from what is said in it as much as from
+       its caption. */
+    excerpt: clean([(page && page.text) || entry.text || entry.alt || d.ocr || d.summary || '',
+      d.transcript ? 'Said in the video: ' + d.transcript : ''].filter(Boolean).join('\n'), 1200)
   };
   if ((entry.tags || []).length) item.has = entry.tags;
   if ((entry.dismissedTags || []).length) item.dismissed = entry.dismissedTags;

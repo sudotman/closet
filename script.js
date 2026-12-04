@@ -402,8 +402,37 @@
     return list.slice();
   }
 
+  /* After a sync: the newest articles, and every one in a space
+     marked keep offline. */
+  function warmOffline() {
+    if (!Offline) return;
+    var P = Panels();
+    var keep = [];
+    (P && P.spaces ? P.spaces() : []).forEach(function (s) {
+      if (s.offline) keep = keep.concat(Query.run(s.query, state.entries, { similar: similarMap }).entries);
+    });
+    Offline.warm(state.entries, 0, keep);
+  }
+
+  /* like:"space:<name>" → what sits near a space's entries. */
+  var aroundCache = { key: '', map: null };
   function similarMap(id) {
-    return Similar ? Similar.similar(id, 30) : null;
+    if (!Similar) return null;
+    var m = /^space:(.+)$/i.exec(id);
+    if (!m) return Similar.similar(id, 30);
+    var P = Panels();
+    var space = (P && P.spaces ? P.spaces() : []).filter(function (s) {
+      return s.name.toLowerCase() === m[1].trim().toLowerCase();
+    })[0];
+    if (!Similar.ready()) return null;
+    if (!space) return new Map();
+    var key = space.query + '|' + state.entries.length;
+    if (aroundCache.key !== key) {
+      var members = Query.run(space.query, state.entries, { similar: function (x) { return /^space:/i.test(x) ? new Map() : Similar.similar(x, 30); } })
+        .entries.map(function (e) { return e.id; });
+      aroundCache = { key: key, map: Similar.around(members, 40, 0.2) };
+    }
+    return aroundCache.map;
   }
 
   /* ---- the full text of notes and archived articles ----
@@ -631,12 +660,22 @@
     }));
 
     spaces.forEach(function (s) {
+      var related = 'like:"space:' + s.name + '"';
       chipsEl.appendChild(chip(s.name, {
         on: q === s.query,
         glyph: s.pinned ? '◆' : '◇',
         title: s.query,
         onClick: function () { setQuery(q === s.query ? '' : s.query, { now: true }); }
       }));
+      /* Open a space and what belongs with it is one tap away. */
+      if ((q === s.query || q === related) && Similar) {
+        chipsEl.appendChild(chip('related', {
+          on: q === related,
+          glyph: '≈',
+          title: 'saves near this space’s, not in it yet',
+          onClick: function () { setQuery(q === related ? s.query : related, { now: true }); }
+        }));
+      }
     });
 
     if (state.kinds.length > 1) {
@@ -1146,7 +1185,7 @@
     }).then(function () {
       if (pulled) return loadNoteState(true);
     }).then(function () {
-      if (pulled && Offline) Offline.warm(state.entries);
+      if (pulled && Offline) warmOffline();
       if (pulled) warmNotes();
     }).catch(function (err) {
       if (sync.busy || kind !== 'auto') sync.error = err;
@@ -2032,6 +2071,7 @@
     noteFiles: function () { return state.noteFiles; },
     hasVault: function () { return !!(state.signedIn && Vault && Vault.config().vault); },
     newNote: newNote,
+    warmOffline: warmOffline,
     dropDraft: dropDraft
   };
 

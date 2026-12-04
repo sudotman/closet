@@ -189,6 +189,17 @@
             return copy;
           }));
         }));
+      if (hasVault() && C().signedIn()) {
+        host.appendChild(button('text-btn', space.offline ? '● kept offline' : '○ keep offline',
+          space.offline ? 'stop keeping its articles on this device' : 'keep its articles readable with no connection, after each sync', function () {
+            saveSpaces(spaces.list.map(function (s, j) {
+              var copy = Object.assign({}, s);
+              if (j === i) copy.offline = !s.offline;
+              return copy;
+            }));
+            if (!space.offline) C().warmOffline();
+          }));
+      }
       host.appendChild(button('text-btn', 'forget space', 'forget ' + space.name, function () {
         saveSpaces(spaces.list.filter(function (_, j) { return j !== i; }));
       }));
@@ -235,6 +246,7 @@
     var leaving = detail.id && detail.id !== entry.id ? current() : null;
     detail.id = entry.id;
     detail.confirm = false;
+    if (Vault && !entry.__draft) markSeen(entry.id, 'opened');
     detail.opts = opts;
     if (leaving) dropIfEmpty(leaving);
     paintDetail();
@@ -605,6 +617,72 @@
     }).catch(function (err) { toast('the note is not saved: ' + (err.message || err), 'bad', 6000); });
   }
 
+  /* ![[save]] in a note: the save's own card. */
+  function embedTile(e) {
+    var t = Card.createTile(e, { showPrivate: C().signedIn() });
+    t.classList.add('md-embed__tile');
+    t.addEventListener('click', function (ev) { ev.preventDefault(); open(e); });
+    return t;
+  }
+
+  /* How a note names a save: by title when that is unique, else by id. */
+  function linkTo(entry) {
+    var t = Card.entryTitle(entry).replace(/[\[\]|#]/g, '').trim();
+    var same = t ? C().entries().filter(function (e) { return Card.entryTitle(e).toLowerCase() === t.toLowerCase(); }).length : 0;
+    return same === 1 ? '[[' + t + ']]' : '[[' + entry.id + (t ? '|' + t : '') + ']]';
+  }
+
+  function isNoteEntry(e) { return (e.type === 'text' || e.type === 'text_link') && !e.__deleted && !e.__draft; }
+
+  /* "use this in…": put a save into a note you are writing (as an
+     embedded card, at the end) or start a note with it. */
+  function useIn(entry) {
+    var box = el('div', 'd-use');
+    var input = el('input', 'd-field d-use__find');
+    input.type = 'search';
+    input.placeholder = 'add to a note…';
+    input.setAttribute('aria-label', 'add to a note');
+    var list = el('ul', 'd-use__list');
+    var fresh = button('text-btn', 'new note with it', 'start a note with this in it', function () {
+      if (C().newNote) C().newNote('![' + linkTo(entry) + ']\n\n');
+    });
+    box.append(input, list, fresh);
+
+    function paint() {
+      list.innerHTML = '';
+      var q = input.value.trim().toLowerCase();
+      var notes = C().entries().filter(function (e) {
+        return isNoteEntry(e) && e.id !== entry.id && (!q || Card.entryTitle(e).toLowerCase().indexOf(q) !== -1);
+      }).sort(function (a, b) { return String(b.updated || b.created).localeCompare(String(a.updated || a.created)); });
+      notes.slice(0, q ? 8 : 4).forEach(function (n) {
+        var li = el('li');
+        li.appendChild(button('text-btn', Card.entryTitle(n) || 'untitled note', 'add it at the end of this note', function () { addTo(n); }));
+        list.appendChild(li);
+      });
+      if (q && !notes.length) list.appendChild(el('li', 'd-use__none', 'no note called that'));
+    }
+
+    function addTo(n) {
+      var line = '![' + linkTo(entry) + ']';
+      var have = bodies.has(n.id) ? Promise.resolve(bodies.get(n.id))
+        : n.note ? Notes.read(n.note).then(function (t) { return t != null ? t : n.text || ''; })
+        : Promise.resolve(n.text || '');
+      have.then(function (body) {
+        if (body.indexOf(line) !== -1) { toast('already in ' + (Card.entryTitle(n) || 'that note')); return; }
+        return saveNote(n.id, String(body).replace(/\s+$/, '') + (body.trim() ? '\n\n' : '') + line + '\n').then(function () {
+          input.value = '';
+          paint();
+          toast('added to ' + (Card.entryTitle(n) || 'the note'), 'ok');
+          paintSide();
+        });
+      }).catch(function (err) { toast(err.message || String(err), 'bad'); });
+    }
+
+    input.addEventListener('input', paint);
+    paint();
+    return box;
+  }
+
   /* [[ in a text box offers what to link to. */
   function wikiAssist(area, pick) {
     var items = [];
@@ -724,6 +802,7 @@
       Notes.render(view, body, {
         resolve: C().resolver ? C().resolver() : null,
         open: function (e) { open(e); },
+        embed: embedTile,
         toggle: edit ? function (line) {
           body = Notes.toggleTask(body, line);
           area.value = body;
@@ -1138,6 +1217,7 @@
     }
     var back = Notes ? linkedFrom(entry) : null;
     if (back) side.appendChild(section('linked from', back));
+    if (Notes && edit && !isNote && !entry.__draft) side.appendChild(section('use this in', useIn(entry)));
 
     /* tags */
     var tags = el('div', 'd-tags');
@@ -1315,6 +1395,10 @@
       var ocr = el('p', 'd-ocr', d.ocr.length > 600 ? d.ocr.slice(0, 600) + '…' : d.ocr);
       side.appendChild(section('text in the picture', ocr));
     }
+    if (d.transcript && C().signedIn()) {
+      var said = el('p', 'd-ocr d-transcript', d.transcript.length > 1200 ? d.transcript.slice(0, 1200) + '…' : d.transcript);
+      side.appendChild(section('said in the video', said));
+    }
 
     /* actions */
     var acts = el('div', 'd-acts');
@@ -1396,92 +1480,228 @@
   })();
 
   /* ==============================================================
-     resurface: "seen" lives in this browser, not in git
+     resurface: three ways back in
+       today      a few for today: saved around this day in an earlier
+                  year, one from a tag you have been saving lately,
+                  one never opened, then the longest unseen
+       years ago  everything saved around this day in earlier years
+       triage     every save once, newest tags first: keep, someday
+                  (tagged `someday`) or drop. Imports bring in
+                  everything ever saved; this is the pass over them.
+     What was shown, opened and kept is Vault.seenState(): seen.json
+     in the vault, so every device agrees.
      ============================================================== */
 
-  var SEEN = 'closet.seen.v1';
   var OLD_DAYS = 14;
-  var rs = { queue: [], at: 0, confirm: false };
+  var DAY = 86400000;
+  var rs = { queue: [], at: 0, confirm: false, mode: 'today', state: null };
 
-  function seenMap() {
-    try { return JSON.parse(localStorage.getItem(SEEN) || '{}') || {}; } catch (e) { return {}; }
+  function seenNow() {
+    if (rs.state) return Promise.resolve(rs.state);
+    return Vault.seenState().then(function (st) {
+      /* Before seen.json, "seen" lived in this browser only. */
+      try {
+        var old = JSON.parse(localStorage.getItem('closet.seen.v1') || 'null');
+        if (old) {
+          Object.keys(old).forEach(function (id) { if (!(st.seen[id] >= old[id])) { st.seen[id] = old[id]; Vault.markSeen(id, 'seen'); } });
+          localStorage.removeItem('closet.seen.v1');
+        }
+      } catch (e) {}
+      rs.state = st;
+      return st;
+    });
   }
 
-  function markSeen(id) {
-    var m = seenMap();
-    m[id] = Date.now();
-    try { localStorage.setItem(SEEN, JSON.stringify(m)); } catch (e) {}
+  function markSeen(id, kind, value) {
+    if (rs.state) {
+      if (kind === 'triaged') rs.state.triaged[id] = value; else rs.state[kind][id] = Date.now();
+    }
+    Vault.markSeen(id, kind, value).catch(function () {});
   }
 
-  function resurface() {
-    var all = C().entries().slice();
-    var cutoff = Date.now() - OLD_DAYS * 86400000;
-    var old = all.filter(function (e) { return (Date.parse(e.created || '') || 0) < cutoff; });
+  function made(e) { return Date.parse(e.created || '') || 0; }
+  function shuffled(list) {
+    return list.map(function (e) { return { e: e, r: Math.random() }; })
+      .sort(function (a, b) { return a.r - b.r; }).map(function (k) { return k.e; });
+  }
+
+  /* Days between two dates' month-day, across the year boundary. */
+  function dayGap(a, b) {
+    var x = new Date(a), y = new Date(b);
+    y.setFullYear(x.getFullYear());
+    var d = Math.abs(x - y) / DAY;
+    return Math.min(d, 365 - d);
+  }
+
+  function yearsAgo(e, now) {
+    var t = made(e);
+    if (!t || now - t < 300 * DAY || dayGap(now, t) > 3) return 0;
+    return Math.max(1, Math.round((now - t) / (365.25 * DAY)));
+  }
+
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+
+  function todayQueue(all, st) {
+    var now = Date.now();
+    var last = function (e) { return Math.max(st.seen[e.id] || 0, st.opened[e.id] || 0); };
+    var byLeastSeen = function (a, b) { return last(a) - last(b); };
+    var old = all.filter(function (e) { return made(e) < now - OLD_DAYS * DAY; });
     if (old.length < 3) old = all;
-    if (!old.length) { toast('nothing to resurface yet'); return; }
+    var picked = [], used = new Set();
+    function take(e, why) { if (e && !used.has(e.id)) { used.add(e.id); picked.push({ e: e, why: why }); } }
 
-    var seen = seenMap();
-    /* Never seen first, in random order; then the longest unseen. */
-    var keyed = old.map(function (e) { return { e: e, s: seen[e.id] || 0, r: Math.random() }; });
-    keyed.sort(function (a, b) { return a.s - b.s || a.r - b.r; });
-    rs.queue = keyed.map(function (k) { return k.e; });
-    rs.at = 0;
-    $('resurface').hidden = false;
-    document.documentElement.classList.add('has-detail');
-    showResurfaced();
+    /* Around this day, in earlier years: the two least seen. */
+    shuffled(old.filter(function (e) { return yearsAgo(e, now); })).sort(byLeastSeen).slice(0, 2).forEach(function (e) {
+      take(e, plural(yearsAgo(e, now), 'year') + ' ago this week');
+    });
+
+    /* A tag you have been saving lately, from long before. */
+    var counts = {};
+    all.forEach(function (e) {
+      if (made(e) > now - 30 * DAY) (e.tags || []).forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
+    });
+    var hot = Object.keys(counts).filter(function (t) { return counts[t] >= 3; })
+      .sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 3);
+    hot.forEach(function (t) {
+      var from = shuffled(old.filter(function (e) {
+        return !used.has(e.id) && made(e) < now - 60 * DAY && (e.tags || []).indexOf(t) !== -1;
+      })).sort(byLeastSeen)[0];
+      if (from && picked.length < 4) take(from, '#' + t + ', which you have been saving lately');
+    });
+
+    /* Never opened, never shown. */
+    shuffled(old.filter(function (e) { return !used.has(e.id) && !st.opened[e.id] && !st.seen[e.id]; }))
+      .slice(0, 2).forEach(function (e) { take(e, 'never opened'); });
+
+    /* Then the longest unseen, never seen first. */
+    shuffled(old).sort(byLeastSeen).forEach(function (e) { take(e, ''); });
+    return picked;
+  }
+
+  function yearQueue(all) {
+    var now = Date.now();
+    return all.filter(function (e) { return yearsAgo(e, now); })
+      .sort(function (a, b) { return made(a) - made(b); })
+      .map(function (e) { return { e: e, why: plural(yearsAgo(e, now), 'year') + ' ago this week' }; });
+  }
+
+  /* Untriaged saves, the tags you used most recently first, each
+     tag's saves newest first. Untagged ones come last. */
+  function triageQueue(all, st) {
+    var lastUse = {};
+    all.forEach(function (e) {
+      (e.tags || []).forEach(function (t) { if (!(lastUse[t] >= made(e))) lastUse[t] = made(e); });
+    });
+    var lead = function (e) {
+      var best = null;
+      (e.tags || []).forEach(function (t) { if (t !== 'someday' && (!best || lastUse[t] > lastUse[best])) best = t; });
+      return best;
+    };
+    return all.filter(function (e) { return !st.triaged[e.id]; }).map(function (e) {
+      var t = lead(e);
+      return { e: e, t: t, k: t ? lastUse[t] : -1 };
+    }).sort(function (a, b) {
+      return b.k - a.k || (a.t || '').localeCompare(b.t || '') || made(b.e) - made(a.e);
+    }).map(function (x) { return { e: x.e, why: x.t ? '#' + x.t : 'no tags' }; });
+  }
+
+  function resurface(mode) {
+    if (typeof mode !== 'string') mode = rs.mode;
+    if (mode === 'triage' && !C().canEdit()) mode = 'today';
+    rs.mode = mode;
+    var all = C().entries().filter(function (e) { return !e.__deleted && !e.__draft; });
+    if (!all.length) { toast('nothing to resurface yet'); return; }
+    seenNow().then(function (st) {
+      rs.queue = mode === 'year' ? yearQueue(all) : mode === 'triage' ? triageQueue(all, st) : todayQueue(all, st);
+      rs.at = 0;
+      Array.prototype.forEach.call($('resurfaceModes').children, function (b) {
+        b.classList.toggle('is-on', b.getAttribute('data-mode') === mode);
+        if (b.getAttribute('data-mode') === 'triage') b.hidden = !C().canEdit();
+      });
+      $('resurface').hidden = false;
+      document.documentElement.classList.add('has-detail');
+      showResurfaced();
+    });
   }
 
   function showResurfaced() {
     rs.confirm = false;
     var stage = $('resurfaceStage');
     stage.innerHTML = '';
-    var entry = rs.queue[rs.at];
+    var item = rs.queue[rs.at];
+    var entry = item && item.e;
     var canEdit = C().canEdit();
+    var triage = rs.mode === 'triage';
     var del = $('resurfaceDelete');
     del.hidden = !canEdit;
-    del.textContent = 'delete';
+    del.textContent = triage ? 'drop' : 'delete';
     del.classList.remove('pill-btn--bad');
+    $('resurfaceLater').hidden = !triage;
 
     if (!entry) {
-      stage.appendChild(el('p', 'resurface__done', 'that’s everything for now'));
+      stage.appendChild(el('p', 'resurface__done', rs.mode === 'year' && !rs.queue.length
+        ? 'nothing saved around this day before' : 'that’s everything for now'));
       $('resurfaceWhen').textContent = 'come back another day';
       $('resurfaceCount').textContent = '';
       $('resurfaceActs').hidden = true;
       return;
     }
     $('resurfaceActs').hidden = false;
-    var seen = seenMap()[entry.id];
-    $('resurfaceCount').textContent = (rs.at + 1) + ' of ' + rs.queue.length;
-    $('resurfaceWhen').textContent = 'saved ' + (ago(entry.created) || 'at some point') +
-      ' · ' + (seen ? 'last seen ' + ago(new Date(seen).toISOString()) : 'not seen here before');
+    var st = rs.state;
+    var seen = Math.max(st.seen[entry.id] || 0, st.opened[entry.id] || 0);
+    $('resurfaceCount').textContent = triage
+      ? (rs.queue.length - rs.at) + ' left'
+      : (rs.at + 1) + ' of ' + rs.queue.length;
+    var when = $('resurfaceWhen');
+    when.textContent = '';
+    if (item.why) when.appendChild(el('span', 'resurface__why', item.why));
+    when.appendChild(document.createTextNode('saved ' + (ago(entry.created) || 'at some point') +
+      ' · ' + (seen ? 'last seen ' + ago(new Date(seen).toISOString()) : 'not seen before')));
 
     var tile = Card.createTile(entry, { showPrivate: C().signedIn() });
     tile.classList.add('resurface__tile');
     tile.addEventListener('click', openResurfaced);
     stage.appendChild(tile);
-    markSeen(entry.id);
+    markSeen(entry.id, 'seen');
+    $('resurfaceKeep').textContent = triage ? 'keep →' : 'next →';
     $('resurfaceKeep').focus({ preventScroll: true });
   }
 
-  function keepResurfaced() { rs.at++; showResurfaced(); }
+  function keepResurfaced() {
+    var item = rs.queue[rs.at];
+    if (item && rs.mode === 'triage') markSeen(item.e.id, 'triaged', 'keep');
+    rs.at++;
+    showResurfaced();
+  }
+
+  function laterResurfaced() {
+    var item = rs.queue[rs.at];
+    if (!item || rs.mode !== 'triage' || !C().canEdit()) return;
+    C().update(item.e, function (x) {
+      x.tags = (x.tags || []).filter(function (t) { return t !== 'someday'; }).concat('someday');
+    }).catch(function (err) { toast(err.message, 'bad'); });
+    markSeen(item.e.id, 'triaged', 'someday');
+    rs.at++;
+    showResurfaced();
+  }
 
   function openResurfaced() {
-    var entry = rs.queue[rs.at];
+    var item = rs.queue[rs.at];
     closeResurface();
-    if (entry) C().open(entry);
+    if (item) C().open(item.e);
   }
 
   function deleteResurfaced() {
-    var entry = rs.queue[rs.at];
-    if (!entry || !C().canEdit()) return;
+    var item = rs.queue[rs.at];
+    if (!item || !C().canEdit()) return;
     if (!rs.confirm) {
       rs.confirm = true;
       var b = $('resurfaceDelete');
-      b.textContent = 'really delete?';
+      b.textContent = rs.mode === 'triage' ? 'really drop?' : 'really delete?';
       b.classList.add('pill-btn--bad');
       return;
     }
-    C().remove(entry).then(function () {
+    C().remove(item.e).then(function () {
       rs.queue.splice(rs.at, 1);
       showResurfaced();
       toast('deleted', 'ok');
@@ -1494,7 +1714,12 @@
     if ($('detail').hidden) document.documentElement.classList.remove('has-detail');
   }
 
-  $('resurfaceBtn').addEventListener('click', resurface);
+  $('resurfaceModes').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-mode]');
+    if (b) resurface(b.getAttribute('data-mode'));
+  });
+  $('resurfaceLater').addEventListener('click', laterResurfaced);
+  $('resurfaceBtn').addEventListener('click', function () { resurface(); });
   $('resurfaceKeep').addEventListener('click', keepResurfaced);
   $('resurfaceDelete').addEventListener('click', deleteResurfaced);
   $('resurfaceClose').addEventListener('click', closeResurface);
@@ -1523,6 +1748,7 @@
         ev.preventDefault(); openResurfaced();
       }
       else if (k === 'Backspace' || k === 'Delete') { ev.preventDefault(); deleteResurfaced(); }
+      else if (k === 's' && rs.mode === 'triage') { ev.preventDefault(); laterResurfaced(); }
       ev.stopImmediatePropagation();
       return;
     }

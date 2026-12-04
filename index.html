@@ -269,6 +269,11 @@
     <div id="resurface" class="resurface" role="dialog" aria-modal="true" aria-label="resurface" hidden>
       <div class="resurface__top">
         <span class="resurface__title">resurface</span>
+        <div class="seg resurface__modes" id="resurfaceModes" role="group" aria-label="what comes back">
+          <button type="button" data-mode="today" title="a few for today">today</button>
+          <button type="button" data-mode="year" title="saved around this day, years ago">years ago</button>
+          <button type="button" data-mode="triage" title="go through everything once: keep, someday or drop">triage</button>
+        </div>
         <span class="resurface__count" id="resurfaceCount"></span>
         <button type="button" class="icon-btn" id="resurfaceClose" aria-label="close">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 L14.5 14.5 M14.5 5.5 L5.5 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
@@ -279,6 +284,7 @@
       <div class="resurface__acts" id="resurfaceActs">
         <button type="button" class="pill-btn" id="resurfaceDelete" title="delete it (⌫)">delete</button>
         <button type="button" class="pill-btn" id="resurfaceShow" title="open it (⏎)">open</button>
+        <button type="button" class="pill-btn" id="resurfaceLater" title="tag it someday, next (s)" hidden>someday</button>
         <button type="button" class="pill-btn pill-btn--primary" id="resurfaceKeep" title="keep it, next (→)">keep →</button>
       </div>
     </div>

@@ -4,7 +4,21 @@
     {
       "name": "closet",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "4000"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4000"
+      ],
+      "port": 4000
+    },
+    {
+      "name": "closet-py3",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4000"
+      ],
       "port": 4000
     }
   ]

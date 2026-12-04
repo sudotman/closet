@@ -1,9 +1,10 @@
 name: enrich
 
 # Runs tools/enrich against this repository's entries.json and commits
-# what it finds: kinds, titles, summaries, tags, palettes, OCR, webp
-# sizes, the search indexes. In a vault it also turns inbox/ files
-# into entries and gives note files written outside closet theirs.
+# what it finds: kinds, titles, summaries, tags, palettes, OCR, video
+# transcripts, webp sizes, the search indexes. In a vault it also turns
+# inbox/ files into entries and gives note files written outside closet
+# theirs.
 #
 # Image understanding (CLIP: photo / screenshot / meme / diagram, and
 # tag candidates) is opt-in: set the repository variable CLOSET_VISION
@@ -80,7 +81,7 @@ permissions:
 jobs:
   enrich:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # Pushes made with GITHUB_TOKEN do not trigger workflows, so this
     # cannot loop; the guard covers someone swapping in a PAT.
     if: github.actor != 'github-actions[bot]'
@@ -91,6 +92,8 @@ jobs:
       # bring summaries to entries enriched without it.
       CLOSET_AI: ${{ secrets.ANTHROPIC_API_KEY != '' && 'true' || 'false' }}
       CODE_REPO: ${{ inputs.code-repo || 'sudotman/closet' }}
+      # whisper.cpp for tools/enrich/transcribe.mjs; bump to rebuild.
+      WHISPER_CPP: v1.9.6
       # Everything that decides what enrichment writes. The code ref
       # matters for a vault, whose own tree holds no lib/ or tools/.
       ARCHIVE_KEY: |
@@ -236,6 +239,40 @@ jobs:
         working-directory: ${{ env.CODE }}/tools/enrich
         run: npm ci --no-audit --no-fund
 
+      # What saved videos say (tools/enrich/transcribe.mjs). Only when a
+      # video hasn't been heard yet: whisper.cpp is built once and cached
+      # with its models (~600 MB).
+      - name: Videos to transcribe
+        id: videos
+        if: steps.budget.outputs.skip != 'true' && steps.work.outputs.skip != 'true' && steps.processed.outputs.cache-hit != 'true'
+        run: echo "n=$(node "$CODE/tools/enrich/transcribe.mjs" --count)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: whisper
+        if: steps.videos.outputs.n != '' && steps.videos.outputs.n != '0'
+        with:
+          path: ~/.cache/closet-whisper
+          key: closet-whisper-v1-${{ runner.os }}-${{ env.WHISPER_CPP }}
+
+      - name: Build whisper.cpp
+        if: steps.videos.outputs.n != '' && steps.videos.outputs.n != '0' && steps.whisper.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          dir="$HOME/.cache/closet-whisper"; src="$RUNNER_TEMP/whisper.cpp"
+          mkdir -p "$dir"
+          git clone -q --depth 1 --branch "$WHISPER_CPP" https://github.com/ggml-org/whisper.cpp "$src"
+          # Not tuned to this runner's CPU: the cached binary must run on the next one.
+          cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF > /dev/null
+          cmake --build "$src/build" -j --config Release --target whisper-cli > /dev/null
+          cp "$src/build/bin/whisper-cli" "$dir/"
+          curl -sSfL -o "$dir/ggml-large-v3-turbo-q5_0.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+          curl -sSfL -o "$dir/ggml-silero-v5.1.2.bin" https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin
+
+      - name: ffmpeg
+        if: steps.videos.outputs.n != '' && steps.videos.outputs.n != '0'
+        run: command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+
       # Enrich, commit, push. If the branch moved meanwhile (a capture,
       # the console), start again from the new head rather than fail:
       # only stale entries are redone, so a retry is cheap.
@@ -250,6 +287,8 @@ jobs:
           git config user.name  'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           export CLOSET_DEFERRED_FILE="$RUNNER_TEMP/enrich-deferred"
+          export CLOSET_TRANSCRIBE_LEFT="$RUNNER_TEMP/transcribe-left"
+          export CLOSET_WHISPER_BIN="$HOME/.cache/closet-whisper/whisper-cli"
           mark_processed() {
             if [ "$EVENT" = workflow_dispatch ]; then return; fi
             # Unreachable links keep their old version for a retry: an
@@ -258,13 +297,21 @@ jobs:
               echo "some links were unreachable; leaving these inputs open for a retry"
               return
             fi
+            if [ "$(cat "$CLOSET_TRANSCRIBE_LEFT" 2>/dev/null || echo 0)" != 0 ]; then
+              echo "some videos are still to transcribe; leaving these inputs open"
+              return
+            fi
             mkdir -p .cache
             key=$(eval "$ARCHIVE_KEY")
             printf '%s\n' "$key" > .cache/enrich-done
             echo "key=$key" >> "$GITHUB_OUTPUT"
           }
           for attempt in 1 2 3; do
-            rm -f "$CLOSET_DEFERRED_FILE"
+            rm -f "$CLOSET_DEFERRED_FILE" "$CLOSET_TRANSCRIBE_LEFT"
+            # First, so a new video's summary can use what it says.
+            if [ -x "$CLOSET_WHISPER_BIN" ]; then
+              node "$CODE/tools/enrich/transcribe.mjs" --budget 600 || echo "transcription failed; going on"
+            fi
             node "$CODE/tools/enrich/index.mjs" $ALL
             # Only what exists: a new vault has no uploads/ yet, and
             # git add fails on a pathspec that matches nothing.
