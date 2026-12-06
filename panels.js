@@ -192,6 +192,52 @@
     return spaces.list.filter(function (s) { return isList(s) && Schema.listIndex(s.ids, entry) !== -1; });
   }
 
+  /* Lists worth offering for `entries`, best first: the ones whose
+     members share tags, a site or a kind with them, then the newest,
+     so there is always something to tap instead of a name to type.
+     Lists already holding every one of them are left out. */
+  function suggestLists(entries, max) {
+    max = max || 4;
+    entries = (entries || []).filter(Boolean);
+    var lists = spaces.list.filter(isList);
+    if (!entries.length || !lists.length) return [];
+    function feats(e) {
+      var f = {};
+      var d = e.derived || {};
+      (d.autoTags || []).forEach(function (t) { f['t:' + t] = 1; });
+      (e.tags || []).forEach(function (t) { f['t:' + t] = 2; });
+      if (d.site) f['s:' + d.site] = 1.5;
+      f['k:' + Schema.kindOf(e)] = 0.5;
+      return f;
+    }
+    var want = {};
+    entries.forEach(function (e) {
+      var f = feats(e);
+      Object.keys(f).forEach(function (k) { want[k] = Math.max(want[k] || 0, f[k]); });
+    });
+    var byKey = new Map();
+    C().entries().forEach(function (e) {
+      if (e.__deleted) return;
+      byKey.set(e.id, e);
+      if (e.group && !byKey.has('group:' + e.group)) byKey.set('group:' + e.group, e);
+    });
+    var scored = [];
+    lists.forEach(function (s, i) {
+      var holdsAll = entries.every(function (e) { return Schema.listIndex(s.ids, e) !== -1; });
+      if (holdsAll) return;
+      /* The newest forty say what a list is about now. */
+      var members = s.ids.slice(-40).map(function (id) { return byKey.get(id); }).filter(Boolean);
+      var sum = 0;
+      members.forEach(function (m) {
+        var f = feats(m);
+        Object.keys(f).forEach(function (k) { if (want[k]) sum += Math.min(want[k], f[k]); });
+      });
+      scored.push({ name: s.name, score: members.length ? sum / Math.sqrt(members.length) : 0, at: i });
+    });
+    scored.sort(function (a, b) { return b.score - a.score || b.at - a.at; });
+    return scored.slice(0, max).map(function (x) { return x.name; });
+  }
+
   /* Add to, take out of, or move within a list; made if new. */
   function stepList(name, step) {
     return Vault.stepList(name, step).then(function (list) {
@@ -634,7 +680,9 @@
       return;
     }
 
-    if ((rt === 'text' || rt === 'text_link') && Notes) {
+    /* A quote kept as a note file is read from the file: the entry
+       holds only its opening. */
+    if ((rt === 'text' || rt === 'text_link' || (rt === 'quote' && entry.note)) && Notes) {
       stage.appendChild(noteStage(entry, rt));
       return;
     }
@@ -922,7 +970,7 @@
     var edit = C().canEdit();
     var opts = detail.opts || {};
     var d = entry.derived || {};
-    var sheet = el('div', 'd-sheet d-note');
+    var sheet = el('div', 'd-sheet d-note' + (rt === 'quote' ? ' d-sheet--quote' : ''));
 
     var bar = el('div', 'd-note__bar');
     var seg = el('div', 'seg d-note__seg');
@@ -1733,10 +1781,14 @@
     if (entry.kind) sel.classList.add('is-yours');
     sel.addEventListener('change', function () {
       var v = sel.value;
+      /* The kind can change the card (a note becomes a quote), so the
+         stage is drawn again, not only the side. */
       change(function (e) {
         if (v === guess) delete e.kind;
         else e.kind = v;
-      }).then(function () { C().refresh(); });
+      }, { quiet: true }).then(function () {
+        if (current()) paintDetail();
+      });
     });
     return sel;
   }
@@ -1857,8 +1909,18 @@
       chipEl.appendChild(x);
       box.appendChild(chipEl);
     });
+    suggestLists([entry]).forEach(function (name) {
+      var chipEl = el('span', 'd-tag d-tag--sugg');
+      chipEl.appendChild(button('d-tag__name', '+ ' + name, 'add it to ' + name, function () {
+        stepList(name, { op: 'add', id: id }).then(function () {
+          toast('added to ' + name, 'ok', 1800);
+          paintSide();
+        });
+      }));
+      box.appendChild(chipEl);
+    });
     var input = el('input', 'd-tag-input');
-    input.placeholder = 'add to a list';
+    input.placeholder = spaces.list.some(isList) ? 'or a new list' : 'add to a list';
     input.setAttribute('list', 'dListList');
     input.autocomplete = 'off';
     input.enterKeyHint = 'done';
@@ -2285,6 +2347,7 @@
     pinnedSpace: pinnedSpace,
     spaces: shownSpaces,
     lists: function () { return spaces.list.filter(isList); },
+    suggestLists: suggestLists,
     reloadSpaces: loadSpaces,
     stepList: stepList,
     listId: listId,

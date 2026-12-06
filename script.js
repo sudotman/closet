@@ -228,7 +228,7 @@
      order you want, or moved with alt + arrows.
      ============================================================== */
 
-  var sel = { ids: new Set(), bar: null, input: null, count: null, confirm: false };
+  var sel = { ids: new Set(), bar: null, input: null, sugg: null, count: null, confirm: false };
 
   function chosen() {
     var out = [];
@@ -260,6 +260,27 @@
     sel.count.textContent = n === 1 ? '1 chosen' : n.toLocaleString() + ' chosen';
     sel.confirm = false;
     sel.bar.querySelector('[data-act="delete"]').textContent = 'delete';
+    paintListSuggestions();
+  }
+
+  /* Lists the chosen ones might go in, one tap each. */
+  function paintListSuggestions() {
+    if (!sel.sugg) return;
+    sel.sugg.innerHTML = '';
+    var P = Panels();
+    var names = sel.ids.size && canEdit() && P && P.suggestLists ? P.suggestLists(chosenTiles(), 3) : [];
+    sel.sugg.hidden = !names.length;
+    names.forEach(function (name) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'selbar__btn selbar__btn--list';
+      b.textContent = '+ ' + name;
+      b.title = 'put them in ' + name;
+      b.addEventListener('click', function () {
+        ACTS.list(b, name).catch(function (err) { notify(err.message, 'bad'); });
+      });
+      sel.sugg.appendChild(b);
+    });
   }
 
   function toggleChosen(entry) {
@@ -314,15 +335,16 @@
         e.tags = e.tags.filter(function (t) { return drop.indexOf(t) === -1; });
       }).then(function () { sel.input.value = ''; notify('took off ' + drop.join(', '), 'ok'); });
     },
-    list: function () {
-      var name = sel.input.value.trim();
+    list: function (b, picked) {
+      var name = picked || sel.input.value.trim();
       var P = Panels();
       if (!name) { sel.input.focus(); return notify('type a list name: a new one is made', 'bad'); }
       var tiles = chosenTiles();
       return tiles.reduce(function (chain, e) {
         return chain.then(function () { return P.stepList(name, { op: 'add', id: P.listId(e) }); });
       }, Promise.resolve()).then(function () {
-        sel.input.value = '';
+        if (!picked) sel.input.value = '';
+        paintListSuggestions();
         notify(tiles.length + ' into ' + name, 'ok', 3000, { label: 'open', fn: function () { setQuery(Panels().listQuery(name), { now: true }); } });
       });
     },
@@ -399,6 +421,10 @@
       if (ev.key === 'Escape') { ev.preventDefault(); sel.input.blur(); }
     });
     bar.appendChild(sel.input);
+    sel.sugg = document.createElement('span');
+    sel.sugg.className = 'selbar__sugg';
+    sel.sugg.hidden = true;
+    bar.appendChild(sel.sugg);
     [['tag', 'tag', 'add these tags to every one'],
      ['untag', 'untag', 'take these tags off every one'],
      ['list', 'to list', 'put them in this list, in the order shown (a new name makes a list)'],

@@ -385,7 +385,31 @@
     return 'link';
   }
 
+  /* ---------------- text ---------------- */
+
+  /* Whether pasted words read as a quote: they open with a quotation
+     mark and end with who said it (\u201c\u2026\u201d \u2014 Brian Eno), or are
+     wrapped whole in quotation marks. Long passages count; a note
+     that only starts with a quoted word does not. Invisible
+     direction marks (copied off some sites) are ignored. */
+  var OPEN_Q = /^["\u201c\u201e\u00ab\u2018'\u300c]/;
+  var CLOSE_Q = /["\u201d\u00bb\u2019'\u300d]$/;
+  var BY = /(?:^|\n|["\u201d\u00bb\u2019'\u300d.!?\u2026]\s*)[-\u2013\u2014\u2015~]{1,2}\s*([^\n\-\u2013\u2014\u2015~"\u201c\u201d]{2,80})$/;
+
+  function looksLikeQuote(text) {
+    var t = String(text || '').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
+    if (t.length < 12 || t.length > 6000 || !OPEN_Q.test(t)) return false;
+    var by = t.match(BY);
+    if (by) {
+      var who = by[1].trim();
+      return who.split(/\s+/).length <= 8 && !/[.!?]$/.test(who) && !/https?:/i.test(who);
+    }
+    /* No attribution: the whole thing in one pair of marks. */
+    return CLOSE_Q.test(t) && !/["\u201c\u201d]/.test(t.slice(1, -1).replace(/\n/g, ' ')) && t.indexOf('\n\n') === -1;
+  }
+
   var api = {
+    looksLikeQuote: looksLikeQuote,
     fromImage: fromImage,
     fromUrl: fromUrl,
     guessKind: guessKind,

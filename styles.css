@@ -818,7 +818,8 @@ html.has-sheet .fab svg { transform: rotate(45deg); }
   resize: none;
   outline: none;
 }
-.d-sheet--quote .d-sheet__text {
+.d-sheet--quote .d-sheet__text,
+.d-sheet--quote .d-note__view {
   font-family: var(--font-serif);
   font-size: 25px;
   line-height: 1.45;
@@ -1322,7 +1323,8 @@ textarea.d-title:focus { background: var(--well); }
   .d-video { width: 100%; border-radius: 12px; }
   .d-sheet { width: 100%; min-height: 0; padding: 22px 20px; border-radius: 16px; }
   .d-sheet__text { min-height: 30vh; font-size: 16px; }
-  .d-sheet--quote .d-sheet__text { font-size: 21px; }
+  .d-sheet--quote .d-sheet__text,
+  .d-sheet--quote .d-note__view { font-size: 21px; }
   .d-page { width: 100%; }
   .d-page__title { font-size: 28px; }
   .d-pdf { height: 70vh; }
@@ -1543,6 +1545,9 @@ h4.md-h { font-size: 1.02em; }
 }
 .selbar__btn:hover { background: var(--well-hi); color: var(--fg); }
 .selbar__btn--bad { color: var(--bad); }
+.selbar__sugg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.selbar__sugg[hidden] { display: none; }
+.selbar__btn--list { border: 1px dashed var(--line-hi); color: var(--fg-2); max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .selbar__btn--bad:hover { color: var(--bad); }
 html.is-selecting .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 @keyframes selbar-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
