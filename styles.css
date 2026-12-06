@@ -1082,6 +1082,7 @@ textarea.d-title:focus { background: var(--well); }
   line-height: 1;
 }
 .d-tag__x:hover { color: var(--bad); }
+.d-tag[hidden] { display: none; }
 .d-tag--sugg { background: transparent; border: 1px dashed var(--line-hi); }
 .d-tag--sugg .d-tag__name { color: var(--fg-2); }
 .d-tag--sugg .d-tag__name:hover { color: var(--accent); }

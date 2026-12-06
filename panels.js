@@ -192,22 +192,28 @@
     return spaces.list.filter(function (s) { return isList(s) && Schema.listIndex(s.ids, entry) !== -1; });
   }
 
-  /* Lists worth offering for `entries`, best first: the ones whose
-     members share tags, a site or a kind with them, then the newest,
-     so there is always something to tap instead of a name to type.
-     Lists already holding every one of them are left out. */
+  /* A space that is one tag (tag:humor): putting something in it
+     means tagging it. The tag, or ''. */
+  function spaceTag(s) {
+    var m = s && !isList(s) && String(s.query || '').trim().match(/^tag:(?:"([^"]+)"|(\S+))$/i);
+    return m ? (m[1] || m[2]).toLowerCase() : '';
+  }
+
+  /* Where `entries` could go, best first: your lists, and the spaces
+     that are one tag. Ranked by how much their members share tags, a
+     site or a kind with them, then the newest, so there is something
+     to tap instead of a name to type. Ones already holding every
+     entry are left out. Each is { name, tag } (tag only for a tag
+     space). */
   function suggestLists(entries, max) {
-    max = max || 4;
     entries = (entries || []).filter(Boolean);
-    var lists = spaces.list.filter(isList);
-    if (!entries.length || !lists.length) return [];
+    if (!entries.length) return [];
     function feats(e) {
       var f = {};
       var d = e.derived || {};
       (d.autoTags || []).forEach(function (t) { f['t:' + t] = 1; });
       (e.tags || []).forEach(function (t) { f['t:' + t] = 2; });
-      if (d.site) f['s:' + d.site] = 1.5;
-      f['k:' + Schema.kindOf(e)] = 0.5;
+      if (d.site) f['s:' + d.site] = 1;
       return f;
     }
     var want = {};
@@ -215,33 +221,52 @@
       var f = feats(e);
       Object.keys(f).forEach(function (k) { want[k] = Math.max(want[k] || 0, f[k]); });
     });
+    var all = C().entries().filter(function (e) { return !e.__deleted; });
     var byKey = new Map();
-    C().entries().forEach(function (e) {
-      if (e.__deleted) return;
+    all.forEach(function (e) {
       byKey.set(e.id, e);
       if (e.group && !byKey.has('group:' + e.group)) byKey.set('group:' + e.group, e);
     });
     var scored = [];
-    lists.forEach(function (s, i) {
-      var holdsAll = entries.every(function (e) { return Schema.listIndex(s.ids, e) !== -1; });
-      if (holdsAll) return;
-      /* The newest forty say what a list is about now. */
-      var members = s.ids.slice(-40).map(function (id) { return byKey.get(id); }).filter(Boolean);
+    spaces.list.forEach(function (s, i) {
+      var tag = spaceTag(s);
+      var members;
+      if (isList(s)) {
+        if (entries.every(function (e) { return Schema.listIndex(s.ids, e) !== -1; })) return;
+        /* The newest forty say what it is about now. */
+        members = s.ids.slice(-40).map(function (id) { return byKey.get(id); }).filter(Boolean);
+      } else if (tag) {
+        if (entries.every(function (e) { return (e.tags || []).indexOf(tag) !== -1; })) return;
+        members = all.filter(function (e) { return (e.tags || []).indexOf(tag) !== -1; }).slice(-40);
+      } else return;
       var sum = 0;
       members.forEach(function (m) {
         var f = feats(m);
         Object.keys(f).forEach(function (k) { if (want[k]) sum += Math.min(want[k], f[k]); });
       });
-      scored.push({ name: s.name, score: members.length ? sum / Math.sqrt(members.length) : 0, at: i });
+      var score = members.length ? sum / Math.sqrt(members.length) : 0;
+      /* CI already thinks it is about this space's tag. */
+      if (tag && want['t:' + tag]) score += 10;
+      scored.push({ name: s.name, tag: tag, score: score, at: i });
     });
-    scored.sort(function (a, b) { return b.score - a.score || b.at - a.at; });
-    return scored.slice(0, max).map(function (x) { return x.name; });
+    /* Ties keep the order you gave your spaces. */
+    scored.sort(function (a, b) { return b.score - a.score || a.at - b.at; });
+    return scored.slice(0, max || scored.length).map(function (x) { return x.tag ? { name: x.name, tag: x.tag } : { name: x.name }; });
   }
 
   /* Add to, take out of, or move within a list; made if new. */
   function stepList(name, step) {
     return Vault.stepList(name, step).then(function (list) {
       spaces.list = list;
+      /* Taking the last thing out of a list ends it: an empty list
+         is only ever a leftover. */
+      var emptied = step.op === 'remove' && list.filter(function (s) { return s.name === name && isList(s) && !s.ids.length; })[0];
+      if (emptied) {
+        return saveSpaces(list.filter(function (s) { return s !== emptied; })).then(function () {
+          C().refresh();
+          return spaces.list;
+        });
+      }
       C().repaintChips();
       C().refresh();
       return list;
@@ -1909,32 +1934,57 @@
       chipEl.appendChild(x);
       box.appendChild(chipEl);
     });
-    suggestLists([entry]).forEach(function (name) {
+    /* Into a tag space: tag it, the whole group, as tags go. */
+    function putIn(s) {
+      if (s.tag) {
+        return changeGroup(function (e) {
+          if (e.tags.indexOf(s.tag) === -1) e.tags.push(s.tag);
+          if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (t) { return t !== s.tag; });
+        }).then(function () { toast('added to ' + s.name + ' (tagged ' + s.tag + ')', 'ok', 1800); });
+      }
+      return stepList(s.name, { op: 'add', id: id }).then(function () {
+        toast('added to ' + s.name, 'ok', 1800);
+        paintSide();
+      });
+    }
+    /* The likeliest four, and the rest a tap away. */
+    var rest = [];
+    suggestLists([entry]).forEach(function (s, i) {
       var chipEl = el('span', 'd-tag d-tag--sugg');
-      chipEl.appendChild(button('d-tag__name', '+ ' + name, 'add it to ' + name, function () {
-        stepList(name, { op: 'add', id: id }).then(function () {
-          toast('added to ' + name, 'ok', 1800);
-          paintSide();
-        });
+      chipEl.appendChild(button('d-tag__name', '+ ' + s.name, s.tag ? 'tag it ' + s.tag + ', so it is in ' + s.name : 'add it to ' + s.name, function () {
+        putIn(s);
       }));
+      if (i >= 4) { chipEl.hidden = true; rest.push(chipEl); }
       box.appendChild(chipEl);
     });
+    if (rest.length) {
+      var more = button('text-btn', 'all ' + (rest.length + 4), 'every space and list it could go in', function () {
+        rest.forEach(function (c) { c.hidden = false; });
+        more.remove();
+      });
+      box.appendChild(more);
+    }
     var input = el('input', 'd-tag-input');
-    input.placeholder = spaces.list.some(isList) ? 'or a new list' : 'add to a list';
+    input.placeholder = 'add to a space or list';
     input.setAttribute('list', 'dListList');
     input.autocomplete = 'off';
     input.enterKeyHint = 'done';
     var dl = el('datalist');
     dl.id = 'dListList';
     var holding = listsHolding(entry).map(function (s) { return s.name; });
-    spaces.list.filter(isList).forEach(function (s) {
-      if (holding.indexOf(s.name) === -1) { var o = el('option'); o.value = s.name; dl.appendChild(o); }
+    spaces.list.forEach(function (s) {
+      var tag = spaceTag(s);
+      if (isList(s) ? holding.indexOf(s.name) !== -1 : !tag || (entry.tags || []).indexOf(tag) !== -1) return;
+      var o = el('option');
+      o.value = s.name;
+      dl.appendChild(o);
     });
     var commit = function () {
       var name = input.value.trim();
       input.value = '';
       if (!name) return;
       var same = spaces.list.filter(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })[0];
+      if (same && spaceTag(same)) { putIn({ name: same.name, tag: spaceTag(same) }); return; }
       if (same && !isList(same)) { toast('“' + same.name + '” is a search, not a list', 'bad'); return; }
       stepList(same ? same.name : name, { op: 'add', id: id }).then(function () {
         toast(same ? 'added to ' + same.name : 'made the list “' + name + '”', 'ok', 1800);

@@ -270,14 +270,14 @@
     var P = Panels();
     var names = sel.ids.size && canEdit() && P && P.suggestLists ? P.suggestLists(chosenTiles(), 3) : [];
     sel.sugg.hidden = !names.length;
-    names.forEach(function (name) {
+    names.forEach(function (s) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'selbar__btn selbar__btn--list';
-      b.textContent = '+ ' + name;
-      b.title = 'put them in ' + name;
+      b.textContent = '+ ' + s.name;
+      b.title = s.tag ? 'tag them ' + s.tag + ', so they are in ' + s.name : 'put them in ' + s.name;
       b.addEventListener('click', function () {
-        ACTS.list(b, name).catch(function (err) { notify(err.message, 'bad'); });
+        ACTS.list(b, s).catch(function (err) { notify(err.message, 'bad'); });
       });
       sel.sugg.appendChild(b);
     });
@@ -336,9 +336,19 @@
       }).then(function () { sel.input.value = ''; notify('took off ' + drop.join(', '), 'ok'); });
     },
     list: function (b, picked) {
-      var name = picked || sel.input.value.trim();
+      var name = picked ? picked.name : sel.input.value.trim();
       var P = Panels();
       if (!name) { sel.input.focus(); return notify('type a list name: a new one is made', 'bad'); }
+      /* A space that is one tag: tag them. */
+      if (picked && picked.tag) {
+        return updateMany(chosen(), function (e) {
+          if (e.tags.indexOf(picked.tag) === -1) e.tags.push(picked.tag);
+          if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== picked.tag; });
+        }).then(function () {
+          paintListSuggestions();
+          notify('into ' + name + ' (tagged ' + picked.tag + ')', 'ok');
+        });
+      }
       var tiles = chosenTiles();
       return tiles.reduce(function (chain, e) {
         return chain.then(function () { return P.stepList(name, { op: 'add', id: P.listId(e) }); });
