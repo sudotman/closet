@@ -73,7 +73,7 @@ order:
 4. ~~Connections.~~ Built: **use this in** (a save into a note, as an
    embed), `![[…]]` embeds in notes, and a save into a *list* (spaces
    that hold ids, below).
-5. ~~Triage.~~ Built: Resurface's *triage* mode (keep, someday, drop).
+5. ~~Triage.~~ Built: Resurface's *triage* mode (keep, someday, drop), with a tray of words and piles on the number row and the one under it, swipes on a phone, and ← to take any verdict back.
 
 ---
 

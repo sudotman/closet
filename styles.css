@@ -1168,10 +1168,28 @@ textarea.d-title:focus { background: var(--well); }
   inset: 0;
   z-index: 45;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
-  padding: calc(16px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
+  padding: calc(16px + env(safe-area-inset-top)) 20px calc(18px + env(safe-area-inset-bottom));
   background: var(--bg);
   animation: fade-in var(--t-med) var(--ease) both;
+}
+/* how far through: a hairline along the top */
+.resurface__progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--line-lo);
+  pointer-events: none;
+}
+.resurface__progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--t-slow) var(--ease);
 }
 .resurface__top { display: flex; align-items: center; gap: 12px; }
 .resurface__title {
@@ -1179,7 +1197,7 @@ textarea.d-title:focus { background: var(--well); }
   font-size: 22px;
   font-style: italic;
 }
-.resurface__count { flex: 1; font-size: 13px; color: var(--fg-3); text-align: right; }
+.resurface__count { flex: 1; font-size: 13px; color: var(--fg-3); text-align: right; font-variant-numeric: tabular-nums; }
 .resurface__modes { flex: 0 1 auto; }
 .resurface__modes button { flex: 0 0 auto; height: 28px; font-size: 13px; }
 .resurface__why { display: block; margin-bottom: 4px; color: var(--fg-2); }
@@ -1193,20 +1211,229 @@ textarea.d-title:focus { background: var(--well); }
   place-items: center;
   min-height: 0;
   padding: 24px 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
-.resurface__tile { width: min(460px, 100%); }
+/* the card on show and the one leaving share one place */
+.resurface__stage > * { grid-area: 1 / 1; }
+.resurface__tile { width: 100%; }
 .resurface__tile .tile__note,
 .resurface__tile .tile__quote { max-height: 52vh; }
-.resurface__done {
-  text-align: center;
+.resurface.is-triage .resurface__tile .tile__note,
+.resurface.is-triage .resurface__tile .tile__quote { max-height: 40vh; }
+/* triage has the tray to fit too: a tall picture is cropped, and
+   ⏎ shows all of it */
+.resurface.is-triage .resurface__tile .tile__frame {
+  max-height: max(200px, calc(100dvh - 440px));
+  overflow: hidden;
+}
+.resurface__done { text-align: center; animation: fade-in var(--t-slow) var(--ease) both; }
+.resurface__done-line {
+  margin: 0;
   font-family: var(--font-serif);
   font-size: 26px;
   font-style: italic;
   color: var(--fg-2);
 }
+.resurface__tally { margin: 10px 0 0; font-size: 13.5px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .resurface__when { margin: 0 0 14px; text-align: center; font-size: 13px; color: var(--fg-3); }
-.resurface__acts { display: flex; justify-content: center; gap: 8px; }
+.resurface__acts { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.resurface__back { margin-right: 4px; color: var(--fg-3); }
+.resurface__back:hover { color: var(--fg); }
+
+/* ---- the card: in triage, the rest of the pile sits under it ---- */
+.rs-card {
+  position: relative;
+  z-index: 1;
+  width: min(460px, 100%);
+  isolation: isolate;
+  touch-action: pan-y;
+  animation: rs-in var(--t-med) var(--ease) backwards;
+}
+.rs-card.is-coming { animation: rs-come var(--t-med) var(--ease) backwards; }
+.rs-card.is-returning { animation: rs-return var(--t-med) var(--ease) backwards; }
+.rs-card.is-deck::before,
+.rs-card.is-deck::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tile);
+  background: var(--tile);
+  transform-origin: bottom center;
+}
+.rs-card.is-deck::before { transform: translateY(9px) scale(0.955); opacity: 0.7; }
+.rs-card.is-deck::after  { transform: translateY(18px) scale(0.91); opacity: 0.35; }
+.rs-card__face { position: relative; }
+.rs-card.is-dragging { cursor: grabbing; }
+.rs-card:not(.is-dragging) .rs-card__face { transition: transform var(--t-med) var(--ease); }
+.rs-card.is-leaving { z-index: 2; pointer-events: none; }
+.rs-card.is-leaving::before,
+.rs-card.is-leaving::after { display: none; }
+.rs-card.is-keep    { animation: rs-keep 320ms var(--ease) both; }
+.rs-card.is-drop    { animation: rs-drop 320ms var(--ease) both; }
+.rs-card.is-someday { animation: rs-someday 320ms var(--ease) both; }
+.rs-card.is-back    { animation: rs-back 240ms var(--ease) both; }
+
+/* a word on the card while it goes: keep, or drop */
+.rs-card__stamp {
+  position: absolute;
+  top: 16px;
+  z-index: 3;
+  padding: 3px 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 8px;
+  background: var(--bg);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none;
+}
+.rs-card__stamp--keep { left: 16px; color: var(--accent); transform: rotate(-8deg); opacity: var(--keep, 0); }
+.rs-card__stamp--drop { right: 16px; color: var(--bad); transform: rotate(8deg); opacity: var(--drop, 0); }
+.rs-card.is-keep .rs-card__stamp--keep,
+.rs-card.is-drop .rs-card__stamp--drop { opacity: 1; }
+
+@keyframes rs-in     { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes rs-come   { from { opacity: 0.4; transform: translateY(14px) scale(0.955); } to { opacity: 1; transform: none; } }
+@keyframes rs-return { from { opacity: 0; transform: translateX(-60px) rotate(-3deg); } to { opacity: 1; transform: none; } }
+/* from wherever a drag left it */
+@keyframes rs-keep {
+  to { opacity: 0; transform: translateX(min(70vw, 520px)) rotate(10deg); }
+}
+@keyframes rs-drop {
+  to { opacity: 0; transform: translateX(max(-70vw, -520px)) rotate(-10deg); }
+}
+@keyframes rs-someday { to { opacity: 0; transform: translateY(40px) scale(0.9); } }
+@keyframes rs-back    { to { opacity: 0; transform: translateX(60px); } }
+
+/* ---- triage's tray: words on the number row, piles under ---- */
+.tri {
+  display: grid;
+  gap: 6px;
+  width: min(720px, 100%);
+  margin: 0 auto 14px;
+}
+.tri[hidden] { display: none; }
+.tri__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.tri__lead {
+  margin-right: 4px;
+  font-family: var(--font-mono);
+  font-size: var(--label-size);
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+.tri__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px 0 5px;
+  border: 1px dashed var(--line-hi);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--fg-2);
+  font-size: 13px;
+  white-space: nowrap;
+  transition:
+    background var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+.tri__chip:not(:has(.tri__key)) { padding-left: 12px; }
+.tri__chip:hover { color: var(--fg); border-color: var(--fg-3); }
+.tri__chip:active { transform: scale(0.96); }
+.tri__chip.is-on {
+  border: 1px solid transparent;
+  background: var(--fg);
+  color: var(--bg);
+  animation: tri-on var(--t-med) var(--ease);
+}
+.tri__chip--pile { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.tri__chip--pile.is-on { background: var(--accent-fill); color: var(--accent-ink); }
+.tri__chip--new { border-style: solid; border-color: transparent; background: var(--well); color: var(--fg-3); }
+.tri__chip--new:hover { background: var(--well-hi); border-color: transparent; }
+.tri__key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--well);
+  color: var(--fg-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+}
+.tri__chip.is-on .tri__key { background: rgba(127, 127, 127, 0.22); color: inherit; opacity: 0.75; }
+@keyframes tri-on { 50% { transform: scale(1.06); } }
+.tri__field { display: inline-flex; }
+.tri__input {
+  width: 180px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-pill);
+  background: var(--well);
+  color: var(--fg);
+  font-size: 13px;
+  outline: none;
+}
+.tri__input::placeholder { color: var(--fg-3); }
+.tri__trail {
+  min-height: 18px;
+  margin: 10px auto 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--fg-3);
+}
+.tri__trail.is-new { animation: fade-in var(--t-med) var(--ease) both; }
+.resurface:not(.is-triage) .tri__trail { display: none; }
+
+/* a phone: rows scroll sideways so the card keeps the room */
+@media (max-width: 560px) {
+  .resurface { padding-left: 14px; padding-right: 14px; }
+  .resurface__stage { padding: 14px 0; }
+  .resurface__when { margin-bottom: 10px; }
+  .tri__row {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    margin: 0 -14px;
+    padding: 2px 14px;
+    scrollbar-width: none;
+  }
+  .tri__row::-webkit-scrollbar { display: none; }
+  .tri__chip { flex: none; height: 34px; }
+  .resurface__acts { flex-wrap: wrap; }
+}
+@media (pointer: coarse) {
+  .tri__key { display: none; }
+  .tri__chip { padding-left: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rs-card, .rs-card.is-coming, .rs-card.is-returning, .tri__chip.is-on { animation: none; }
+  .rs-card.is-leaving { display: none; }
+  .resurface__progress span { transition: none; }
+}
 
 /* ==================================================================
    toast

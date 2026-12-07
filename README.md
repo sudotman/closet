@@ -510,18 +510,31 @@ or *just the word* (the space goes and the word keeps its chip).
 ## Come back to it
 
 - **Resurface** (bottom left, or <kbd>r</kbd>) shows old things one at a
-  time. Go on with <kbd>→</kbd>, open one with <kbd>⏎</kbd>, or delete it
-  with <kbd>⌫</kbd>. Opening one is a peek: close it and you're back where
+  time. Go on with <kbd>→</kbd>, back with <kbd>←</kbd>, open one with
+  <kbd>⏎</kbd>, or delete it with <kbd>⌫</kbd>. Opening one is a peek: close it and you're back where
   you were in Resurface. It has three modes:
   - **today**: a few picked for today. Things you saved around this day
     in an earlier year, an old save from a tag you've been saving lately,
     and something you've never opened, then whatever you've seen least
     recently. Each says why it came up.
   - **years ago**: everything saved around this day in earlier years.
-  - **triage** (signed in): every save once, the tags you used most
-    recently first. **keep** (<kbd>→</kbd>), **someday** (<kbd>s</kbd>,
-    tags it `someday`) or **drop** (<kbd>⌫</kbd>). It's for going through
-    a big import once, so what's left is worth keeping.
+  - **triage** (signed in): every save once (a post's pictures as one),
+    the tags you used most recently first. It's for going through a big
+    import once, so what's left is filed and worth keeping. Under the
+    card sit its words and piles, one key each, so nothing needs the
+    pointer:
+    - <kbd>1</kbd>–<kbd>9</kbd> put a word on or take it off: the ones
+      it has, then the likeliest. <kbd>0</kbd> types any word.
+    - <kbd>q</kbd>–<kbd>o</kbd>, the row under, put it in a pile or take
+      it out. <kbd>p</kbd> names a new one.
+    - **keep** (<kbd>→</kbd> or space), **someday** (<kbd>s</kbd>, tags it
+      `someday`) or **drop** (<kbd>⌫</kbd>), and the next one comes up.
+    - <kbd>←</kbd> takes the last verdict back, a drop included: drops
+      happen when you leave triage, never before.
+
+    The rows are the keys where they sit, so they hold on any keyboard
+    layout. On a phone, tap the chips and swipe the card: right keeps
+    it, left drops it.
 
   What you've seen, opened and triaged is stored in the vault as
   `seen.json`, so every device agrees. It's pushed at most every ten

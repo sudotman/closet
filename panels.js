@@ -2371,6 +2371,10 @@
        triage     every save once, newest tags first: keep, someday
                   (tagged `someday`) or drop. Imports bring in
                   everything ever saved; this is the pass over them.
+                  Under the card, a tray: the words it might take on
+                  the number row (1–9, 0 for any word) and the piles
+                  it might go in on the row under it (q–o, p for a
+                  new pile), so a save is filed without a pointer.
      What was shown, opened and kept is Vault.seenState(): seen.json
      in the vault, so every device agrees.
      ============================================================== */
@@ -2379,6 +2383,19 @@
   var DAY = 86400000;
   var rs = { queue: [], at: 0, confirm: false, mode: 'today', state: null };
 
+  /* Triage's own state. Words and piles change at once, like in the
+     detail view. A verdict waits in `history` until you leave triage,
+     so ← takes back anything, a drop included: a delete is pushed
+     within seconds and could not be. `words` and `piles` are the
+     tray's rows for the card on show, fixed while it is there so a
+     key always means the same chip. */
+  var tri = {
+    history: [], tally: { keep: 0, someday: 0, drop: 0 },
+    words: [], piles: [], typing: '', chain: Promise.resolve(), labels: null
+  };
+  var PILE_CODES = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI', 'KeyO'];
+  var HISTORY_MAX = 40;
+
   function seenNow() {
     if (rs.state) return Promise.resolve(rs.state);
     return Vault.seenState().then(function (st) {
@@ -2386,7 +2403,7 @@
       try {
         var old = JSON.parse(localStorage.getItem('closet.seen.v1') || 'null');
         if (old) {
-          Object.keys(old).forEach(function (id) { if (!(st.seen[id] >= old[id])) { st.seen[id] = old[id]; Vault.markSeen(id, 'seen'); } });
+          Object.keys(old).forEach(function (id) { if (!(st.seen[id] >= old[id])) { st.seen[id] = old[id]; markSeen(id, 'seen'); } });
           localStorage.removeItem('closet.seen.v1');
         }
       } catch (e) {}
@@ -2395,11 +2412,15 @@
     });
   }
 
+  /* One at a time: each mark reads seen.json's row and writes it back,
+     so two at once would lose one. Triage marks many in a burst. */
+  var seenChain = Promise.resolve();
   function markSeen(id, kind, value) {
     if (rs.state) {
       if (kind === 'triaged') rs.state.triaged[id] = value; else rs.state[kind][id] = Date.now();
     }
-    Vault.markSeen(id, kind, value).catch(function () {});
+    seenChain = seenChain.then(function () { return Vault.markSeen(id, kind, value); }).catch(function () {});
+    return seenChain;
   }
 
   function made(e) { return Date.parse(e.created || '') || 0; }
@@ -2469,8 +2490,16 @@
   }
 
   /* Untriaged saves, the tags you used most recently first, each
-     tag's saves newest first. Untagged ones come last. */
+     tag's saves newest first. Untagged ones come last. A post's
+     pictures come up once: they are one thing. */
   function triageQueue(all, st) {
+    var groups = {};
+    all = all.filter(function (e) {
+      if (st.triaged[e.id]) return false;
+      if (!e.group) return true;
+      if (groups[e.group]) return false;
+      return (groups[e.group] = true);
+    });
     var lastUse = {};
     all.forEach(function (e) {
       (e.tags || []).forEach(function (t) { if (!(lastUse[t] >= made(e))) lastUse[t] = made(e); });
@@ -2491,49 +2520,92 @@
   function resurface(mode) {
     if (typeof mode !== 'string') mode = rs.mode;
     if (mode === 'triage' && !C().canEdit()) mode = 'today';
-    rs.mode = mode;
-    var all = C().entries().filter(function (e) { return !e.__deleted && !e.__draft; });
-    if (!all.length) { toast('nothing to resurface yet'); return; }
-    seenNow().then(function (st) {
-      rs.queue = mode === 'year' ? yearQueue(all) : mode === 'triage' ? triageQueue(all, st) : todayQueue(all, st);
-      rs.at = 0;
-      Array.prototype.forEach.call($('resurfaceModes').children, function (b) {
-        b.classList.toggle('is-on', b.getAttribute('data-mode') === mode);
-        if (b.getAttribute('data-mode') === 'triage') b.hidden = !C().canEdit();
+    /* Leaving triage, or starting it over, settles what it decided. */
+    settleTriage().then(function () {
+      rs.mode = mode;
+      var all = C().entries().filter(function (e) { return !e.__deleted && !e.__draft; });
+      if (!all.length) { toast('nothing to resurface yet'); return; }
+      return seenNow().then(function (st) {
+        rs.queue = mode === 'year' ? yearQueue(all) : mode === 'triage' ? triageQueue(all, st) : todayQueue(all, st);
+        rs.at = 0;
+        tri.tally = { keep: 0, someday: 0, drop: 0 };
+        Array.prototype.forEach.call($('resurfaceModes').children, function (b) {
+          b.classList.toggle('is-on', b.getAttribute('data-mode') === mode);
+          if (b.getAttribute('data-mode') === 'triage') b.hidden = !C().canEdit();
+        });
+        $('resurface').hidden = false;
+        $('resurface').classList.toggle('is-triage', mode === 'triage');
+        document.documentElement.classList.add('has-detail');
+        trail('');
+        if (mode === 'triage') keyLabels();
+        showResurfaced();
       });
-      $('resurface').hidden = false;
-      document.documentElement.classList.add('has-detail');
-      showResurfaced();
     });
   }
 
-  function showResurfaced() {
+  function triaging() { return rs.mode === 'triage' && C().canEdit(); }
+
+  /* The entry on show, as the canvas has it now: a sync may have
+     swapped the object since the queue was made. */
+  function shownEntry() {
+    var item = rs.queue[rs.at];
+    if (!item) return null;
+    var now = C().byId(item.e.id);
+    if (now) item.e = now;
+    return item.e;
+  }
+
+  function membersOf(e) { return C().group(e) || [e]; }
+
+  /* `how`: 'keep', 'someday', 'drop' or 'back', for the way the card
+     on show leaves; nothing when it is shown fresh. */
+  function showResurfaced(how) {
     rs.confirm = false;
     var stage = $('resurfaceStage');
-    stage.innerHTML = '';
+    var leaving = stage.querySelector('.rs-card:not(.is-leaving)');
+    stage.querySelectorAll('.resurface__done').forEach(function (n) { n.remove(); });
+    if (leaving && how) {
+      leaving.classList.add('is-leaving', 'is-' + how);
+      leaving.addEventListener('animationend', function () { leaving.remove(); });
+      setTimeout(function () { leaving.remove(); }, 600);
+    } else {
+      stage.innerHTML = '';
+    }
+    var entry = shownEntry();
     var item = rs.queue[rs.at];
-    var entry = item && item.e;
     var canEdit = C().canEdit();
-    var triage = rs.mode === 'triage';
+    var triage = triaging();
     var del = $('resurfaceDelete');
     del.hidden = !canEdit;
-    del.textContent = triage ? 'drop' : 'delete';
+    del.textContent = '';
     del.classList.remove('pill-btn--bad');
+    if (triage) del.append(el('kbd', null, '⌫'), document.createTextNode(' drop'));
+    else del.textContent = 'delete';
     $('resurfaceLater').hidden = !triage;
+    $('resurfaceBack').hidden = !(triage ? tri.history.length : rs.at > 0);
+    paintProgress();
 
     if (!entry) {
-      stage.appendChild(el('p', 'resurface__done', rs.mode === 'year' && !rs.queue.length
+      var done = el('div', 'resurface__done');
+      done.appendChild(el('p', 'resurface__done-line', rs.mode === 'year' && !rs.queue.length
         ? 'nothing saved around this day before' : 'that’s everything for now'));
-      $('resurfaceWhen').textContent = 'come back another day';
+      var said = tally();
+      if (triage && said) done.appendChild(el('p', 'resurface__tally', said));
+      stage.appendChild(done);
+      $('resurfaceWhen').textContent = triage && tri.history.length ? '← to take the last one back' : 'come back another day';
       $('resurfaceCount').textContent = '';
-      $('resurfaceActs').hidden = true;
+      $('resurfaceActs').hidden = !(triage && tri.history.length);
+      Array.prototype.forEach.call($('resurfaceActs').children, function (b) { if (b.id !== 'resurfaceBack') b.hidden = true; });
+      $('triage').hidden = true;
       return;
     }
     $('resurfaceActs').hidden = false;
+    $('resurfaceShow').hidden = false;
+    $('resurfaceKeep').hidden = false;
     var st = rs.state;
     var seen = Math.max(st.seen[entry.id] || 0, st.opened[entry.id] || 0);
     $('resurfaceCount').textContent = triage
-      ? (rs.queue.length - rs.at) + ' left'
+      ? (rs.queue.length - rs.at).toLocaleString() + ' left'
       : (rs.at + 1) + ' of ' + rs.queue.length;
     var when = $('resurfaceWhen');
     when.textContent = '';
@@ -2541,32 +2613,361 @@
     when.appendChild(document.createTextNode('saved ' + (ago(entry.created) || 'at some point') +
       ' · ' + (seen ? 'last seen ' + ago(new Date(seen).toISOString()) : 'not seen before')));
 
+    /* The card, and in triage the rest of the pile under it. */
+    var card = el('div', 'rs-card' + (how === 'back' ? ' is-returning' : how ? ' is-coming' : ''));
+    if (triage && rs.queue.length - rs.at > 1) card.classList.add('is-deck');
     var tile = Card.createTile(entry, { showPrivate: C().signedIn() });
     tile.classList.add('resurface__tile');
-    tile.addEventListener('click', openResurfaced);
-    stage.appendChild(tile);
+    tile.addEventListener('click', function (ev) {
+      if (card.dataset.swiped) { ev.preventDefault(); ev.stopPropagation(); delete card.dataset.swiped; return; }
+      openResurfaced();
+    });
+    /* The face moves under a finger; the pile under it stays. */
+    var face = el('div', 'rs-card__face');
+    face.appendChild(tile);
+    face.appendChild(el('span', 'rs-card__stamp rs-card__stamp--keep', 'keep'));
+    face.appendChild(el('span', 'rs-card__stamp rs-card__stamp--drop', 'drop'));
+    card.appendChild(face);
+    if (triage) swipeable(card);
+    stage.appendChild(card);
     markSeen(entry.id, 'seen');
-    $('resurfaceKeep').textContent = triage ? 'keep →' : 'next →';
+
+    var keep = $('resurfaceKeep');
+    keep.textContent = triage ? 'keep →' : 'next →';
+    tri.typing = '';
+    paintTray(true);
+    if (!stage.contains(document.activeElement)) keep.focus({ preventScroll: true });
+  }
+
+  function paintProgress() {
+    var n = rs.queue.length;
+    $('resurfaceProgress').style.transform = 'scaleX(' + (n ? Math.min(1, rs.at / n) : 1) + ')';
+  }
+
+  function tally() {
+    var t = tri.tally;
+    return [t.keep ? t.keep + ' kept' : '', t.someday ? t.someday + ' for someday' : '', t.drop ? t.drop + ' dropped' : '']
+      .filter(Boolean).join(' · ');
+  }
+
+  /* The line under the buttons: what the last verdict did, and how to
+     take it back. */
+  function trail(text) {
+    var p = $('triTrail');
+    p.textContent = text;
+    p.classList.remove('is-new');
+    if (text) { void p.offsetWidth; p.classList.add('is-new'); }
+  }
+
+  /* ---- the tray: words and piles, one key each ---- */
+
+  /* Each physical key's name in the keyboard layout in use, where the
+     browser says (Chromium); QWERTY's otherwise. */
+  function keyLabels() {
+    if (tri.labels || !navigator.keyboard || !navigator.keyboard.getLayoutMap) return;
+    navigator.keyboard.getLayoutMap().then(function (map) {
+      tri.labels = {};
+      PILE_CODES.concat('KeyP').forEach(function (c) { if (map.get(c)) tri.labels[c] = map.get(c); });
+      paintTray(false);
+    }).catch(function () {});
+  }
+  function keyName(code) { return (tri.labels && tri.labels[code]) || code.slice(3).toLowerCase(); }
+
+  function pileHolds(name, e) {
+    var s = spaces.list.filter(function (x) { return isList(x) && x.name === name; })[0];
+    return !!s && Schema.listIndex(s.ids, e) !== -1;
+  }
+
+  /* `fresh`: work the rows out again, for a new card. Otherwise only
+     what is on and off changes, so nothing moves under a key. */
+  function paintTray(fresh) {
+    var box = $('triage');
+    var e = shownEntry();
+    if (!triaging() || !e) { box.hidden = true; return; }
+    box.hidden = false;
+    /* A chip reached with Tab keeps the focus through the redraw. */
+    var had = document.activeElement;
+    var hadRow = !fresh && had && had.classList.contains('tri__chip') && had.matches(':focus-visible') ? had.parentNode : null;
+    var hadAt = hadRow ? Array.prototype.indexOf.call(hadRow.children, had) : -1;
+    var group = membersOf(e);
+    if (fresh) {
+      var own = (e.tags || []).filter(function (t) { return t !== 'someday'; });
+      var offered = suggestTags(group, 12).map(function (s) { return s.tag; })
+        .filter(function (t) { return t !== 'someday' && own.indexOf(t) === -1; });
+      tri.words = own.concat(offered).slice(0, Math.max(9, own.length + 3));
+      var holding = listsHolding(e).map(function (s) { return s.name; });
+      var piles = offerPiles(group).map(function (s) { return s.name; })
+        .filter(function (n) { return holding.indexOf(n) === -1; });
+      tri.piles = holding.concat(piles).slice(0, Math.max(9, holding.length + 3));
+    }
+
+    var words = $('triWords');
+    words.innerHTML = '';
+    words.appendChild(el('span', 'tri__lead', 'words'));
+    tri.words.forEach(function (t, i) {
+      var on = (e.tags || []).indexOf(t) !== -1;
+      words.appendChild(trayChip('#' + t, i < 9 ? String(i + 1) : '', on,
+        (on ? 'take off #' : 'add #') + t, function () { toggleWord(t); }));
+    });
+    words.appendChild(tri.typing === 'word' ? trayInput('word') :
+      trayChip('+ any word', '0', false, 'type a word (0)', function () { startTyping('word'); }, 'tri__chip--new'));
+
+    var piles = $('triPiles');
+    piles.innerHTML = '';
+    piles.appendChild(el('span', 'tri__lead', 'piles'));
+    tri.piles.forEach(function (n, i) {
+      var on = pileHolds(n, e);
+      piles.appendChild(trayChip(n, i < 9 ? keyName(PILE_CODES[i]) : '', on,
+        (on ? 'take it out of ' : 'put it in ') + n, function () { togglePile(n); }, 'tri__chip--pile'));
+    });
+    piles.appendChild(tri.typing === 'pile' ? trayInput('pile') :
+      trayChip('+ new pile', keyName('KeyP'), false, 'name a pile (' + keyName('KeyP') + ')', function () { startTyping('pile'); }, 'tri__chip--new'));
+    if (hadRow && hadRow.children[hadAt] && hadRow.children[hadAt].tagName === 'BUTTON') hadRow.children[hadAt].focus({ preventScroll: true });
+  }
+
+  function trayChip(label, key, on, title, fn, cls) {
+    var b = button('tri__chip' + (on ? ' is-on' : '') + (cls ? ' ' + cls : ''), null, title, fn);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (key) b.appendChild(el('kbd', 'tri__key', key));
+    b.appendChild(el('span', 'tri__label', label));
+    return b;
+  }
+
+  /* A word or a pile by name: Enter puts it on and keeps the field
+     for another, Esc (or an empty Enter) goes back to the keys. */
+  function trayInput(what) {
+    var wrap = el('span', 'tri__field');
+    var input = el('input', 'tri__input');
+    input.id = 'triInput';
+    input.placeholder = what === 'word' ? 'any word' : 'a new pile';
+    input.autocomplete = 'off';
+    input.autocapitalize = 'off';
+    input.spellcheck = false;
+    input.enterKeyHint = 'done';
+    var dl = el('datalist');
+    dl.id = 'triInputList';
+    var e = shownEntry();
+    (what === 'word' ? C().knownTags().filter(function (t) { return (e.tags || []).indexOf(t) === -1; })
+      : spaces.list.filter(function (s) { return isList(s) && !pileHolds(s.name, e); }).map(function (s) { return s.name; })
+    ).forEach(function (v) { var o = el('option'); o.value = v; dl.appendChild(o); });
+    input.setAttribute('list', dl.id);
+    input.addEventListener('keydown', function (ev) {
+      /* The wall's keys (esc clears its search) are not for this. */
+      ev.stopPropagation();
+      if (ev.key === 'Escape') { ev.preventDefault(); stopTyping(); }
+      else if (ev.key === 'Enter' || (what === 'word' && ev.key === ',')) {
+        ev.preventDefault();
+        var v = input.value.trim();
+        if (!v) { stopTyping(); return; }
+        input.value = '';
+        if (what === 'word') addWords(v); else addPile(v);
+      }
+    });
+    wrap.append(input, dl);
+    return wrap;
+  }
+
+  function startTyping(what) {
+    tri.typing = what;
+    paintTray(false);
+    var input = $('triInput');
+    if (input) input.focus();
+  }
+
+  function stopTyping() {
+    tri.typing = '';
+    paintTray(false);
     $('resurfaceKeep').focus({ preventScroll: true });
   }
 
-  function keepResurfaced() {
-    var item = rs.queue[rs.at];
-    if (item && rs.mode === 'triage') markSeen(item.e.id, 'triaged', 'keep');
-    rs.at++;
-    showResurfaced();
+  /* Words belong to the whole group, as in the detail view. */
+  function setWord(t, on) {
+    var e = shownEntry();
+    if (!e) return;
+    membersOf(e).forEach(function (m) {
+      C().update(m, function (x) {
+        x.tags = (x.tags || []).filter(function (y) { return y !== t; });
+        if (on) {
+          x.tags.push(t);
+          if (x.dismissedTags) x.dismissedTags = x.dismissedTags.filter(function (y) { return y !== t; });
+        }
+      }).catch(function (err) { toast(err.message, 'bad'); });
+    });
   }
 
-  function laterResurfaced() {
-    var item = rs.queue[rs.at];
-    if (!item || rs.mode !== 'triage' || !C().canEdit()) return;
-    C().update(item.e, function (x) {
-      x.tags = (x.tags || []).filter(function (t) { return t !== 'someday'; }).concat('someday');
-    }).catch(function (err) { toast(err.message, 'bad'); });
-    markSeen(item.e.id, 'triaged', 'someday');
-    rs.at++;
-    showResurfaced();
+  function toggleWord(t) {
+    var e = shownEntry();
+    if (!e || !t) return;
+    setWord(t, (e.tags || []).indexOf(t) === -1);
+    paintTray(false);
+    if (tri.typing) { var input = $('triInput'); if (input) input.focus(); }
   }
+
+  function addWords(text) {
+    var e = shownEntry();
+    text.split(',').map(function (s) { return s.trim().toLowerCase().replace(/^#/, ''); }).filter(Boolean).forEach(function (t) {
+      if (tri.words.indexOf(t) === -1) tri.words.push(t);
+      if ((e.tags || []).indexOf(t) === -1) setWord(t, true);
+    });
+    paintTray(false);
+    var input = $('triInput');
+    if (input) input.focus();
+  }
+
+  /* Pile steps go one at a time: each reads the list the last wrote. */
+  function stepPile(name, step) {
+    tri.chain = tri.chain.then(function () { return stepList(name, step); }).then(function () { paintTray(false); });
+    return tri.chain;
+  }
+
+  function togglePile(name) {
+    var e = shownEntry();
+    if (!e || !name) return;
+    var s = spaces.list.filter(function (x) { return isList(x) && x.name === name; })[0];
+    var inIt = !!s && Schema.listIndex(s.ids, e) !== -1;
+    stepPile(name, inIt ? { op: 'remove', id: heldId(s, e) } : { op: 'add', id: listId(e) });
+  }
+
+  function addPile(name) {
+    var e = shownEntry();
+    var same = spaces.list.filter(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })[0];
+    if (same && !isList(same)) {
+      toast('“' + same.name + '” is ' + (spaceTag(same) ? 'a word (#' + spaceTag(same) + '), not a pile' : 'a lens, not a pile'), 'bad');
+      return;
+    }
+    name = same ? same.name : name;
+    if (tri.piles.indexOf(name) === -1) tri.piles.push(name);
+    tri.typing = '';
+    if (!pileHolds(name, e)) {
+      stepPile(name, { op: 'add', id: listId(e) }).then(function () {
+        if (!same) toast('made the pile “' + name + '”', 'ok', 1800);
+      });
+    }
+    paintTray(false);
+    $('resurfaceKeep').focus({ preventScroll: true });
+  }
+
+  /* ---- verdicts ---- */
+
+  var VERB = { keep: 'kept', someday: 'someday', drop: 'dropped' };
+
+  function decide(verdict) {
+    var e = shownEntry();
+    if (!e || !triaging()) return;
+    var members = membersOf(e);
+    var had = (e.tags || []).indexOf('someday') !== -1;
+    if (verdict === 'someday' && !had) setWord('someday', true);
+    tri.history.push({ item: rs.queue[rs.at], verdict: verdict, ids: members.map(function (m) { return m.id; }), had: had });
+    tri.tally[verdict]++;
+    /* Far enough back, a verdict is settled. */
+    while (tri.history.length > HISTORY_MAX) settle([tri.history.shift()]);
+    var title = Card.entryTitle(e) || 'that one';
+    if (title.length > 48) title = title.slice(0, 47) + '…';
+    var on = (e.tags || []).filter(function (t) { return t !== 'someday'; });
+    var into = listsHolding(e).map(function (s) { return s.name; });
+    trail(VERB[verdict] + ' “' + title + '”' +
+      (verdict !== 'drop' && on.length ? ' · ' + on.slice(0, 4).map(function (t) { return '#' + t; }).join(' ') : '') +
+      (verdict !== 'drop' && into.length ? ' · in ' + into.slice(0, 2).join(', ') : '') +
+      ' · ← back');
+    rs.at++;
+    showResurfaced(verdict);
+  }
+
+  /* ← in triage takes the last verdict back; elsewhere it is the one
+     before. */
+  function backResurfaced() {
+    if (!triaging()) {
+      if (rs.at > 0) { rs.at--; showResurfaced('back'); }
+      return;
+    }
+    var h = tri.history.pop();
+    if (!h) return;
+    tri.tally[h.verdict]--;
+    var i = rs.queue.indexOf(h.item);
+    if (i === -1 || !C().byId(h.item.e.id)) { backResurfaced(); return; }
+    rs.at = i;
+    if (h.verdict === 'someday' && !h.had) setWord('someday', false);
+    trail('');
+    showResurfaced('back');
+  }
+
+  /* Verdicts become real: keep and someday are marked in seen.json,
+     drops are deleted. One at a time, so deletes do not race. */
+  function settle(list) {
+    var drops = 0;
+    var chain = Promise.resolve();
+    list.forEach(function (h) {
+      h.ids.forEach(function (id) {
+        if (h.verdict !== 'drop') { markSeen(id, 'triaged', h.verdict); return; }
+        chain = chain.then(function () {
+          var x = C().byId(id);
+          if (!x) return;
+          drops++;
+          return C().remove(x);
+        });
+      });
+    });
+    return chain.then(function () { return drops; }).catch(function (err) { toast(err.message, 'bad'); return 0; });
+  }
+
+  function settleTriage() {
+    var list = tri.history;
+    tri.history = [];
+    if (!list.length) return Promise.resolve();
+    var dropped = list.filter(function (h) { return h.verdict === 'drop'; }).length;
+    return settle(list).then(function () {
+      if (dropped) toast(dropped + ' dropped', 'ok', 2400);
+    });
+  }
+
+  /* A phone: drag the card right to keep it, left to drop it. */
+  function swipeable(card) {
+    var face = card.firstChild;
+    var x0 = 0, y0 = 0, dx = 0, id = null, live = false;
+    card.addEventListener('pointerdown', function (ev) {
+      delete card.dataset.swiped;
+      if (ev.pointerType === 'mouse' || ev.button) return;
+      id = ev.pointerId; x0 = ev.clientX; y0 = ev.clientY; dx = 0; live = false;
+    });
+    card.addEventListener('pointermove', function (ev) {
+      if (ev.pointerId !== id) return;
+      var mx = ev.clientX - x0, my = ev.clientY - y0;
+      if (!live) {
+        if (Math.abs(mx) < 12 || Math.abs(my) > Math.abs(mx)) { if (Math.abs(my) > 12) id = null; return; }
+        live = true;
+        try { card.setPointerCapture(id); } catch (err) {}
+        card.classList.add('is-dragging');
+      }
+      dx = mx;
+      face.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 24) + 'deg)';
+      card.style.setProperty('--keep', Math.max(0, Math.min(1, dx / 110)));
+      card.style.setProperty('--drop', Math.max(0, Math.min(1, -dx / 110)));
+    });
+    function end(ev) {
+      if (ev.pointerId !== id) return;
+      id = null;
+      if (!live) return;
+      card.dataset.swiped = '1';
+      card.classList.remove('is-dragging');
+      if (Math.abs(dx) > 110 && ev.type === 'pointerup') {
+        decide(dx > 0 ? 'keep' : 'drop');
+        return;
+      }
+      face.style.transform = '';
+      card.style.removeProperty('--keep');
+      card.style.removeProperty('--drop');
+    }
+    card.addEventListener('pointerup', end);
+    card.addEventListener('pointercancel', end);
+  }
+
+  function keepResurfaced() {
+    if (triaging()) { decide('keep'); return; }
+    rs.at++;
+    showResurfaced('keep');
+  }
+
+  function laterResurfaced() { decide('someday'); }
 
   /* A peek: the entry opens over Resurface, which waits where it was
      and comes back when the entry closes. */
@@ -2582,10 +2983,11 @@
      deleted while looking. */
   function backToResurface() {
     rs.peeking = false;
+    var at = rs.queue[rs.at];
     rs.queue = rs.queue.filter(function (it) { return !!C().byId(it.e.id); });
     if (!rs.queue.length) { closeResurface(); toast('that was the last one', 'ok'); return; }
-    rs.at = Math.min(rs.at, rs.queue.length - 1);
-    rs.queue[rs.at].e = C().byId(rs.queue[rs.at].e.id);
+    var i = rs.queue.indexOf(at);
+    rs.at = i !== -1 ? i : Math.min(rs.at, rs.queue.length - 1);
     $('resurface').hidden = false;
     document.documentElement.classList.add('has-detail');
     showResurfaced();
@@ -2594,10 +2996,12 @@
   function deleteResurfaced() {
     var item = rs.queue[rs.at];
     if (!item || !C().canEdit()) return;
+    /* Triage drops at once: ← takes it back until you leave. */
+    if (triaging()) { decide('drop'); return; }
     if (!rs.confirm) {
       rs.confirm = true;
       var b = $('resurfaceDelete');
-      b.textContent = rs.mode === 'triage' ? 'really drop?' : 'really delete?';
+      b.textContent = 'really delete?';
       b.classList.add('pill-btn--bad');
       return;
     }
@@ -2610,10 +3014,23 @@
 
   function closeResurface() {
     rs.peeking = false;
+    settleTriage();
     $('resurface').hidden = true;
     $('resurfaceStage').innerHTML = '';
+    tri.typing = '';
+    trail('');
     if ($('detail').hidden) document.documentElement.classList.remove('has-detail');
   }
+
+  /* Hidden (another app, a closed lid) is as good as leaving: what
+     was decided should not wait on a tab that may never come back. */
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden' && tri.history.length) {
+      settleTriage().then(function () {
+        if (!$('resurface').hidden && !rs.peeking) { $('resurfaceBack').hidden = true; trail(''); }
+      });
+    }
+  });
 
   $('resurfaceModes').addEventListener('click', function (ev) {
     var b = ev.target.closest('button[data-mode]');
@@ -2625,6 +3042,7 @@
   $('resurfaceDelete').addEventListener('click', deleteResurfaced);
   $('resurfaceClose').addEventListener('click', closeResurface);
   $('resurfaceShow').addEventListener('click', openResurfaced);
+  $('resurfaceBack').addEventListener('click', backResurfaced);
 
   /* ==============================================================
      keyboard: while a panel is open it owns the keys, so the wall's
@@ -2638,18 +3056,33 @@
 
   window.addEventListener('keydown', function (ev) {
     if (!$('resurface').hidden) {
+      /* The tray's field keeps its own keys (⏎, esc). */
+      if (typing()) return;
       var k = ev.key;
+      /* ⌘R and the like are the browser's. */
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) { ev.stopImmediatePropagation(); return; }
+      /* Physical keys, so the rows hold on any layout: the number row
+         is words, the row under it piles. */
+      var digit = /^(?:Digit|Numpad)([0-9])$/.exec(ev.code || '');
+      var pile = PILE_CODES.indexOf(ev.code);
       if (k === 'Escape') { ev.preventDefault(); closeResurface(); }
       else if (k === 'ArrowRight' || k === ' ') {
         if (ev.target.tagName === 'BUTTON' && k !== 'ArrowRight') return;
         ev.preventDefault(); keepResurfaced();
       }
+      else if (k === 'ArrowLeft') { ev.preventDefault(); backResurfaced(); }
       else if (k === 'Enter') {
         if (ev.target.tagName === 'BUTTON') return;
         ev.preventDefault(); openResurfaced();
       }
       else if (k === 'Backspace' || k === 'Delete') { ev.preventDefault(); deleteResurfaced(); }
-      else if (k === 's' && rs.mode === 'triage') { ev.preventDefault(); laterResurfaced(); }
+      else if (triaging() && digit && !ev.shiftKey) {
+        ev.preventDefault();
+        if (digit[1] === '0') startTyping('word'); else toggleWord(tri.words[+digit[1] - 1]);
+      }
+      else if (triaging() && pile !== -1 && !ev.shiftKey) { ev.preventDefault(); togglePile(tri.piles[pile]); }
+      else if (triaging() && ev.code === 'KeyP' && !ev.shiftKey) { ev.preventDefault(); startTyping('pile'); }
+      else if (triaging() && ev.code === 'KeyS') { ev.preventDefault(); laterResurfaced(); }
       ev.stopImmediatePropagation();
       return;
     }

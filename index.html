@@ -234,6 +234,7 @@
         <div><dt><kbd>⏎</kbd></dt><dd>open it</dd></div>
         <div><dt><kbd>←</kbd><kbd>→</kbd> <span class="sheet__or">open</span></dt><dd>previous · next</dd></div>
         <div><dt><kbd>r</kbd></dt><dd>resurface</dd></div>
+        <div><dt><kbd>1</kbd>–<kbd>9</kbd> <kbd>q</kbd>–<kbd>o</kbd> <span class="sheet__or">triage</span></dt><dd>a word · a pile</dd></div>
         <div><dt><kbd>v</kbd></dt><dd>grid or list</dd></div>
         <div><dt><kbd>esc</kbd></dt><dd>back out of anything</dd></div>
       </dl>
@@ -271,12 +272,13 @@
 
     <!-- ---------- resurface: one old thing at a time ---------- -->
     <div id="resurface" class="resurface" role="dialog" aria-modal="true" aria-label="resurface" hidden>
+      <div class="resurface__progress" aria-hidden="true"><span id="resurfaceProgress"></span></div>
       <div class="resurface__top">
         <span class="resurface__title">resurface</span>
         <div class="seg resurface__modes" id="resurfaceModes" role="group" aria-label="what comes back">
           <button type="button" data-mode="today" title="a few for today">today</button>
           <button type="button" data-mode="year" title="saved around this day, years ago">years ago</button>
-          <button type="button" data-mode="triage" title="go through everything once: keep, someday or drop">triage</button>
+          <button type="button" data-mode="triage" title="go through everything once: words, piles, keep, someday or drop">triage</button>
         </div>
         <span class="resurface__count" id="resurfaceCount"></span>
         <button type="button" class="icon-btn" id="resurfaceClose" aria-label="close">
@@ -285,12 +287,21 @@
       </div>
       <div class="resurface__stage" id="resurfaceStage"></div>
       <p class="resurface__when" id="resurfaceWhen"></p>
+      <!-- triage: words on the number row, piles on the row under it -->
+      <div class="tri" id="triage" hidden>
+        <div class="tri__row" id="triWords" role="group" aria-label="words"></div>
+        <div class="tri__row" id="triPiles" role="group" aria-label="piles"></div>
+      </div>
       <div class="resurface__acts" id="resurfaceActs">
+        <button type="button" class="icon-btn resurface__back" id="resurfaceBack" title="back (←)" aria-label="back">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4 L6 10 L12 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
         <button type="button" class="pill-btn" id="resurfaceDelete" title="delete it (⌫)">delete</button>
         <button type="button" class="pill-btn" id="resurfaceShow" title="open it (⏎)">open</button>
         <button type="button" class="pill-btn" id="resurfaceLater" title="tag it someday, next (s)" hidden>someday</button>
         <button type="button" class="pill-btn pill-btn--primary" id="resurfaceKeep" title="keep it, next (→)">keep →</button>
       </div>
+      <p class="tri__trail" id="triTrail" aria-live="polite"></p>
     </div>
 
     <!-- ---------- import: what a file holds, before anything is saved ---------- -->
