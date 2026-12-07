@@ -31,18 +31,29 @@
           640
         ],
         "summary": "A smiling man in red glasses and an orange robe holds up a phone showing a translation from Thai to English. The English line reads that sometimes you mix the past with the present and your happiness disappears.",
-        "caption": "A smiling man in red glasses and an orange robe holds up a phone showing a translation.",
+        "caption": "A smiling man in glasses and an orange top holds up a phone showing a translation.",
         "objects": [
-          "phone",
+          "man",
           "glasses",
-          "robe",
-          "street",
+          "phone",
+          "shirt",
           "tree",
-          "wall"
+          "wall",
+          "lamp",
+          "sidewalk"
         ],
-        "ocr": "ปเปลี่ยนปัจจุบันคุณหาย ไป ความสุขคุณจะหาย ไป ด้วย sometimes you mix the past with the present and your happiness disappears.",
+        "ocr": "ปะปนอดีตกับปัจจุบันคุณหายไป ความสุขคุณจะหายไปด้วย ไทย อังกฤษ sometimes you mix the past with the present and your happiness disappears.",
         "kindFrom": "model",
-        "seenAt": "2026-12-02T11:03:17Z"
+        "seenAt": "2026-12-07T12:34:30Z",
+        "title": "translated saying about past and happiness",
+        "namedAt": "2026-12-07T12:34:30Z",
+        "look": [
+          "medium close-up",
+          "eye level",
+          "natural light",
+          "shallow focus"
+        ],
+        "lookAt": "2026-12-07T12:34:30Z"
       }
     },
     {
@@ -66,7 +77,9 @@
         "lang": "en",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "originalTitle": "satyam kashyap - XR team lead & filmmaker"
+        "originalTitle": "satyam kashyap - XR team lead & filmmaker",
+        "title": "satyam.lol placeholder homepage",
+        "namedAt": "2026-12-07T12:34:30Z"
       }
     },
     {
@@ -82,7 +95,9 @@
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "summary": "Less is always more."
+        "summary": "Less is always more.",
+        "title": "less is always more",
+        "namedAt": "2026-12-07T12:34:30Z"
       }
     },
     {
@@ -101,7 +116,9 @@
       "updated": "2026-12-01T13:19:38Z",
       "derived": {
         "kind": "note",
-        "summary": "Carcinization is the idea that many unrelated crustaceans have independently evolved a crab-like body plan, as a recurring pattern across evolutionary history. It is a term popularised as a playful observation about convergent evolution."
+        "summary": "Carcinization is the idea that many unrelated crustaceans have independently evolved a crab-like body plan, as a recurring pattern across evolutionary history. It is a term popularised as a playful observation about convergent evolution.",
+        "title": "favourite paper on carcinization",
+        "namedAt": "2026-12-07T12:35:08Z"
       }
     },
     {
@@ -127,7 +144,10 @@
         "summary": "A Hanoi Hannah broadcast aimed at American GIs, a wartime propaganda piece from the Vietnam era addressed to soldiers.",
         "autoTags": [
           "work"
-        ]
+        ],
+        "title": "hanoi hannah broadcast to gis",
+        "namedAt": "2026-12-07T12:34:30Z",
+        "lookAt": "2026-12-07T12:34:30Z"
       }
     },
     {
@@ -150,7 +170,10 @@
         "originalTitle": "everest sherpas get geoguessr world record",
         "author": "RAINBOLT TWO",
         "summary": "support pema's youtube channel: @sherpa8833 100% of all ad revenue on this video goes directly to pema & gyaltsen.",
-        "category": "Entertainment"
+        "category": "Entertainment",
+        "title": "sagarmatha trail friends celebrating",
+        "namedAt": "2026-12-07T12:34:30Z",
+        "lookAt": "2026-12-07T12:34:30Z"
       }
     },
     {
@@ -187,7 +210,10 @@
           "party for you - charli xcx",
           "charli xcx party on you"
         ],
-        "category": "Music"
+        "category": "Music",
+        "title": "charli xcx party 4 u",
+        "namedAt": "2026-12-07T12:34:30Z",
+        "lookAt": "2026-12-07T12:34:30Z"
       }
     },
     {
@@ -222,16 +248,25 @@
           640
         ],
         "summary": "A long-haired goat with curved horns stands on grass among tall green plants and rocks, with a second animal lying beside it in the sunlight.",
-        "caption": "A long-haired, pale goat with curved horns standing in grass beside rocks.",
+        "caption": "A long-haired goat with curved horns stands on grass beside a resting animal.",
         "objects": [
           "goat",
           "horn",
-          "grass",
           "rock",
-          "plant"
+          "grass",
+          "plant",
+          "animal"
         ],
         "kindFrom": "model",
-        "seenAt": "2026-12-02T11:03:47Z"
+        "seenAt": "2026-12-07T12:34:30Z",
+        "title": "long-haired goat among rocks and grass",
+        "namedAt": "2026-12-07T12:34:30Z",
+        "look": [
+          "medium shot",
+          "eye level",
+          "natural light"
+        ],
+        "lookAt": "2026-12-07T12:34:30Z"
       }
     },
     {
@@ -254,7 +289,9 @@
         "lang": "en",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "originalTitle": "Strudel REPL"
+        "originalTitle": "Strudel REPL",
+        "title": "strudel live coding environment",
+        "namedAt": "2026-12-07T12:34:30Z"
       }
     },
     {
@@ -289,11 +326,14 @@
           640
         ],
         "summary": "An essay argues that the slogan “art is a weapon” decayed from a historical insight into a crude rule that art must serve immediate politics. The author says this led left critics to judge works by their political conclusions rather than their human insight and craft.",
-        "caption": "A scanned page of printed essay text in a single column, with a few words in italics.",
+        "caption": "A printed page of typeset essay text, with dense black serif paragraphs on a white background.",
         "objects": [
           "page"
         ],
-        "seenAt": "2026-12-02T11:03:17Z"
+        "seenAt": "2026-12-07T12:34:55Z",
+        "title": "vulgarized art-as-weapon doctrine critique",
+        "namedAt": "2026-12-07T12:34:55Z",
+        "lookAt": "2026-12-07T12:34:55Z"
       }
     },
     {
@@ -315,7 +355,9 @@
         "lang": "en-US",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "originalTitle": "Watch latest movies and shows free - ww1.lookmovie.pn"
+        "originalTitle": "Watch latest movies and shows free - ww1.lookmovie.pn",
+        "title": "free streaming site for films",
+        "namedAt": "2026-12-07T12:34:55Z"
       }
     },
     {
@@ -338,7 +380,9 @@
         "lang": "en",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "originalTitle": "VERT.sh — Free, fast, and awesome file converter"
+        "originalTitle": "VERT.sh — Free, fast, and awesome file converter",
+        "title": "open-source file converter for any format",
+        "namedAt": "2026-12-07T12:34:55Z"
       }
     },
     {
@@ -353,7 +397,9 @@
       "created": "2025-09-09T17:57:08+05:30",
       "updated": "2026-12-04T14:47:01Z",
       "derived": {
-        "kind": "link"
+        "kind": "link",
+        "title": "servers aggregator with decent ui",
+        "namedAt": "2026-12-07T12:35:08Z"
       }
     },
     {
@@ -388,7 +434,17 @@
           "donkey kong tv show",
           "donkey kong arcade"
         ],
-        "category": "Gaming"
+        "category": "Gaming",
+        "title": "love letter to donkey kong country",
+        "namedAt": "2026-12-07T12:34:55Z",
+        "caption": "Three cartoon monkeys in red caps and a red tie pose together against a blue background.",
+        "objects": [
+          "monkey",
+          "cap",
+          "necktie",
+          "beret"
+        ],
+        "lookAt": "2026-12-07T12:34:55Z"
       }
     },
     {
@@ -422,17 +478,19 @@
           1280
         ],
         "summary": "Two men stand talking in a thatched-roof village, one with a sword at his hip. The subtitles say that feeling safe is precisely when you are most vulnerable, a warning about complacency.",
-        "caption": "Two men in traditional Japanese clothing stand talking in a thatched village, one wearing a sword.",
+        "caption": "Two men in traditional Japanese dress stand talking outside a thatched village house, one with a sword at his waist.",
         "objects": [
           "man",
           "sword",
-          "roof",
-          "hut",
-          "robe"
+          "thatched roof",
+          "hut"
         ],
         "ocr": "But when you think you're safe is precisely when you're most vulnerable.",
         "kindFrom": "model",
-        "seenAt": "2026-12-02T11:04:03Z"
+        "seenAt": "2026-12-07T12:34:55Z",
+        "title": "samurai film quote on vulnerability",
+        "namedAt": "2026-12-07T12:34:55Z",
+        "lookAt": "2026-12-07T12:34:55Z"
       }
     },
     {
@@ -448,7 +506,9 @@
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "summary": "A quote from Herzog urging people to declare holy war against what they see every single day on television, treating daily broadcast imagery as something to resist."
+        "summary": "A quote from Herzog urging people to declare holy war against what they see every single day on television, treating daily broadcast imagery as something to resist.",
+        "title": "herzog on television",
+        "namedAt": "2026-12-07T12:34:55Z"
       }
     },
     {
@@ -482,7 +542,24 @@
           "simon baker",
           "dick fuld"
         ],
-        "category": "Film & Animation"
+        "category": "Film & Animation",
+        "title": "margin call film fire sale scene",
+        "namedAt": "2026-12-07T12:34:55Z",
+        "caption": "A man in a dark suit with grey hair looks toward the camera in a close-up.",
+        "objects": [
+          "man",
+          "suit",
+          "tie",
+          "shirt",
+          "window"
+        ],
+        "look": [
+          "medium close-up",
+          "eye level",
+          "cool",
+          "shallow focus"
+        ],
+        "lookAt": "2026-12-07T12:34:55Z"
       }
     },
     {
@@ -505,7 +582,9 @@
         "lang": "en",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "originalTitle": "This domain is for sale"
+        "originalTitle": "This domain is for sale",
+        "title": "piracy site for shows",
+        "namedAt": "2026-12-07T12:34:55Z"
       }
     },
     {
@@ -522,7 +601,9 @@
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "summary": "Article 51A(h) of the Indian Constitution lists as a fundamental duty of every citizen the development of scientific temper, humanism and the spirit of inquiry and reform."
+        "summary": "Article 51A(h) of the Indian Constitution lists as a fundamental duty of every citizen the development of scientific temper, humanism and the spirit of inquiry and reform.",
+        "title": "indian constitution article 51a(h)",
+        "namedAt": "2026-12-07T12:35:02Z"
       }
     },
     {
@@ -541,7 +622,9 @@
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "summary": "Argues that everything is idempotent if you really think about it, so anxiety would cease to exist once you adopt that view of life and apply it to every worry."
+        "summary": "Argues that everything is idempotent if you really think about it, so anxiety would cease to exist once you adopt that view of life and apply it to every worry.",
+        "title": "idempotent approach to life",
+        "namedAt": "2026-12-07T12:35:02Z"
       }
     },
     {
@@ -560,7 +643,9 @@
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "summary": "A quote from mathematician Grigori Perelman saying he is not interested in money or fame, does not want to be displayed like an animal in a zoo, and is not a hero of mathematics."
+        "summary": "A quote from mathematician Grigori Perelman saying he is not interested in money or fame, does not want to be displayed like an animal in a zoo, and is not a hero of mathematics.",
+        "title": "grigori perelman on fame",
+        "namedAt": "2026-12-07T12:35:02Z"
       }
     },
     {
@@ -577,7 +662,9 @@
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "summary": "Deng Xiaoping's remark that opening a window for fresh air means expecting some flies to blow in, a warning that reform brings unwelcome side effects with its benefits."
+        "summary": "Deng Xiaoping's remark that opening a window for fresh air means expecting some flies to blow in, a warning that reform brings unwelcome side effects with its benefits.",
+        "title": "deng xiaoping on open windows",
+        "namedAt": "2026-12-07T12:35:02Z"
       }
     },
     {
@@ -593,7 +680,9 @@
         "kind": "note",
         "enrichedAt": "2026-12-02T11:04:03Z",
         "enrichVersion": 4,
-        "summary": "Deng Xiaoping's maxim that poverty is not socialism and that getting rich is glorious, a line that framed China's push for economic growth after 1978."
+        "summary": "Deng Xiaoping's maxim that poverty is not socialism and that getting rich is glorious, a line that framed China's push for economic growth after 1978.",
+        "title": "deng xiaoping on wealth and socialism",
+        "namedAt": "2026-12-07T12:35:02Z"
       }
     },
     {
@@ -613,7 +702,23 @@
         "originalTitle": "David Foster Wallace on David Lynch",
         "author": "James Whale Bake Sale",
         "summary": "David Foster Wallace reacts to the work of David Lynch. Research: RCP Source: Charlie Rose",
-        "category": "People & Blogs"
+        "category": "People & Blogs",
+        "title": "wallace on lynch",
+        "namedAt": "2026-12-07T12:35:02Z",
+        "caption": "Three people in a composite: two women in a dark Hollywood-themed scene with a Hollywood sign, and a bearded man in a white bandana on the right.",
+        "objects": [
+          "woman",
+          "man",
+          "hollywood sign",
+          "palm tree",
+          "bandana"
+        ],
+        "look": [
+          "eye level",
+          "low key",
+          "centred"
+        ],
+        "lookAt": "2026-12-07T12:35:02Z"
       }
     },
     {
@@ -633,7 +738,23 @@
         "originalTitle": "When Games Break The 5th Wall",
         "author": "Juniper Dev",
         "summary": "In this video, I investigate everything there is behind fourth wall breaks in games.. and what walls lie beyond it. Why do games break the fourth wall? How do they do it? Do people even read descriptions anymore? I don't know. But I do know this is one of my favorite videos I've made as of late. Enjoy. I make videos on games and game development Contact → juniperdev@rightclick.gg 0:00 What is the…",
-        "category": "Gaming"
+        "category": "Gaming",
+        "title": "games breaking the fourth wall",
+        "namedAt": "2026-12-07T12:35:02Z",
+        "caption": "A woman with red hair, glasses, a black blazer and red tie punches through a cracked glass wall in a purple brick setting.",
+        "objects": [
+          "woman",
+          "glass",
+          "tie",
+          "brick wall",
+          "blazer"
+        ],
+        "look": [
+          "medium shot",
+          "saturated",
+          "centred"
+        ],
+        "lookAt": "2026-12-07T12:35:02Z"
       }
     },
     {
@@ -646,7 +767,7 @@
       "created": "2026-09-15T00:38:18+05:30",
       "updated": "2026-12-01T13:08:19Z",
       "derived": {
-        "kind": "screenshot",
+        "kind": "meme",
         "palette": [
           "#1c1915",
           "#887661",
@@ -666,17 +787,23 @@
           1280
         ],
         "summary": "A young man in a suit and tie sits in a car, looking to the side. A comment thread jokes he was kicked out and has a bed in the back, and a reply says he still gets on with his family but must keep moving.",
-        "caption": "A young man in a suit and tie sits in a car, looking to the side.",
+        "caption": "A young man in a grey suit sits in a car looking to the side, with a comment thread about him below.",
         "objects": [
           "man",
-          "car",
           "suit",
-          "tie",
-          "seatbelt"
+          "car seat",
+          "tie"
         ],
         "ocr": "Xbox 21 hours ago Guys he got kicked out of his house look there's a bed in the back Reply 9 Hide replies TheReportOfTheWeek 20 hours ago I still have good relations with my folks, I just have to keep moving. Reply 11 TheReportOfTheWeek 12 hours ago I just have to keep moving.",
         "kindFrom": "model",
-        "seenAt": "2026-12-02T11:04:03Z"
+        "seenAt": "2026-12-07T12:35:02Z",
+        "title": "comment thread about keep moving",
+        "namedAt": "2026-12-07T12:35:02Z",
+        "look": [
+          "medium shot",
+          "natural light"
+        ],
+        "lookAt": "2026-12-07T12:35:02Z"
       }
     },
     {
@@ -718,7 +845,9 @@
           640
         ],
         "content": "/content/ai-shoemakers-and-the-present-satyam-kashyap-axz0x.md",
-        "contentImages": 5
+        "contentImages": 5,
+        "title": "decline of village trades and ai",
+        "namedAt": "2026-12-07T12:35:08Z"
       }
     }
   ]
