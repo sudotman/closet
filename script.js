@@ -263,13 +263,34 @@
     paintListSuggestions();
   }
 
-  /* Lists the chosen ones might go in, one tap each. */
+  /* Tags the chosen ones might take, and lists they might go in, one
+     tap each. A tag a tag space offered already is not offered twice. */
   function paintListSuggestions() {
     if (!sel.sugg) return;
     sel.sugg.innerHTML = '';
     var P = Panels();
-    var names = sel.ids.size && canEdit() && P && P.suggestLists ? P.suggestLists(chosenTiles(), 3) : [];
-    sel.sugg.hidden = !names.length;
+    var can = sel.ids.size && canEdit() && P && P.suggestLists;
+    var names = can ? P.suggestLists(chosenTiles(), 3) : [];
+    var viaSpace = names.map(function (s) { return s.tag; }).filter(Boolean);
+    var tags = can ? P.suggestTags(chosen(), 6).filter(function (s) { return viaSpace.indexOf(s.tag) === -1; }).slice(0, 3) : [];
+    sel.sugg.hidden = !names.length && !tags.length;
+    tags.forEach(function (s) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'selbar__btn selbar__btn--list';
+      b.textContent = '+ #' + s.tag;
+      b.title = 'tag them ' + s.tag;
+      b.addEventListener('click', function () {
+        updateMany(chosen(), function (e) {
+          if (e.tags.indexOf(s.tag) === -1) e.tags.push(s.tag);
+          if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== s.tag; });
+        }).then(function () {
+          paintListSuggestions();
+          notify('tagged ' + s.tag, 'ok');
+        }).catch(function (err) { notify(err.message, 'bad'); });
+      });
+      sel.sugg.appendChild(b);
+    });
     names.forEach(function (s) {
       var b = document.createElement('button');
       b.type = 'button';

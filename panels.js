@@ -254,6 +254,60 @@
     return scored.slice(0, max || scored.length).map(function (x) { return x.tag ? { name: x.name, tag: x.tag } : { name: x.name }; });
   }
 
+  /* Tags worth offering for `entries`, best first, so a tag is a tap
+     instead of a word to type: the ones CI suggested, then the tags
+     on things that share tags or a site with them, then the ones you
+     use most. Tags every one of
+     them already has, or has dismissed, are left out. Each is
+     { tag, ci } (ci when CI suggested it for one of them). */
+  function suggestTags(entries, max) {
+    entries = (entries || []).filter(Boolean);
+    if (!entries.length) return [];
+    var own = {};
+    entries.forEach(function (e) { own[e.id] = 1; });
+    function done(t) { return entries.every(function (e) { return (e.tags || []).indexOf(t) !== -1 || (e.dismissedTags || []).indexOf(t) !== -1; }); }
+    var groups = {};
+    entries.forEach(function (e) { if (e.group) groups[e.group] = 1; });
+    var want = {};
+    var score = {};
+    var ci = {};
+    entries.forEach(function (e) {
+      var d = e.derived || {};
+      (d.autoTags || []).forEach(function (t) { want['t:' + t] = Math.max(want['t:' + t] || 0, 1); });
+      (e.tags || []).forEach(function (t) { want['t:' + t] = 2; });
+      if (d.site) want['s:' + d.site] = 1;
+      Schema.suggestedTags(e).forEach(function (t) {
+        ci[t] = 1;
+        score[t] = (score[t] || 0) + 100 / entries.length;
+      });
+    });
+    /* Things like these: what they are tagged, weighed by how alike
+       they are, and damped for tags on everything. */
+    var near = {};
+    var count = {};
+    C().entries().forEach(function (e) {
+      if (e.__deleted || own[e.id] || (e.group && groups[e.group])) return;
+      var tags = e.tags || [];
+      tags.forEach(function (t) { count[t] = (count[t] || 0) + 1; });
+      if (!tags.length) return;
+      var d = e.derived || {};
+      var alike = 0;
+      tags.forEach(function (t) { if (want['t:' + t]) alike += Math.min(want['t:' + t], 2); });
+      (d.autoTags || []).forEach(function (t) { if (want['t:' + t]) alike += Math.min(want['t:' + t], 1); });
+      if (d.site && want['s:' + d.site]) alike += 1;
+      if (!alike) return;
+      tags.forEach(function (t) { near[t] = (near[t] || 0) + alike; });
+    });
+    Object.keys(near).forEach(function (t) { score[t] = (score[t] || 0) + near[t] / Math.sqrt(count[t]); });
+    /* Then the ones you use most, so there is always something. */
+    Object.keys(count).forEach(function (t) { score[t] = (score[t] || 0) + count[t] / 1e4; });
+    return Object.keys(score)
+      .filter(function (t) { return !done(t); })
+      .sort(function (a, b) { return score[b] - score[a] || (a < b ? -1 : 1); })
+      .slice(0, max || 12)
+      .map(function (t) { return { tag: t, ci: !!ci[t] }; });
+  }
+
   /* Add to, take out of, or move within a list; made if new. */
   function stepList(name, step) {
     return Vault.stepList(name, step).then(function (list) {
@@ -1563,6 +1617,46 @@
       }
       tags.appendChild(chipEl);
     });
+    /* Tags it might take, one tap each: CI's first, then what things
+       like it are tagged. Never shown to a visitor. Dismissing one
+       means neither CI nor this offers it again. */
+    if (edit) {
+      var sugg = suggestTags(C().group(entry) || [entry]);
+      var shown = Math.max(4, sugg.filter(function (s) { return s.ci; }).length);
+      var hiddenTags = [];
+      sugg.forEach(function (s, i) {
+        var t = s.tag;
+        var chipEl = el('span', 'd-tag d-tag--sugg');
+        chipEl.appendChild(button('d-tag__name', '+ #' + t, s.ci ? 'add “' + t + '”: suggested from what it is' : 'add “' + t + '”: on things like it', function () {
+          changeGroup(function (e) {
+            if (e.tags.indexOf(t) === -1) e.tags.push(t);
+            if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== t; });
+          });
+        }));
+        var no = button('d-tag__x', '×', 'dismiss “' + t + '”: it will not be suggested again', function () {
+          change(function (e) {
+            e.dismissedTags = (e.dismissedTags || []).filter(function (x) { return x !== t; }).concat(t);
+          });
+        });
+        no.setAttribute('aria-label', 'dismiss ' + t);
+        chipEl.appendChild(no);
+        if (i >= shown) { chipEl.hidden = true; hiddenTags.push(chipEl); }
+        tags.appendChild(chipEl);
+      });
+      if (hiddenTags.length) {
+        var moreTags = button('text-btn', hiddenTags.length + ' more', 'other tags it might take', function () {
+          hiddenTags.forEach(function (c) { c.hidden = false; });
+          moreTags.remove();
+        });
+        tags.appendChild(moreTags);
+      }
+      var fromCi = sugg.filter(function (s) { return s.ci; }).map(function (s) { return s.tag; });
+      if (fromCi.length > 1) {
+        tags.appendChild(button('text-btn', 'accept suggested', 'add every tag suggested from what it is', function () {
+          changeGroup(function (e) { fromCi.forEach(function (t) { if (e.tags.indexOf(t) === -1) e.tags.push(t); }); });
+        }));
+      }
+    }
     if (edit) {
       var input = el('input', 'd-tag-input');
       input.id = 'dTagInput';
@@ -1600,31 +1694,6 @@
     }
     if ((entry.tags || []).length || edit) side.appendChild(section('tags', tags));
 
-    /* suggestions from CI: never shown to a visitor */
-    var sugg = C().signedIn() ? Schema.suggestedTags(entry) : [];
-    if (sugg.length && edit) {
-      var sBox = el('div', 'd-tags');
-      sugg.forEach(function (t) {
-        var chipEl = el('span', 'd-tag d-tag--sugg');
-        chipEl.appendChild(button('d-tag__name', '+ ' + t, 'add “' + t + '”', function () {
-          changeGroup(function (e) { if (e.tags.indexOf(t) === -1) e.tags.push(t); });
-        }));
-        var no = button('d-tag__x', '×', 'dismiss “' + t + '”: it will not be suggested again', function () {
-          change(function (e) {
-            e.dismissedTags = (e.dismissedTags || []).filter(function (x) { return x !== t; }).concat(t);
-          });
-        });
-        no.setAttribute('aria-label', 'dismiss ' + t);
-        chipEl.appendChild(no);
-        sBox.appendChild(chipEl);
-      });
-      if (sugg.length > 1) {
-        sBox.appendChild(button('text-btn', 'accept all', null, function () {
-          changeGroup(function (e) { sugg.forEach(function (t) { if (e.tags.indexOf(t) === -1) e.tags.push(t); }); });
-        }));
-      }
-      side.appendChild(section('suggested', sBox));
-    }
     if (edit && (entry.dismissedTags || []).length) {
       var dBox = el('p', 'd-dismissed');
       dBox.appendChild(document.createTextNode('dismissed: '));
@@ -2398,6 +2467,7 @@
     spaces: shownSpaces,
     lists: function () { return spaces.list.filter(isList); },
     suggestLists: suggestLists,
+    suggestTags: suggestTags,
     reloadSpaces: loadSpaces,
     stepList: stepList,
     listId: listId,

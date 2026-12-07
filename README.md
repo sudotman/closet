@@ -247,6 +247,11 @@ never on the public canvas. Click one to accept it, or
 (`dismissedTags`) and is never suggested again. Accepted tags are what the
 tagger learns from.
 
+After CI's suggestions, the tags section also offers the tags on things like
+it (sharing tags or a site), so adding a tag is a tap, not a word to type.
+Choosing several things offers the same in the bar at the bottom, next to the
+lists they might go in.
+
 **In bulk:** in `tools/enrich`, `npm run review-tags` writes `tag-review.txt`
 with one line per suggestion. Keep `[x]` to accept, change it to `[ ]` to
 dismiss, or delete the line to decide later. Then run
