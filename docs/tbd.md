@@ -118,9 +118,65 @@ Left:
 
 - **Choosing on a phone** is *choose all*, then tapping to drop; there is
   no long-press to start choosing one.
-- **Renaming a list**: there is none yet. Forget it and make it again,
-  or add a rename step to `lib/vault.js`.
+- ~~Renaming a list.~~ Built: a rename is a step (`op: 'rename'`), so a
+  renamed pile still finds the vault's copy under its old name.
 - **The publish review** in settings is informational: the canvas pushes
   a moment after each edit, so by the time you look, most changes have
   gone. A *hold public changes until reviewed* switch would make it a
   gate, at the cost of a second kind of pending change in `lib/vault.js`.
+
+---
+
+## Words, piles, lenses; names and looks
+
+Built (December 2026); the README's *Words, piles, lenses* and *With
+Claude* describe them. Tags are shown as words, lists as piles and
+spaces as lenses; the files and fields keep their old names (`tags`,
+`spaces.json`, `list:`), so nothing in the vault moved. Left:
+
+- **Spaces that are one word** are not converted for you: which name wins
+  (the space's or the tag's) is yours to say, from the space's own bar
+  (*make it a pile*, *just the word*, *rename tag*).
+- **Frames for video looks** need ffmpeg, which CI installs only when
+  there are videos to transcribe; otherwise a video is judged by its
+  poster alone.
+- **Looks in "more like this"**: `look` feeds search but not the vectors
+  (`tools/enrich/lib/embed.mjs`), so the tagger's numbers stay
+  comparable. Worth trying once `npm run eval-tags` can say it doesn't
+  hurt.
+
+---
+
+## Later: from a pile to a mind
+
+Ideas from December 2026, after words, piles and lenses. Not started.
+Each is derived or optional, so none asks you to file anything.
+
+- **Trails.** Saves come in bursts: a Tuesday-night rabbit hole of nine
+  things about one idea. Group saves made close together *and* close in
+  meaning (`savedAt` plus `index/vectors.bin`) into a trail, drawn as one
+  thread on the wall and as *saved in the same breath* in an open entry.
+  "I found it while I was looking at…" is the strongest cue people have,
+  and today it is thrown away.
+- **Done.** A thing in a pile like *to watch* can be marked done with one
+  optional tap, and leaves the pile. The date goes in `seen.json`, not on
+  the entry (invariant 3), and gives a log for free: films watched this
+  year.
+- **A monthly letter.** A scheduled run writes a private note: what you
+  were into, what's new, what faded, and one old save that connects to
+  this month. Resurfacing for themes, not single things. Haiku, cents.
+- **A map.** CI lays the vectors out in two dimensions (`index/map.json`)
+  and the canvas draws a field of tiles you can zoom, regions named by
+  their words. For when you remember the neighbourhood, not a word.
+- **Ambient return.** The extension knows the page you're on: a quiet
+  "3 things you kept from here", saved results marked on a search page,
+  "you saved this in 2024, and here's your note". Comes back when it's
+  relevant, not when it's scheduled; worth doing before Web Push.
+- **Asking.** A note that starts with `?` is answered by CI on its next
+  run, from the archive, citing saves with `[[links]]`, into `derived`.
+  A minute's wait for a question you otherwise couldn't ask, with no
+  server.
+- **Receding.** Saves never opened, in no pile or note, never given a
+  word by hand, fade from the default wall after a year or so: still
+  searchable (`is:faded`), back the moment they're touched. Keeps the
+  wall about what's alive, and says which videos are worth a copy.

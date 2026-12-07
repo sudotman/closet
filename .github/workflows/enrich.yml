@@ -88,6 +88,8 @@ jobs:
     env:
       CLOSET_VISION: ${{ (inputs.vision || vars.CLOSET_VISION == 'true') && 'true' || 'false' }}
       CLOSET_IMAGES: ${{ vars.CLOSET_IMAGES || 'all' }}
+      # How many entries a run names (and looks at) beyond those due.
+      CLOSET_NAME_CAP: ${{ vars.CLOSET_NAME_CAP || '300' }}
       # Part of the "already enriched" key: adding the key later should
       # bring summaries to entries enriched without it.
       CLOSET_AI: ${{ secrets.ANTHROPIC_API_KEY != '' && 'true' || 'false' }}
@@ -288,6 +290,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           export CLOSET_DEFERRED_FILE="$RUNNER_TEMP/enrich-deferred"
           export CLOSET_TRANSCRIBE_LEFT="$RUNNER_TEMP/transcribe-left"
+          export CLOSET_NAME_LEFT="$RUNNER_TEMP/name-left"
           export CLOSET_WHISPER_BIN="$HOME/.cache/closet-whisper/whisper-cli"
           mark_processed() {
             if [ "$EVENT" = workflow_dispatch ]; then return; fi
@@ -301,13 +304,17 @@ jobs:
               echo "some videos are still to transcribe; leaving these inputs open"
               return
             fi
+            if [ "$(cat "$CLOSET_NAME_LEFT" 2>/dev/null || echo 0)" != 0 ]; then
+              echo "some entries are still to name; leaving these inputs open"
+              return
+            fi
             mkdir -p .cache
             key=$(eval "$ARCHIVE_KEY")
             printf '%s\n' "$key" > .cache/enrich-done
             echo "key=$key" >> "$GITHUB_OUTPUT"
           }
           for attempt in 1 2 3; do
-            rm -f "$CLOSET_DEFERRED_FILE" "$CLOSET_TRANSCRIBE_LEFT"
+            rm -f "$CLOSET_DEFERRED_FILE" "$CLOSET_TRANSCRIBE_LEFT" "$CLOSET_NAME_LEFT"
             # First, so a new video's summary can use what it says.
             if [ -x "$CLOSET_WHISPER_BIN" ]; then
               node "$CODE/tools/enrich/transcribe.mjs" --budget 600 || echo "transcription failed; going on"

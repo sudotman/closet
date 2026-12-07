@@ -89,6 +89,10 @@ no package.json at the root. Only `tools/enrich/` has dependencies.
 - Every file opens with a `closet · <path>` header comment saying what it is.
   Read it before you change the file. Comments explain *why*.
 - UI copy is lowercase, terse and plain.
+- The UI says **words, piles, lenses**; the code and files say tags,
+  lists and spaces (`tags`, `list:`, `spaces.json`). Keep both: renaming
+  the data would move everything in the vault. A word is never offered as
+  a place, and a space that is only one tag is drawn as a word.
 
 ## Keep these in sync
 

@@ -192,19 +192,38 @@
     return spaces.list.filter(function (s) { return isList(s) && Schema.listIndex(s.ids, entry) !== -1; });
   }
 
-  /* A space that is one tag (tag:humor): putting something in it
-     means tagging it. The tag, or ''. */
+  /* A space that is only one tag (tag:humor). It is a word with a
+     name, not a place: nothing is put in it, and the detail view
+     never offers it. Its bar offers to make it a pile or let it go.
+     The tag, or ''. */
   function spaceTag(s) {
     var m = s && !isList(s) && String(s.query || '').trim().match(/^tag:(?:"([^"]+)"|(\S+))$/i);
     return m ? (m[1] || m[2]).toLowerCase() : '';
   }
 
-  /* Where `entries` could go, best first: your lists, and the spaces
-     that are one tag. Ranked by how much their members share tags, a
-     site or a kind with them, then the newest, so there is something
-     to tap instead of a name to type. Ones already holding every
-     entry are left out. Each is { name, tag } (tag only for a tag
-     space). */
+  /* Lenses: saved searches worth looking through, the spaces that
+     are neither piles nor a single word. */
+  function lenses() {
+    return spaces.list.filter(function (s) { return !isList(s) && !spaceTag(s); });
+  }
+
+  /* The lenses that show `entry`. "More like this" lenses need the
+     vectors and are left out: they would say little. */
+  function lensesShowing(entry) {
+    if (!C().matches) return [];
+    return lenses().filter(function (s) {
+      if (/(^|\s)-?like:/i.test(s.query)) return false;
+      try { return C().matches(s.query, entry); } catch (err) { return false; }
+    });
+  }
+
+  var TODAY = 'today';
+
+  /* Piles `entries` could go in, best first: the ones whose members
+     share tags or a site with them, then the newest, so there is
+     something to tap instead of a name to type. Piles already holding
+     every entry are left out. Each is { name }. Only piles: a word is
+     offered as a word, never as a place. */
   function suggestLists(entries, max) {
     entries = (entries || []).filter(Boolean);
     if (!entries.length) return [];
@@ -229,29 +248,76 @@
     });
     var scored = [];
     spaces.list.forEach(function (s, i) {
-      var tag = spaceTag(s);
-      var members;
-      if (isList(s)) {
-        if (entries.every(function (e) { return Schema.listIndex(s.ids, e) !== -1; })) return;
-        /* The newest forty say what it is about now. */
-        members = s.ids.slice(-40).map(function (id) { return byKey.get(id); }).filter(Boolean);
-      } else if (tag) {
-        if (entries.every(function (e) { return (e.tags || []).indexOf(tag) !== -1; })) return;
-        members = all.filter(function (e) { return (e.tags || []).indexOf(tag) !== -1; }).slice(-40);
-      } else return;
+      if (!isList(s)) return;
+      if (entries.every(function (e) { return Schema.listIndex(s.ids, e) !== -1; })) return;
+      /* The newest forty say what it is about now. */
+      var members = s.ids.slice(-40).map(function (id) { return byKey.get(id); }).filter(Boolean);
       var sum = 0;
       members.forEach(function (m) {
         var f = feats(m);
         Object.keys(f).forEach(function (k) { if (want[k]) sum += Math.min(want[k], f[k]); });
       });
       var score = members.length ? sum / Math.sqrt(members.length) : 0;
-      /* CI already thinks it is about this space's tag. */
-      if (tag && want['t:' + tag]) score += 10;
-      scored.push({ name: s.name, tag: tag, score: score, at: i });
+      scored.push({ name: s.name, score: score, at: i });
     });
     /* Ties keep the order you gave your spaces. */
     scored.sort(function (a, b) { return b.score - a.score || a.at - b.at; });
-    return scored.slice(0, max || scored.length).map(function (x) { return x.tag ? { name: x.name, tag: x.tag } : { name: x.name }; });
+    return scored.slice(0, max || scored.length).map(function (x) { return { name: x.name }; });
+  }
+
+  /* Piles to offer `entries`: today first, when not every one is in
+     it already (made on the first tap), then the likeliest. */
+  function offerPiles(entries, max) {
+    var out = suggestLists(entries).filter(function (s) { return s.name !== TODAY; });
+    var today = spaces.list.filter(function (s) { return isList(s) && s.name === TODAY; })[0];
+    var inToday = today && entries.every(function (e) { return Schema.listIndex(today.ids, e) !== -1; });
+    if (!inToday) out.unshift({ name: TODAY });
+    return max ? out.slice(0, max) : out;
+  }
+
+  /* Take `entries` out of one pile and into another, as steps, so the
+     move merges like any other change. */
+  function movePile(entries, from, to) {
+    var src = spaces.list.filter(function (s) { return isList(s) && s.name === from; })[0];
+    var chain = Promise.resolve();
+    entries.forEach(function (e) {
+      var id = listId(e);
+      var held = src ? heldId(src, e) : id;
+      chain = chain.then(function () { return Vault.stepList(to, { op: 'add', id: id }); })
+        .then(function () { return Vault.stepList(from, { op: 'remove', id: held }); });
+    });
+    return chain.then(function () {
+      return Vault.spaces();
+    }).then(function (list) {
+      return settleSpaces(list, from);
+    }).catch(function (err) { toast(err.message, 'bad'); });
+  }
+
+  /* After steps: an emptied pile ends, then the wall catches up. */
+  function settleSpaces(list, name) {
+    spaces.list = list;
+    var emptied = list.filter(function (s) { return s.name === name && isList(s) && !s.ids.length; })[0];
+    if (emptied) {
+      return saveSpaces(list.filter(function (s) { return s !== emptied; })).then(function () {
+        C().refresh();
+        return spaces.list;
+      });
+    }
+    C().repaintChips();
+    C().refresh();
+    return Promise.resolve(list);
+  }
+
+  /* Rename a pile everywhere, as a step: the vault's copy is found
+     under its old name. */
+  function renamePile(from, to) {
+    return Vault.stepList(from, { op: 'rename', to: to }).then(function (list) {
+      spaces.list = list;
+      if (C().query().trim() === listQuery(from)) C().setQuery(listQuery(to));
+      C().repaintChips();
+      toast('renamed to “' + to + '”', 'ok');
+      return list;
+    }).catch(function (err) { toast(err.message, 'bad'); });
   }
 
   /* Tags worth offering for `entries`, best first, so a tag is a tap
@@ -311,19 +377,9 @@
   /* Add to, take out of, or move within a list; made if new. */
   function stepList(name, step) {
     return Vault.stepList(name, step).then(function (list) {
-      spaces.list = list;
       /* Taking the last thing out of a list ends it: an empty list
          is only ever a leftover. */
-      var emptied = step.op === 'remove' && list.filter(function (s) { return s.name === name && isList(s) && !s.ids.length; })[0];
-      if (emptied) {
-        return saveSpaces(list.filter(function (s) { return s !== emptied; })).then(function () {
-          C().refresh();
-          return spaces.list;
-        });
-      }
-      C().repaintChips();
-      C().refresh();
-      return list;
+      return settleSpaces(list, step.op === 'remove' ? name : null);
     }).catch(function (err) { toast(err.message, 'bad'); });
   }
 
@@ -358,6 +414,8 @@
      forget the space it already is. */
   function paintMeta(host, q) {
     host.innerHTML = '';
+    var ending = document.getElementById('endDay');
+    if (ending && q !== listQuery(TODAY)) ending.remove();
     var form = $('spaceForm');
     if (!form.hidden) return;
     var shown = shownSpaces();
@@ -366,20 +424,55 @@
     if (openList) {
       /* A public list, read from the site: nothing to change here. */
     } else if (q && i === -1 && window.ClosetStore) {
-      host.appendChild(button('text-btn', 'save as a space', 'keep this search, like a folder that fills itself', function () {
-        ask({ value: q.replace(/^like:.*/, 'more like this').slice(0, 40), placeholder: 'name this space' });
+      host.appendChild(button('text-btn', 'keep as a lens', 'keep this search, a way of looking you can come back to', function () {
+        ask({ value: q.replace(/^like:.*/, 'more like this').slice(0, 40), placeholder: 'name this lens' });
       }));
-      /* A search's results, as they stand, become a list to arrange. */
+      /* A search's results, as they stand, become a pile to arrange. */
       if (C().canEdit()) {
-        host.appendChild(button('text-btn', 'make a list of these', 'keep what this search finds now, in an order you can change', function () {
-          ask({ value: q.replace(/^like:.*/, 'more like this').slice(0, 40), placeholder: 'name the list', ok: 'make list', done: makeList });
+        host.appendChild(button('text-btn', 'make a pile of these', 'keep what this search finds now, in an order you can change', function () {
+          ask({ value: q.replace(/^like:.*/, 'more like this').slice(0, 40), placeholder: 'name the pile', ok: 'make pile', done: makeList });
         }));
       }
     } else if (i !== -1) {
       var space = spaces.list[i];
+      var word = spaceTag(space);
       if (isList(space) && C().canEdit()) {
-        host.appendChild(button('text-btn', space.public ? '● public list' : '○ make public',
-          space.public ? 'take this list off the site' : 'show this list on the site: only its published things', function () {
+        if (space.name === TODAY && space.ids.length) {
+          host.appendChild(button('text-btn', 'end the day', 'for each thing in today: keep it, wind down with it, or let it go back', function () {
+            endTheDay();
+          }));
+        }
+        host.appendChild(button('text-btn', 'rename', 'rename this pile', function () {
+          ask({ value: space.name, placeholder: 'the pile’s new name', ok: 'rename', done: function (to) { renamePile(space.name, to); } });
+        }));
+      }
+      /* A space that is one word was a way to name a tag. Make it the
+         pile it was meant to be, or let the word stand on its own. */
+      if (word && C().canEdit()) {
+        host.appendChild(button('text-btn', 'make it a pile', 'a pile called ' + space.name + ', holding what it shows now; #' + word + ' stays on them', function () {
+          var ids = [];
+          var seen = new Set();
+          C().visible().forEach(function (e) {
+            var id = listId(e);
+            if (!seen.has(id)) { seen.add(id); ids.push(id); }
+          });
+          saveSpaces(spaces.list.map(function (s, j) {
+            return j === i ? { name: space.name, ids: ids, pinned: space.pinned, offline: space.offline } : s;
+          })).then(function () {
+            C().setQuery(listQuery(space.name));
+            toast('“' + space.name + '” is a pile now. #' + word + ' is still on them: untag from the bar if you like', 'ok', 5200);
+          });
+        }));
+        host.appendChild(button('text-btn', 'just the word', 'forget this space: #' + word + ' has its own chip', function () {
+          saveSpaces(spaces.list.filter(function (_, j) { return j !== i; })).then(function () {
+            C().toggleTag(word);
+            toast('#' + word + ' is a word again', 'ok');
+          });
+        }));
+      }
+      if (isList(space) && C().canEdit()) {
+        host.appendChild(button('text-btn', space.public ? '● public pile' : '○ make public',
+          space.public ? 'take this pile off the site' : 'show this pile on the site: only its published things', function () {
             saveSpaces(spaces.list.map(function (s, j) {
               var copy = Object.assign({}, s);
               if (j === i) { if (s.public) delete copy.public; else copy.public = true; }
@@ -408,7 +501,7 @@
             if (!space.offline) C().warmOffline();
           }));
       }
-      host.appendChild(button('text-btn', isList(space) ? 'forget list' : 'forget space', 'forget ' + space.name + ' (what it holds stays)', function () {
+      host.appendChild(button('text-btn', isList(space) ? 'forget pile' : word ? 'forget space' : 'forget lens', 'forget ' + space.name + ' (what it holds stays)', function () {
         saveSpaces(spaces.list.filter(function (_, j) { return j !== i; }));
       }));
     }
@@ -418,7 +511,7 @@
   /* What the search on show finds now, as a list to arrange. */
   function makeList(name) {
     if (spaces.list.some(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })) {
-      toast('there is already a space called “' + name + '”', 'bad');
+      toast('there is already a pile or lens called “' + name + '”', 'bad');
       return;
     }
     var ids = [];
@@ -429,8 +522,71 @@
     });
     saveSpaces(spaces.list.concat([{ name: name, ids: ids }])).then(function () {
       C().setQuery(listQuery(name));
-      toast('made the list “' + name + '”', 'ok');
+      toast('made the pile “' + name + '”', 'ok');
     });
+  }
+
+  /* End of the day: everything in today either stays for tomorrow,
+     goes to the wind-down pile, or goes back to the pool (out of
+     every pile, never deleted). Back to the pool is the default, so
+     today starts empty unless you keep something. */
+  var WIND_DOWN = 'when i\'m done';
+
+  function endTheDay() {
+    var today = spaces.list.filter(function (s) { return isList(s) && s.name === TODAY; })[0];
+    var old = document.getElementById('endDay');
+    if (old) old.remove();
+    if (!today || !today.ids.length) return;
+    var seen = new Set();
+    var held = C().entries().filter(function (e) {
+      if (e.__deleted || Schema.listIndex(today.ids, e) === -1) return false;
+      var id = listId(e);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    var choice = {};
+    var box = el('div', 'endday');
+    box.id = 'endDay';
+    box.appendChild(el('p', 'endday__head', 'end of the day: where does each go?'));
+    held.forEach(function (e) {
+      choice[e.id] = 'pool';
+      var row = el('div', 'endday__row');
+      row.appendChild(el('span', 'endday__title', Card.entryTitle(e)));
+      var seg = el('div', 'seg endday__seg');
+      [['keep', 'keep for tomorrow'], ['wind', WIND_DOWN], ['pool', 'back to the pool']].forEach(function (o) {
+        var b = button(o[0] === 'pool' ? 'is-on' : '', o[1], null, function () {
+          choice[e.id] = o[0];
+          Array.prototype.forEach.call(seg.children, function (x) { x.classList.toggle('is-on', x === b); });
+        });
+        seg.appendChild(b);
+      });
+      row.appendChild(seg);
+      box.appendChild(row);
+    });
+    var acts = el('div', 'endday__acts');
+    acts.appendChild(button('pill-btn', 'done', 'move them as chosen', function () {
+      var chain = Promise.resolve();
+      var back = 0;
+      var wind = 0;
+      held.forEach(function (e) {
+        var c = choice[e.id];
+        if (c === 'keep') return;
+        if (c === 'wind') { wind++; chain = chain.then(function () { return Vault.stepList(WIND_DOWN, { op: 'add', id: listId(e) }); }); }
+        else back++;
+        chain = chain.then(function () { return Vault.stepList(TODAY, { op: 'remove', id: heldId(today, e) }); });
+      });
+      box.remove();
+      chain.then(function () { return Vault.spaces(); })
+        .then(function (list) { return settleSpaces(list, TODAY); })
+        .then(function () {
+          toast([back ? back + ' back to the pool' : '', wind ? wind + ' to ' + WIND_DOWN : ''].filter(Boolean).join(', ') || 'all kept for tomorrow', 'ok', 3200);
+        }).catch(function (err) { toast(err.message, 'bad'); });
+    }));
+    acts.appendChild(button('text-btn', 'not now', null, function () { box.remove(); }));
+    box.appendChild(acts);
+    var meta = $('meta');
+    meta.parentNode.insertBefore(box, meta.nextSibling);
   }
 
   /* The one field under the chips, for whatever needs a name: a new
@@ -653,9 +809,14 @@
   }
 
   /* A text field that saves itself when you stop typing or leave it. */
-  function liveText(entry, key, cls, placeholder) {
+  /* `shown`, when given, is what the field starts with instead of the
+     stored value (a title that is only a guess starts empty, with the
+     machine's name as its placeholder); nothing is written until the
+     text differs from it. */
+  function liveText(entry, key, cls, placeholder, shown) {
     var t = el('textarea', cls);
-    t.value = entry[key] || '';
+    var start = shown != null ? shown : entry[key] || '';
+    t.value = start;
     t.placeholder = placeholder || '';
     t.spellcheck = true;
     t.rows = 1;
@@ -664,7 +825,8 @@
       clearTimeout(timer);
       var v = t.value;
       var e = current();
-      if (!e || (e[key] || '') === v) return;
+      if (!e || v === start || (e[key] || '') === v) return;
+      start = v;
       change(function (x) { if (v.trim()) x[key] = v; else delete x[key]; }, { quiet: true });
     };
     t.addEventListener('input', function () {
@@ -1538,14 +1700,24 @@
     if (edit) {
       /* A note with no title yet is named by its first line. */
       var untitled = (rt === 'text' || rt === 'text_link') && !entry.title;
+      /* A guessed title (an import's caption line) gives way to the
+         machine's name: the field starts empty, the name shows as its
+         placeholder, and typing makes the title yours. */
+      var named = Schema.machineTitle(entry);
       var title = liveText(entry, 'title', 'd-title', untitled
-        ? (firstLineOf(entry.text) || 'untitled note') : Card.entryTitle(entry));
+        ? (firstLineOf(entry.text) || 'untitled note') : Card.entryTitle(entry), named ? '' : null);
       title.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') { ev.preventDefault(); title.blur(); }
       });
       side.appendChild(title);
     } else {
       side.appendChild(el('h2', 'd-title', Card.entryTitle(entry)));
+    }
+    /* Your title stays on top; what the machines would call it sits
+       quietly under it, and search finds both. */
+    if (d.title && entry.title && !Schema.titleIsGuess(entry) &&
+        String(d.title).trim().toLowerCase() !== String(entry.title).trim().toLowerCase() && C().signedIn()) {
+      side.appendChild(el('p', 'd-aka', d.title));
     }
 
     /* where it lives */
@@ -1600,11 +1772,12 @@
     if (back) side.appendChild(section('linked from', back));
     if (Notes && edit && !isNote && !entry.__draft) side.appendChild(section('use this in', useIn(entry)));
 
-    /* tags */
+    /* words: what it is to you. Any word, a subject, a use or a mood;
+       stored as tags. */
     var tags = el('div', 'd-tags');
     (entry.tags || []).forEach(function (t) {
       var chipEl = el('span', 'd-tag');
-      chipEl.appendChild(button('d-tag__name', '#' + t, 'everything tagged ' + t, function () {
+      chipEl.appendChild(button('d-tag__name', '#' + t, 'everything with the word ' + t, function () {
         close();
         C().toggleTag(t);
       }));
@@ -1617,9 +1790,9 @@
       }
       tags.appendChild(chipEl);
     });
-    /* Tags it might take, one tap each: CI's first, then what things
-       like it are tagged. Never shown to a visitor. Dismissing one
-       means neither CI nor this offers it again. */
+    /* Words it might take, one tap each: CI's first, then the words on
+       things like it. Never shown to a visitor. Dismissing one means
+       neither CI nor this offers it again. */
     if (edit) {
       var sugg = suggestTags(C().group(entry) || [entry]);
       var shown = Math.max(4, sugg.filter(function (s) { return s.ci; }).length);
@@ -1644,7 +1817,7 @@
         tags.appendChild(chipEl);
       });
       if (hiddenTags.length) {
-        var moreTags = button('text-btn', hiddenTags.length + ' more', 'other tags it might take', function () {
+        var moreTags = button('text-btn', hiddenTags.length + ' more', 'other words it might take', function () {
           hiddenTags.forEach(function (c) { c.hidden = false; });
           moreTags.remove();
         });
@@ -1652,7 +1825,7 @@
       }
       var fromCi = sugg.filter(function (s) { return s.ci; }).map(function (s) { return s.tag; });
       if (fromCi.length > 1) {
-        tags.appendChild(button('text-btn', 'accept suggested', 'add every tag suggested from what it is', function () {
+        tags.appendChild(button('text-btn', 'accept suggested', 'add every word suggested from what it is', function () {
           changeGroup(function (e) { fromCi.forEach(function (t) { if (e.tags.indexOf(t) === -1) e.tags.push(t); }); });
         }));
       }
@@ -1660,7 +1833,7 @@
     if (edit) {
       var input = el('input', 'd-tag-input');
       input.id = 'dTagInput';
-      input.placeholder = (entry.tags || []).length ? 'add a tag' : 'add tags';
+      input.placeholder = 'any word';
       input.setAttribute('list', 'dTagList');
       input.autocomplete = 'off';
       input.autocapitalize = 'off';
@@ -1692,7 +1865,7 @@
       input.addEventListener('change', commitTags);
       tags.append(input, dl);
     }
-    if ((entry.tags || []).length || edit) side.appendChild(section('tags', tags));
+    if ((entry.tags || []).length || edit) side.appendChild(section('words', tags));
 
     if (edit && (entry.dismissedTags || []).length) {
       var dBox = el('p', 'd-dismissed');
@@ -1716,8 +1889,25 @@
       side.appendChild(section('link', u));
     }
 
-    /* the lists it is in */
-    if (edit && !entry.__draft) side.appendChild(section('lists', listsBox(entry)));
+    /* piles: where it is right now */
+    if (edit && !entry.__draft) side.appendChild(section('piles', listsBox(entry)));
+
+    /* the lenses that show it: nothing to do, just where it turns up */
+    if (C().signedIn() && !entry.__draft) {
+      var through = lensesShowing(entry);
+      if (through.length) {
+        var lbox = el('div', 'd-tags');
+        through.forEach(function (s) {
+          var chipEl = el('span', 'd-tag d-tag--lens');
+          chipEl.appendChild(button('d-tag__name', '◎ ' + s.name, 'look through ' + s.name, function () {
+            close();
+            C().setQuery(s.query);
+          }));
+          lbox.appendChild(chipEl);
+        });
+        side.appendChild(section('seen through', lbox));
+      }
+    }
 
     /* its own file: here, on its way, or only where it came from */
     if (edit && !entry.__draft && Schema.copyState(entry)) side.appendChild(section('a copy', copyBox(entry, vault)));
@@ -1772,6 +1962,21 @@
         objs.appendChild(chipEl);
       });
       side.appendChild(section('in it', objs));
+    }
+
+    /* How it is shot, in camera words: each one a search, so shot
+       references find each other ("close-up", "low key"). */
+    if ((d.look || []).length) {
+      var looks = el('div', 'd-tags');
+      d.look.forEach(function (w) {
+        var chipEl = el('span', 'd-tag d-tag--object');
+        chipEl.appendChild(button('d-tag__name', w, 'everything shot like this: ' + w, function () {
+          close();
+          C().setQuery('"' + w + '"');
+        }));
+        looks.appendChild(chipEl);
+      });
+      side.appendChild(section('how it looks', looks));
     }
 
     if (facts.length) {
@@ -1984,17 +2189,29 @@
     });
   }
 
-  /* Its lists: each one a way back to the list, or out of it; and a
-     field to put it in another (a new name makes a new list). */
+  /* Its piles: each one a way back to the pile, out of it, or on to
+     another; then the piles it could go in (today first), one tap
+     each; and a field for a new one. A word is never offered here:
+     words have their own row. */
+  var pileMove = { id: null, from: null };
+
   function listsBox(entry) {
     var box = el('div', 'd-tags');
     var id = listId(entry);
+    var group = C().group(entry) || [entry];
+    var moving = pileMove.id === entry.id ? pileMove.from : null;
     listsHolding(entry).forEach(function (s) {
-      var chipEl = el('span', 'd-tag d-tag--list');
-      chipEl.appendChild(button('d-tag__name', s.name, 'open the list ' + s.name, function () {
+      var chipEl = el('span', 'd-tag d-tag--list' + (moving === s.name ? ' is-moving' : ''));
+      chipEl.appendChild(button('d-tag__name', s.name, 'open the pile ' + s.name, function () {
         close();
         C().setQuery(listQuery(s.name));
       }));
+      var mv = button('d-tag__x d-tag__mv', '→', 'move it from ' + s.name + ' to another pile', function () {
+        pileMove = moving === s.name ? { id: null, from: null } : { id: entry.id, from: s.name };
+        paintSide();
+      });
+      mv.setAttribute('aria-label', 'move out of ' + s.name);
+      chipEl.appendChild(mv);
       var x = button('d-tag__x', '×', 'take it out of ' + s.name, function () {
         var held = heldId(s, entry);
         stepList(s.name, { op: 'remove', id: held }).then(function () { paintSide(); });
@@ -2003,38 +2220,53 @@
       chipEl.appendChild(x);
       box.appendChild(chipEl);
     });
-    /* Into a tag space: tag it, the whole group, as tags go. */
-    function putIn(s) {
-      if (s.tag) {
-        return changeGroup(function (e) {
-          if (e.tags.indexOf(s.tag) === -1) e.tags.push(s.tag);
-          if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (t) { return t !== s.tag; });
-        }).then(function () { toast('added to ' + s.name + ' (tagged ' + s.tag + ')', 'ok', 1800); });
-      }
-      return stepList(s.name, { op: 'add', id: id }).then(function () {
-        toast('added to ' + s.name, 'ok', 1800);
+    function putIn(name) {
+      return stepList(name, { op: 'add', id: id }).then(function () {
+        toast('into ' + name, 'ok', 1800);
         paintSide();
       });
     }
+    var offers = offerPiles(group);
+    if (moving) {
+      /* Moving: every other pile, today first. */
+      var row = el('div', 'd-move');
+      row.appendChild(el('span', 'd-move__lead', 'move from ' + moving + ' to'));
+      offers.filter(function (s) { return s.name !== moving; }).forEach(function (s) {
+        var chipEl = el('span', 'd-tag d-tag--sugg d-tag--pile');
+        chipEl.appendChild(button('d-tag__name', '→ ' + s.name, 'move it from ' + moving + ' to ' + s.name, function () {
+          var from = moving;
+          pileMove = { id: null, from: null };
+          movePile([entry], from, s.name).then(function () {
+            toast('moved from ' + from + ' to ' + s.name, 'ok', 2200);
+            paintSide();
+          });
+        }));
+        row.appendChild(chipEl);
+      });
+      row.appendChild(button('text-btn', 'cancel', null, function () { pileMove = { id: null, from: null }; paintSide(); }));
+      box.appendChild(row);
+      return box;
+    }
     /* The likeliest four, and the rest a tap away. */
     var rest = [];
-    suggestLists([entry]).forEach(function (s, i) {
-      var chipEl = el('span', 'd-tag d-tag--sugg');
-      chipEl.appendChild(button('d-tag__name', '+ ' + s.name, s.tag ? 'tag it ' + s.tag + ', so it is in ' + s.name : 'add it to ' + s.name, function () {
-        putIn(s);
+    offers.forEach(function (s, i) {
+      var chipEl = el('span', 'd-tag d-tag--sugg d-tag--pile');
+      chipEl.appendChild(button('d-tag__name', '+ ' + s.name, s.name === TODAY && !spaces.list.some(function (x) { return x.name === TODAY; })
+        ? 'start today: a pile for what you want at hand' : 'put it in ' + s.name, function () {
+        putIn(s.name);
       }));
       if (i >= 4) { chipEl.hidden = true; rest.push(chipEl); }
       box.appendChild(chipEl);
     });
     if (rest.length) {
-      var more = button('text-btn', 'all ' + (rest.length + 4), 'every space and list it could go in', function () {
+      var more = button('text-btn', 'all ' + (rest.length + 4), 'every pile it could go in', function () {
         rest.forEach(function (c) { c.hidden = false; });
         more.remove();
       });
       box.appendChild(more);
     }
     var input = el('input', 'd-tag-input');
-    input.placeholder = 'add to a space or list';
+    input.placeholder = 'a new pile';
     input.setAttribute('list', 'dListList');
     input.autocomplete = 'off';
     input.enterKeyHint = 'done';
@@ -2042,8 +2274,7 @@
     dl.id = 'dListList';
     var holding = listsHolding(entry).map(function (s) { return s.name; });
     spaces.list.forEach(function (s) {
-      var tag = spaceTag(s);
-      if (isList(s) ? holding.indexOf(s.name) !== -1 : !tag || (entry.tags || []).indexOf(tag) !== -1) return;
+      if (!isList(s) || holding.indexOf(s.name) !== -1) return;
       var o = el('option');
       o.value = s.name;
       dl.appendChild(o);
@@ -2053,10 +2284,12 @@
       input.value = '';
       if (!name) return;
       var same = spaces.list.filter(function (s) { return s.name.toLowerCase() === name.toLowerCase(); })[0];
-      if (same && spaceTag(same)) { putIn({ name: same.name, tag: spaceTag(same) }); return; }
-      if (same && !isList(same)) { toast('“' + same.name + '” is a search, not a list', 'bad'); return; }
+      if (same && !isList(same)) {
+        toast('“' + same.name + '” is ' + (spaceTag(same) ? 'a word (#' + spaceTag(same) + '), not a pile' : 'a lens, not a pile'), 'bad');
+        return;
+      }
       stepList(same ? same.name : name, { op: 'add', id: id }).then(function () {
-        toast(same ? 'added to ' + same.name : 'made the list “' + name + '”', 'ok', 1800);
+        toast(same ? 'into ' + same.name : 'made the pile “' + name + '”', 'ok', 1800);
         paintSide();
       });
     };
@@ -2467,6 +2700,9 @@
     spaces: shownSpaces,
     lists: function () { return spaces.list.filter(isList); },
     suggestLists: suggestLists,
+    offerPiles: offerPiles,
+    movePile: movePile,
+    spaceTag: spaceTag,
     suggestTags: suggestTags,
     reloadSpaces: loadSpaces,
     stepList: stepList,

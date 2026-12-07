@@ -1588,7 +1588,50 @@ html.is-selecting .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 .d-share__sum { margin: 0; font-size: 13px; line-height: 1.5; color: var(--fg-2); }
 .reader--side { max-height: 60vh; overflow: auto; padding: 4px 2px; }
 
+/* the machines' name for it, under a title you wrote */
+.d-aka { margin: -4px 0 10px; font-size: 13px; color: var(--fg-3); }
+
+/* piles: where a thing is now; lenses: the searches that show it */
 .d-tag--list { background: var(--accent-soft); }
+.d-tag--list.is-moving { outline: 1px solid var(--accent); }
+.d-tag__mv { font-size: 13px; }
+.d-tag--sugg.d-tag--pile { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.d-tag--lens { background: transparent; border: 1px solid color-mix(in srgb, var(--link) 45%, transparent); }
+.d-tag--lens .d-tag__name { color: var(--link); }
+.d-move { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; margin-top: 4px; }
+.d-move__lead { font-size: 12.5px; color: var(--fg-3); margin-right: 2px; }
+
+.chip--pile { border-color: transparent; background: var(--accent-soft); color: var(--fg); }
+.chip--pile .chip__glyph { color: var(--accent); opacity: 0.9; }
+.chip--lens .chip__glyph { color: var(--link); opacity: 0.9; }
+.chip--new::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.selbar__btn--pile { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* end of the day: what today holds, and where each goes */
+.endday {
+  margin: 8px 0 16px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 14px;
+  background: var(--bg-raised);
+}
+.endday__head { margin: 0 0 8px; font-size: 13px; color: var(--fg-2); }
+.endday__row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.endday__row:first-of-type { border-top: 0; }
+.endday__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.endday__seg button { font-size: 12px; }
+.endday__acts { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+@media (max-width: 720px) {
+  .endday__row { flex-wrap: wrap; }
+  .endday__title { flex-basis: 100%; }
+}
 
 .d-raw { margin-top: 18px; }
 .d-raw summary { cursor: pointer; font-size: 12.5px; color: var(--fg-3); }

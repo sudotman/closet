@@ -263,30 +263,31 @@
     paintListSuggestions();
   }
 
-  /* Tags the chosen ones might take, and lists they might go in, one
-     tap each. A tag a tag space offered already is not offered twice. */
+  /* Words the chosen ones might take, and piles they might go in, one
+     tap each; each offered once, as what it is. Looking at a pile,
+     its piles are moves: out of this one, into that. */
   function paintListSuggestions() {
     if (!sel.sugg) return;
     sel.sugg.innerHTML = '';
     var P = Panels();
-    var can = sel.ids.size && canEdit() && P && P.suggestLists;
-    var names = can ? P.suggestLists(chosenTiles(), 3) : [];
-    var viaSpace = names.map(function (s) { return s.tag; }).filter(Boolean);
-    var tags = can ? P.suggestTags(chosen(), 6).filter(function (s) { return viaSpace.indexOf(s.tag) === -1; }).slice(0, 3) : [];
+    var can = sel.ids.size && canEdit() && P && P.offerPiles;
+    var from = can ? arranging() : null;
+    var names = can ? P.offerPiles(chosenTiles()).filter(function (s) { return !from || s.name !== from.name; }).slice(0, 3) : [];
+    var tags = can ? P.suggestTags(chosen(), 3) : [];
     sel.sugg.hidden = !names.length && !tags.length;
     tags.forEach(function (s) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'selbar__btn selbar__btn--list';
       b.textContent = '+ #' + s.tag;
-      b.title = 'tag them ' + s.tag;
+      b.title = 'give them the word ' + s.tag;
       b.addEventListener('click', function () {
         updateMany(chosen(), function (e) {
           if (e.tags.indexOf(s.tag) === -1) e.tags.push(s.tag);
           if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== s.tag; });
         }).then(function () {
           paintListSuggestions();
-          notify('tagged ' + s.tag, 'ok');
+          notify('#' + s.tag + ' on them', 'ok');
         }).catch(function (err) { notify(err.message, 'bad'); });
       });
       sel.sugg.appendChild(b);
@@ -294,11 +295,12 @@
     names.forEach(function (s) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'selbar__btn selbar__btn--list';
-      b.textContent = '+ ' + s.name;
-      b.title = s.tag ? 'tag them ' + s.tag + ', so they are in ' + s.name : 'put them in ' + s.name;
+      b.className = 'selbar__btn selbar__btn--list selbar__btn--pile';
+      b.textContent = (from ? '→ ' : '+ ') + s.name;
+      b.title = from ? 'move them from ' + from.name + ' to ' + s.name : 'put them in ' + s.name;
       b.addEventListener('click', function () {
-        ACTS.list(b, s).catch(function (err) { notify(err.message, 'bad'); });
+        var r = from ? ACTS.move(b, s, from) : ACTS.list(b, s);
+        r.catch(function (err) { notify(err.message, 'bad'); });
       });
       sel.sugg.appendChild(b);
     });
@@ -359,17 +361,9 @@
     list: function (b, picked) {
       var name = picked ? picked.name : sel.input.value.trim();
       var P = Panels();
-      if (!name) { sel.input.focus(); return notify('type a list name: a new one is made', 'bad'); }
-      /* A space that is one tag: tag them. */
-      if (picked && picked.tag) {
-        return updateMany(chosen(), function (e) {
-          if (e.tags.indexOf(picked.tag) === -1) e.tags.push(picked.tag);
-          if (e.dismissedTags) e.dismissedTags = e.dismissedTags.filter(function (x) { return x !== picked.tag; });
-        }).then(function () {
-          paintListSuggestions();
-          notify('into ' + name + ' (tagged ' + picked.tag + ')', 'ok');
-        });
-      }
+      if (!name) { sel.input.focus(); return notify('type a pile’s name: a new one is made', 'bad'); }
+      var same = P.spaces().filter(function (s) { return s.name.toLowerCase() === name.toLowerCase() && !Array.isArray(s.ids); })[0];
+      if (same) return Promise.resolve(notify('“' + same.name + '” is a lens or a word, not a pile', 'bad'));
       var tiles = chosenTiles();
       return tiles.reduce(function (chain, e) {
         return chain.then(function () { return P.stepList(name, { op: 'add', id: P.listId(e) }); });
@@ -377,6 +371,14 @@
         if (!picked) sel.input.value = '';
         paintListSuggestions();
         notify(tiles.length + ' into ' + name, 'ok', 3000, { label: 'open', fn: function () { setQuery(Panels().listQuery(name), { now: true }); } });
+      });
+    },
+    /* Out of the pile on show, into another: steps, so it merges. */
+    move: function (b, picked, from) {
+      var tiles = chosenTiles();
+      return Panels().movePile(tiles, from.name, picked.name).then(function () {
+        clearChosen();
+        notify(tiles.length + ' moved to ' + picked.name, 'ok', 3000, { label: 'open', fn: function () { setQuery(Panels().listQuery(picked.name), { now: true }); } });
       });
     },
     publish: function () {
@@ -444,7 +446,7 @@
     bar.appendChild(sel.count);
     sel.input = document.createElement('input');
     sel.input.className = 'selbar__input';
-    sel.input.placeholder = 'tags, or a list';
+    sel.input.placeholder = 'words, or a pile';
     sel.input.autocomplete = 'off';
     sel.input.spellcheck = false;
     sel.input.addEventListener('keydown', function (ev) {
@@ -456,9 +458,9 @@
     sel.sugg.className = 'selbar__sugg';
     sel.sugg.hidden = true;
     bar.appendChild(sel.sugg);
-    [['tag', 'tag', 'add these tags to every one'],
-     ['untag', 'untag', 'take these tags off every one'],
-     ['list', 'to list', 'put them in this list, in the order shown (a new name makes a list)'],
+    [['tag', '+ word', 'give every one these words'],
+     ['untag', '− word', 'take these words off every one'],
+     ['list', 'to pile', 'put them in this pile, in the order shown (a new name makes a pile)'],
      ['publish', 'publish', 'put them on the site'],
      ['hide', 'private', 'take them off the site, keep them in the vault'],
      ['keep', 'keep a copy', 'ask for each video or post’s own file, not only the link'],
@@ -1038,12 +1040,22 @@
       onClick: function () { state.tags = []; setQuery('', { now: true }); }
     }));
 
-    spaces.forEach(function (s) {
+    /* Piles first (where things are now), then lenses (ways of
+       looking). A space that is one word is drawn with the words. */
+    var word = P && P.spaceTag ? P.spaceTag : function () { return ''; };
+    var named = {};
+    spaces.forEach(function (s) { var t = word(s); if (t && !named[t]) named[t] = s; });
+    var piles = spaces.filter(function (s) { return Array.isArray(s.ids); });
+    var looks = spaces.filter(function (s) { return !Array.isArray(s.ids) && !word(s); });
+    piles.concat(looks).forEach(function (s) {
       var related = 'like:"space:' + s.name + '"';
+      var pile = Array.isArray(s.ids);
       chipsEl.appendChild(chip(s.name, {
         on: q === s.query,
-        glyph: s.pinned ? '◆' : '◇',
-        title: s.query,
+        glyph: s.pinned ? '◆' : pile ? '▤' : '◎',
+        cls: pile ? 'chip--pile' : 'chip--lens',
+        n: pile ? s.ids.length : null,
+        title: pile ? 'the pile ' + s.name : 'look through ' + s.name + ': ' + s.query,
         onClick: function () { setQuery(q === s.query ? '' : s.query, { now: true }); }
       }));
       /* Open a space and what belongs with it is one tap away. */
@@ -1074,15 +1086,42 @@
     });
     if (tagNames.length) {
       chipsEl.appendChild(rule());
+      var fresh = newWords();
       tagNames.forEach(function (t) {
+        var s = named[t];
+        /* A word you gave a name to (a space that is only this word)
+           shows by that name, once. */
+        if (s) {
+          chipsEl.appendChild(chip(s.name, {
+            on: q === s.query,
+            glyph: s.pinned ? '◆' : '#',
+            cls: 'chip--tag',
+            title: '#' + t + ', named ' + s.name,
+            onClick: function () { setQuery(q === s.query ? '' : s.query, { now: true }); }
+          }));
+          return;
+        }
         chipsEl.appendChild(chip(t, {
           on: state.tags.indexOf(t) !== -1,
           glyph: '#',
-          cls: 'chip--tag',
+          cls: 'chip--tag' + (fresh.has(t) ? ' chip--new' : ''),
+          title: fresh.has(t) ? 'new lately: on ' + state.tagCounts.get(t) + ' things, all in the last month' : null,
           onClick: function () { toggleTag(t); }
         }));
       });
     }
+    /* A named word nothing carries yet still has its chip. */
+    Object.keys(named).forEach(function (t) {
+      if (state.tagCounts.has(t)) return;
+      var s = named[t];
+      chipsEl.appendChild(chip(s.name, {
+        on: q === s.query,
+        glyph: s.pinned ? '◆' : '#',
+        cls: 'chip--tag',
+        title: '#' + t + ', named ' + s.name + ': on nothing yet',
+        onClick: function () { setQuery(q === s.query ? '' : s.query, { now: true }); }
+      }));
+    });
 
     if (state.hasColour) {
       chipsEl.appendChild(rule());
@@ -1098,6 +1137,27 @@
       });
     }
     chipsEl.scrollLeft = keepScroll;
+  }
+
+  /* Words that are new lately: on three or more things, the first of
+     them saved in the last month. What you are starting to keep. */
+  function newWords() {
+    var first = new Map();
+    state.entries.forEach(function (e) {
+      if (e.__deleted) return;
+      var at = Date.parse(e.savedAt || e.created || '') || 0;
+      (e.tags || []).forEach(function (t) {
+        if (!first.has(t) || at < first.get(t)) first.set(t, at);
+      });
+    });
+    var since = Date.now() - 30 * 86400000;
+    /* The three newest at most: a quiet mark, not a second strip. */
+    var fresh = [];
+    first.forEach(function (at, t) {
+      if (at > since && (state.tagCounts.get(t) || 0) >= 3) fresh.push([t, at]);
+    });
+    fresh.sort(function (a, b) { return b[1] - a[1]; });
+    return new Set(fresh.slice(0, 3).map(function (x) { return x[0]; }));
   }
 
   function toggleTag(name) {
@@ -2510,6 +2570,8 @@
       return found ? state.entries.find(function (e) { return e.id === found; }) || null : null;
     },
     match: function (q) { return Query.run(q, state.entries, { similar: similarMap }).entries; },
+    /* Whether a search shows `entry` (the lenses an entry is seen through). */
+    matches: function (q, entry) { return Query.compile(q, { entries: state.entries, similar: similarMap }).test(entry) >= 0; },
     knownTags: function () { return Array.from(state.tagCounts.keys()).sort(); },
     /* notes */
     resolver: resolver,

@@ -773,10 +773,15 @@
      vault.
 
      Lists merge and never overwrite. Each change to a list is kept
-     as a step (add, remove, move after) until it is pushed, and the
-     steps are replayed onto the list as the vault has it, so two
-     devices adding to one list both keep what they added. The set of
-     spaces and their settings go as this browser has them.
+     as a step (add, remove, move after, rename) until it is pushed,
+     and the steps are replayed onto the list as the vault has it, so
+     two devices adding to one list both keep what they added. A
+     rename is a step too, so a list renamed here still finds its
+     vault copy under the old name. The set of spaces and their
+     settings go as this browser has them.
+
+     The canvas calls lists piles: where a thing is right now. The
+     file keeps the word lists.
 
      A list marked public is also written to the site as lists.json,
      holding only its public entries, so the public wall can show it. */
@@ -819,8 +824,20 @@
     return out;
   }
 
+  /* Every name a list has had in `steps`, ending with `name`: a
+     rename step is { list: old, op: 'rename', to: new }. */
+  function namesOf(name, steps) {
+    var names = new Set([name]);
+    for (var i = steps.length - 1; i >= 0; i--) {
+      var st = steps[i];
+      if (st.op === 'rename' && names.has(st.to)) names.add(st.list);
+    }
+    return names;
+  }
+
   function replay(ids, steps, name) {
-    return steps.filter(function (st) { return st.list === name; }).reduce(applyStep, ids.slice());
+    var names = namesOf(name, steps);
+    return steps.filter(function (st) { return st.op !== 'rename' && names.has(st.list); }).reduce(applyStep, ids.slice());
   }
 
   function spacesRow() {
@@ -852,7 +869,9 @@
     var theirs = new Map(cleanSpaces(remote).map(function (s) { return [s.name, s]; }));
     return local.map(function (s) {
       if (!isList(s)) return s;
-      var other = theirs.get(s.name);
+      /* Under this name, or the one it had before a rename here. */
+      var other = null;
+      namesOf(s.name, steps).forEach(function (n) { if (!isList(other) && isList(theirs.get(n))) other = theirs.get(n); });
       if (!isList(other)) return s;
       return Object.assign({}, s, { ids: replay(other.ids, steps, s.name) });
     });
@@ -930,9 +949,11 @@
   }
 
   /* One change to a list: { op: 'add' | 'remove' | 'move', id,
-     after (an id, or null for first), top (add first) }. A list that
-     does not exist yet is made. Resolves to the spaces. */
+     after (an id, or null for first), top (add first) }, or
+     { op: 'rename', to }. A list that does not exist yet is made.
+     Resolves to the spaces. */
   function listStep(name, step) {
+    if (step.op === 'rename') return renameStep(String(name), String(step.to || '').trim());
     var st = { list: String(name), op: step.op, id: String(step.id) };
     if (step.after !== undefined) st.after = step.after == null ? null : String(step.after);
     if (step.top) st.top = true;
@@ -942,6 +963,24 @@
       if (i === -1) { list.push({ name: st.list, ids: [] }); i = list.length - 1; }
       if (!isList(list[i])) throw new Error('\u201c' + st.list + '\u201d is a search, not a list');
       list[i] = Object.assign({}, list[i], { ids: applyStep(list[i].ids, st) });
+      return Store.meta.set('spaces', { list: list, dirty: true, steps: row.steps.concat([st]) }).then(function () {
+        return list;
+      });
+    });
+  }
+
+  function renameStep(from, to) {
+    return spacesRow().then(function (row) {
+      var list = row.list.slice();
+      var i = list.findIndex(function (s) { return s.name === from; });
+      if (i === -1 || !isList(list[i])) throw new Error('there is no list called \u201c' + from + '\u201d');
+      if (!to) throw new Error('a list needs a name');
+      if (to === from) return list;
+      if (list.some(function (s) { return s.name.toLowerCase() === to.toLowerCase() && s !== list[i]; })) {
+        throw new Error('there is already a space or list called \u201c' + to + '\u201d');
+      }
+      list[i] = Object.assign({}, list[i], { name: to });
+      var st = { list: from, op: 'rename', to: to };
       return Store.meta.set('spaces', { list: list, dirty: true, steps: row.steps.concat([st]) }).then(function () {
         return list;
       });

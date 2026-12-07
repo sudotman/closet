@@ -20,7 +20,7 @@
 import { appendFile } from 'node:fs/promises';
 import { embed, textFor } from './lib/embed.mjs';
 import { rank, PARAMS, loadGlossary } from './lib/tags.mjs';
-import { dataRoot } from './lib/util.mjs';
+import { dataRoot, Schema } from './lib/util.mjs';
 import { readArchive } from './lib/archive.mjs';
 import * as ai from './lib/ai.mjs';
 
@@ -140,17 +140,32 @@ rows.filter((r) => r.model).forEach((r) => {
   lines.push(`| ${cell(String(r.e.title || r.e.id).slice(0, 40))} | ${cell(r.summaryBefore) || '(none)'} | ${cell(r.summaryAfter) || '(left empty)'} |`);
 });
 
+/* The names it gave, beside the title each has now, for judging by
+   eye. Only a guessed title (none, an import's caption line) would
+   show the name. */
+const named = copies.filter((c) => c.derived.title);
+if (named.length) {
+  lines.push('');
+  lines.push('### names');
+  lines.push('');
+  lines.push('| title now | its name | shown instead |');
+  lines.push('|---|---|---|');
+  named.forEach((c) => {
+    lines.push(`| ${cell(String(c.title || '(none)').slice(0, 60))} | ${cell(c.derived.title)} | ${Schema.titleIsGuess(c) ? 'yes' : 'no: a title you wrote'} |`);
+  });
+}
+
 /* What it saw in the pictures, for judging by eye. */
-const seen = copies.filter((c) => c.derived.seenAt);
+const seen = copies.filter((c) => c.derived.seenAt || c.derived.lookAt);
 if (seen.length) {
   lines.push('');
   lines.push('### pictures');
   lines.push('');
-  lines.push('| entry | kind | caption | objects | text it read |');
-  lines.push('|---|---|---|---|---|');
+  lines.push('| entry | kind | caption | objects | how it looks | text it read |');
+  lines.push('|---|---|---|---|---|---|');
   seen.forEach((c) => {
     const d = c.derived;
-    lines.push(`| ${cell(String(c.title || c.id).slice(0, 36))} | ${d.kind || ''} | ${cell(d.caption)} | ${(d.objects || []).join(', ')} | ${cell(String(d.ocr || '').slice(0, 120))} |`);
+    lines.push(`| ${cell(String(c.title || c.id).slice(0, 36))} | ${d.kind || ''} | ${cell(d.caption)} | ${(d.objects || []).join(', ')} | ${(d.look || []).join(', ')} | ${cell(String(d.ocr || '').slice(0, 120))} |`);
   });
 }
 

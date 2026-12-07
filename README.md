@@ -25,7 +25,7 @@ Five rules, and what each one costs to keep.
 |---|---|
 | **Saving takes a second.** If saving is slow, you stop doing it. | A save button in every place you already are: browser extension, share sheet, bookmarklet, iOS Shortcut, paste. A save lands on the device first, so the network never blocks it. |
 | **You never file anything.** Folders are a decision made at the worst moment. | CI classifies, titles, summarises, tags, reads text out of images, and checks links later. You can correct it, and you never have to. |
-| **Search is the navigation.** You remember fragments, not locations. | Find things by word, tag, kind, site, date, colour, text inside a picture, or "more like this". Saved searches (Spaces) replace folders. |
+| **Search is the navigation.** You remember fragments, not locations. | Find things by word, kind, site, date, colour, text inside a picture, how it's shot, or "more like this". Instead of folders: words (what a thing is to you), piles (where it is right now) and lenses (searches you keep). |
 | **Old things come back.** An archive you never revisit is a landfill. | Resurface brings back a few each day (this day in other years, a tag you're into lately, what you never opened), and triage goes through a big import once. |
 | **It stays yours.** Private by default, readable forever. | Plain JSON and files in git repositories you own. Publishing is a per-entry choice. Cloning the repo is the export. |
 
@@ -55,8 +55,8 @@ exactly as it sits on disk.
 |---|---|---|
 | **Save** | the browser, at once | the card exists immediately, even offline |
 | **Sync** | the browser → GitHub API | the sync chip by the wordmark; failures retry, nothing is lost |
-| **Understand** | GitHub Actions, about a minute later | kind, tags (dashed until you accept them), summary, OCR |
-| **Find** | the canvas, in the browser | search, chips, Spaces, "more like this" |
+| **Understand** | GitHub Actions, about a minute later | kind, words (dashed until you accept them), a name, summary, OCR, how it's shot |
+| **Find** | the canvas, in the browser | search, chips, words, piles, lenses, "more like this" |
 | **Revisit** | the canvas | Resurface, the reader in an open entry, dead links flagged |
 | **Publish** | the canvas (*published* in an open entry, or *publish* for many) | the entry and its files are copied to the public site |
 
@@ -247,10 +247,11 @@ never on the public canvas. Click one to accept it, or
 (`dismissedTags`) and is never suggested again. Accepted tags are what the
 tagger learns from.
 
-After CI's suggestions, the tags section also offers the tags on things like
-it (sharing tags or a site), so adding a tag is a tap, not a word to type.
-Choosing several things offers the same in the bar at the bottom, next to the
-lists they might go in.
+After CI's suggestions, the *words* section also offers the words on things
+like it (sharing words or a site), so adding one is a tap, not a word to
+type. Choosing several things offers the same in the bar at the bottom,
+next to the piles they might go in. A word is only ever offered as a word,
+never again as a pile or a space.
 
 **In bulk:** in `tools/enrich`, `npm run review-tags` writes `tag-review.txt`
 with one line per suggestion. Keep `[x]` to accept, change it to `[ ]` to
@@ -267,6 +268,13 @@ if you have one) and Claude joins in (model: `CLOSET_MODEL`, default
   (85% precise against Haiku's 57%, measured with `npm run eval-model`).
   Claude's guesses fill in only on an untagged entry the local tagger
   can't place, and only from tags you already use.
+- **Names:** everything gets a short plain name (`derived.title`, 3–8
+  words: *goat on a himalayan meadow*). It shows only where nobody named
+  the thing: no title, or an import's title, which is only the first line
+  of someone else's post. **A title you wrote always stays on top**; the
+  name then sits quietly under it in the open entry. A note is named by its
+  own first line. Names are searchable either way. Typing a title makes it
+  yours.
 - **Pictures** are looked at: a one-line caption (used as alt text), the
   things in it (`object:goat`), the text it can read in any script (kept
   over OCR when longer), and whether it's a photo, screenshot, meme or
@@ -275,16 +283,27 @@ if you have one) and Claude joins in (model: `CLOSET_MODEL`, default
   other and to notes by meaning. Claude is told never to name people from
   their faces or guess where a photo was taken, since anything on an entry
   may be published.
+- **How it looks:** pictures and videos are described the way a
+  cinematographer would (`derived.look`): shot size, angle, light, lens and
+  depth, colour, composition (*close-up · low key · shallow focus*). A
+  video is judged from its poster, plus two frames when ffmpeg and the file
+  are in the checkout; a YouTube video from its thumbnail. Each phrase in
+  an open entry is a search, so shot references find each other.
   Pictures leave GitHub for Anthropic's API. The repository variable
   `CLOSET_IMAGES` limits that: `all` (default), `public` (published
   pictures only) or `off`.
+
+Names and looks are worked out once (`namedAt`, `lookAt`), by their own
+check rather than an `ENRICH_VERSION` bump: up to 300 entries a run beyond
+those due anyway (`CLOSET_NAME_CAP`), so a big archive is named over a few
+runs. A run that leaves some unnamed keeps its inputs open for the next.
 
 A text item costs about $0.0002 and a picture about $0.0004 on Haiku:
 pennies a month at ten saves a day, under a dollar to redo a few thousand
 entries. Every run's log prints what it spent. `npm run eval-model` (or
 *Actions → eval model*) scores Claude against the local tagger on your own
-entries, shows its summaries and what it saw in your pictures, and writes
-nothing. A manual enrich run with *missing* ticked fills in only entries
+entries, shows its summaries, the names it would give and what it saw in
+your pictures, and writes nothing. A manual enrich run with *missing* ticked fills in only entries
 with no summary yet.
 
 ### Images (optional)
@@ -369,17 +388,20 @@ scroll, so the wall stays quick however much you save. **list** (in the
 **⋯** menu, or <kbd>v</kbd>) shows one row per thing instead, for going
 through a lot at once.
 
-The chips are one tap each: **everything**, your Spaces, each kind you have
-(notes, images, links, articles, videos…), each tag, and colours. A kind
-or a colour chip is just a piece of the query (`is:image`, `color:teal`),
-so it shows in the search box and can be saved as a Space.
+The chips are one tap each: **everything**, your piles (▤), your lenses
+(◎), each kind you have (notes, images, links, articles, videos…), each
+word, and colours. A kind or a colour chip is just a piece of the query
+(`is:image`, `color:teal`), so it shows in the search box and can be kept
+as a lens. A word that's new lately (on three or more things, the first
+of them saved this month) has a small dot.
 
 **Open** a tile and it fills the screen: the thing itself on the left (the
 picture at full size, the video playing, the note to write in, the archived
-article to read) and what's known about it on the right: title, link, tags
-and suggestions, published or private, kind, site, colours, text found in
-the picture. <kbd>←</kbd> <kbd>→</kbd> (or a swipe on a phone) go to the
-previous and next thing; <kbd>esc</kbd> or the back gesture closes it.
+article to read) and what's known about it on the right: title, link, words
+and suggestions, piles, the lenses it's *seen through*, published or
+private, kind, site, colours, what's in the picture and *how it looks*.
+<kbd>←</kbd> <kbd>→</kbd> (or a swipe on a phone) go to the previous and
+next thing; <kbd>esc</kbd> or the back gesture closes it.
 
 | | |
 |---|---|
@@ -399,8 +421,8 @@ the theme (auto, light, dark; remembered per browser).
 ### Search
 
 Search filters the canvas as you type. Every plain word must appear somewhere:
-in the title, tags, summary, text, OCR, what a video says, the pages a post
-links to, site or url. Title matches rank first.
+in the title, words, its name, summary, text, OCR, what a video says, how
+it's shot, the pages a post links to, site or url. Title matches rank first.
 You can add filters in any order, and any filter can be negated with a
 leading `-`:
 
@@ -408,15 +430,15 @@ leading `-`:
 |---|---|
 | `"two words"` · `-word` | exact phrase · must not appear |
 | `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested`, `highlight` (a quote filed under a saved page), `dupe` (the same page or video saved twice), `unenriched` (CI hasn't read it yet), or `kept` / `keeping` / `unkept` (whether its own file is here: *Videos*) |
-| `list:reading` · `list:"a name"` | what a list holds, in the list's own order |
-| `tag:cyber` · `-tag:work` · `tag:cyb*` | your tags |
+| `pile:today` · `list:"a name"` | what a pile holds, in the pile's own order (`list:` and `pile:` are the same) |
+| `tag:cyber` · `-tag:work` · `tag:cyb*` | your words |
 | `site:youtube.com` | where it links, subdomains included |
 | `before:2025` · `after:2024-06` · `on:2025-03-14` · `after:30d` | when it was saved (`after:` includes the period named) |
-| `has:ocr` | `ocr summary text url image tags suggestions content palette author objects caption transcript highlights` |
+| `has:ocr` | `ocr summary text url image tags suggestions content palette author objects caption transcript highlights look name` |
 | `object:goat` · `object:chair*` | something Claude saw in a picture (plurals work) |
 | `color:#c04` · `color:teal` | near the picture's palette. Colour names cover a region of colour. |
 | `like:<id>` | more like this. **≈ more like this** in an open entry does the same. |
-| `like:"space:<name>"` | saves near a space's but not in it. The space's **≈ related** chip. |
+| `like:"space:<name>"` | saves near a pile's or lens's but not in it. Its **≈ related** chip. |
 
 There's no search index, because a scan over a few thousand entries takes
 about a millisecond. "More like this" reads `index/vectors.bin`, which CI
@@ -430,27 +452,58 @@ between tiles and one line per thing.
 `?sort=title` are read on load and kept in the URL as you change them.
 `#some-entry-id` opens that entry.
 
-**Spaces** are saved searches, and they replace folders. Type a query, choose
-*save as a space* under the chips, and name it. It becomes a chip of its
-own. Choose *open with this* and the closet opens on it. Spaces are
-stored in the vault as `spaces.json`, because what you search for is private.
-Without a vault they stay in the browser.
-
 **Order** is always a sort: *newest* (when you kept it, the default),
 *oldest*, *a–z* or *kind*. The archive has no order of its own, so every
 device shows the same wall.
 
-**Lists** are where you arrange things by hand. A list is a space that holds
-things rather than a search: *add to a list* in an open entry (a new name
-makes one), *to list* on the bar for everything chosen, or *make a list of
-these* on a search's results as they stand. A post's pictures go in as one
-item (`group:<name>`), so taking a picture out of the post leaves the rest in
-the list. Open a list and it's in its own order: drag tiles, or
-<kbd>alt</kbd> + arrows on the one you're on. Edits to
-a list sync as steps (add, remove, move), so two devices adding to the same
-list both keep what they added. *make public* puts a list on the site as
-`lists.json`, with only its published things; the public wall shows it as a
-chip.
+### Words, piles, lenses
+
+Everything you save is one pool, with no areas and no folders. There are
+three light ways to hold on to things, each answering its own question,
+and none of them is required.
+
+| | answers | how it works |
+|---|---|---|
+| **words** | what is this, to me? | Any word: a subject (`#mumbai`), a use (`#milieu`), a mood. They stay on the thing (stored as `tags`). CI suggests them, dashed; you keep or dismiss them. |
+| **piles** | where is it, right now? | A day, a mood, a project, a queue: *today*, *when i'm done*, *to watch*. Things come and go, and the order is yours. Private. |
+| **lenses** | how do I want to look? | A search you keep: words, kinds, piles and colours crossed (`tag:milieu tag:mumbai`). It holds nothing, so nothing is put in one. |
+
+If it will still be true next year, it's a word. If it's about now, or
+about you, it's a pile. If it's a way of looking, it's a lens. Machines
+only ever suggest words.
+
+**Piles** are where you arrange things by hand: *piles* in an open entry
+(today is always offered first; a new name makes a pile), *to pile* on the
+bar for everything chosen, or *make a pile of these* on a search's results
+as they stand. **→** on a pile in an open entry moves the thing to another
+pile; with a pile open, the bar's piles are moves too. Open a pile and it's
+in its own order: drag tiles, or <kbd>alt</kbd> + arrows on the one you're
+on. *rename* renames it. Taking the last thing out ends the pile.
+
+**today** is a working pile. *end the day* (under the chips, with today
+open) asks where each thing goes: kept for tomorrow, to *when i'm done*,
+or back to the pool, the default. Nothing is deleted, and today starts
+empty unless you keep something.
+
+A post's pictures go in as one item (`group:<name>`), so taking a picture
+out of the post leaves the rest in the pile. Edits to a pile sync as steps
+(add, remove, move, rename), so two devices adding to the same pile both
+keep what they added, and a renamed pile still finds its old copy. *make
+public* puts a pile on the site as `lists.json`, with only its published
+things; the public wall shows it as a chip.
+
+**Lenses:** type a query, choose *keep as a lens* under the chips, and name
+it. It becomes a chip of its own, with a **≈ related** chip beside it when
+it's open. Choose *open with this* and the closet opens on it. An open entry
+lists the lenses it's *seen through*. Piles and lenses are stored in the
+vault as `spaces.json` (a pile is a space that holds ids), because what you
+search for and keep together is private. Without a vault they stay in the
+browser.
+
+**A space that is only one word** (`tag:film`), made before piles and
+lenses, shows with the words under the name you gave it. Opening it offers
+*make it a pile* (a pile holding what it shows now; the word stays on them)
+or *just the word* (the space goes and the word keeps its chip).
 
 ---
 
@@ -532,12 +585,13 @@ Signed in, the canvas becomes your whole archive:
   from what it holds, so a save can't be the wrong type.
 - **Many at once:** shift- or ⌘-click tiles, or *choose all* over a search
   (<kbd>⌘A</kbd>). While anything is chosen, a click chooses. The bar at the
-  bottom tags, untags, puts them in a list, publishes, makes private, groups,
-  ungroups or deletes them (a post's pictures go together). <kbd>esc</kbd>
-  lets go. With one tag on, *rename tag* renames it everywhere, or merges it
-  into a tag you already use.
+  bottom adds or takes off words, puts them in a pile (or, with a pile
+  open, moves them to another), publishes, makes private, groups, ungroups
+  or deletes them (a post's pictures go together). <kbd>esc</kbd> lets go.
+  With one word on, *rename tag* renames it everywhere, or merges it into a
+  word you already use.
 - **Fix-ups** are searches: `is:dead`, `is:dupe`, `is:untagged`,
-  `is:unenriched`. Save the ones you use as spaces.
+  `is:unenriched`. Keep the ones you use as lenses.
 - Edits are saved locally and pushed a moment later. The chip by the search
   box shows where things stand (synced, *n to sync*, offline, failed), and
   clicking it syncs. Opening or returning to the canvas checks the branch heads
@@ -619,7 +673,7 @@ changed. Each entry looks like this:
 | `kind` | what it is, when you've said so (the detail view's kind). Wins over `derived.kind`, the machines' guess. |
 | *(no type)* | how the card is drawn follows from the fields: `src` → picture, video file or PDF · `youtubeId` → video · `text` + `url` → quote (when its kind is `quote`) or a note citing a link · `url` → page · `text` → note. Entries saved before carry a `type`; `scripts/migrate.mjs` drops it wherever the fields say the same thing and lists the rest. |
 | `id` | a stable slug, used by `#deep-links`. Generated if absent. |
-| `title` | the small label above the content |
+| `title` | the small label above the content, when a person wrote it (or it's the page's own). An import's caption line counts as a guess, and `derived.title` shows instead. |
 | `tags` · `dismissedTags` | your tags · suggestions you turned down |
 | `of` | a highlight's page: the id of the entry it was lifted from. Older quotes are matched to their page by address instead. |
 | `keep` | `true`: you asked for the thing's own file (a YouTube video, a post saved by its link), not only a way to it. CI never writes it. `is:keeping` finds the ones still waiting. |
@@ -631,11 +685,11 @@ changed. Each entry looks like this:
 | `fingerprint` | content hash used to recognise repeated file or long-text captures |
 | `note` | markdown path for a file-backed note. The `text` field holds its opening. |
 | `source` | where it came from: `capture` · `share` · `bookmarklet` · `extension` · `reader` (highlighted in the archived copy) · `x` · `instagram` · `inbox` |
-| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `transcript` (what a video says, with `transcriptLang` and `transcriptAt`), `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `fetchedFrom` (where CI copied a picture or video saved by its address from), `tooBig`, `links` (ids a note links to with `[[…]]`), `shares` (the pages a post or note links to: `url`, `title`, `site`, `kind`, `summary`, and `content`, the page archived in full), `visionAt`, … Fields appear only when they have a value. |
+| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `transcript` (what a video says, with `transcriptLang` and `transcriptAt`), `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `fetchedFrom` (where CI copied a picture or video saved by its address from), `tooBig`, `links` (ids a note links to with `[[…]]`), `shares` (the pages a post or note links to: `url`, `title`, `site`, `kind`, `summary`, and `content`, the page archived in full), `visionAt`, `title` (a short name, shown only where no person named it) and `namedAt`, `look` (how a picture or video is shot) and `lookAt`, … Fields appear only when they have a value. |
 
 Alongside it are `uploads/` (files, plus generated `@640`/`@1280` webp
 sizes), `index/` (embeddings), `content/` (article text as markdown, vault
-only), `spaces.json` (searches and lists, vault only), `lists.json` (public
+only), `spaces.json` (lenses and piles, vault only), `lists.json` (public
 lists, site only) and `glossary.json`.
 
 ---

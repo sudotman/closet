@@ -79,6 +79,13 @@
       entry.url || entry.id || 'untitled';
   }
 
+  /* The title a card heads with, when it has one: yours, or the
+     machine's quiet name where nobody named it (Schema.machineTitle). */
+  function namedTitle(entry) {
+    var mt = Schema && Schema.machineTitle ? Schema.machineTitle(entry) : '';
+    return mt || entry.title || '';
+  }
+
   /* Everything searchable about an entry, lowercased once. */
   function searchText(entry) {
     if (Schema) return Schema.searchDoc(entry);
@@ -226,7 +233,7 @@
     }
     head.appendChild(meta);
 
-    var titleText = entry.title || (opts.compact ? entryTitle(entry) : '');
+    var titleText = namedTitle(entry) || (opts.compact ? entryTitle(entry) : '');
     if (titleText) head.appendChild(el('h3', 'card__title', titleText));
 
     /* Small actions in the head: more like this, edit, read… */
@@ -663,7 +670,7 @@
       box.appendChild(pic ? tileFrame(entry, pic, opts) : el('div', 'tile__broken', 'no image'));
       /* Pictures speak for themselves; the title shows on hover. */
       caption = false;
-      if (entry.title) box.appendChild(el('span', 'tile__overlay', entry.title));
+      if (namedTitle(entry)) box.appendChild(el('span', 'tile__overlay', namedTitle(entry)));
     } else if (rt === 'youtube' || rt === 'video') {
       if (pic) box.appendChild(tileFrame(entry, pic, opts));
       else {

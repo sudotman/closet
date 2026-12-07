@@ -86,6 +86,9 @@ const LIMIT = (() => {
 })();
 const ARCHIVE_TEXT = process.env.CLOSET_ARCHIVE_TEXT === 'true';
 const VISION = vision.enabled();
+/* Entries named (or looked at) a run on top of those due anyway:
+   about 40 model calls, a few minutes and a few cents. */
+const NAME_CAP = Number(process.env.CLOSET_NAME_CAP) || 300;
 
 /* Sources whose posts arrive whole (extension/social.js). */
 const SOCIAL = { x: 1, instagram: 1 };
@@ -590,15 +593,32 @@ async function main() {
      pages they link to, and get just those read. No ENRICH_VERSION
      bump: reading links should not redo everything else. */
   const due = (e) => ALL || Schema.needsEnrichment(e) || unseen(e) || textOnly(e) || oldHero(e);
-  const todo = (MISSING
+  /* With a key, everything gets a name, and what is photographed or
+     filmed gets a look, once (namedAt, lookAt). Their own check, like
+     links: naming should not redo everything else. NAME_CAP a run, so
+     a big archive is named over a few runs, not in one long one. */
+  const unnamed = (e) => ai.available() && !(e.derived && e.derived.namedAt);
+  const unlooked = (e) => !(e.derived && e.derived.lookAt) && ai.canLook(e);
+  const wantsModel = (e) => !e.__deleted && (unnamed(e) || unlooked(e));
+  const first = MISSING
     ? entries.filter((e) => !(e.derived && e.derived.summary))
-    : entries.filter((e) => due(e) || wantsLinks(e))
-  ).slice(0, LIMIT);
+    : entries.filter((e) => due(e) || wantsLinks(e));
+  const inFirst = new Set(first);
+  const naming = MISSING ? [] : entries.filter((e) => !inFirst.has(e) && wantsModel(e));
+  const todo = first.concat(naming.slice(0, NAME_CAP)).slice(0, LIMIT);
   vocabulary = [...new Set(entries.flatMap((e) => e.tags || []))].sort();
 
   console.log(`archive   ${ROOT}`);
   console.log(`entries   ${entries.length}`);
   console.log(`to enrich ${todo.length}${ALL ? ' (--all)' : MISSING ? ' (no summary yet)' : ''}`);
+  if (naming.length) {
+    console.log(`to name   ${Math.min(naming.length, NAME_CAP)} for a name or a look` +
+      (naming.length > NAME_CAP ? `, ${naming.length - NAME_CAP} on later runs` : ''));
+  }
+  /* CI keeps this run's inputs open while names are left to give. */
+  if (process.env.CLOSET_NAME_LEFT && !DRY) {
+    await writeFile(process.env.CLOSET_NAME_LEFT, String(Math.max(0, naming.length - NAME_CAP)));
+  }
   console.log(`tags      ${ai.available() ? 'model ' + ai.model : 'local (embeddings)'}`);
   console.log(`vision    ${VISION ? 'on (model ' + vision.model + ')' : 'off'}`);
   console.log(`text      ${ARCHIVE_TEXT ? 'archived to content/' : 'not archived'}`);
@@ -634,8 +654,13 @@ async function main() {
     /* Here only for vision or pictures, not because it is stale. */
     const visionOnly = !ALL && !Schema.needsEnrichment(entry);
     if (!MISSING && !due(entry)) {
-      try { await enrichLinks(entry); }
-      catch (err) { console.warn(`  ! ${entry.id} links: ${err.message}`); }
+      if (wantsLinks(entry)) {
+        try { await enrichLinks(entry); }
+        catch (err) { console.warn(`  ! ${entry.id} links: ${err.message}`); }
+      }
+      /* Here for a name or a look: the model only, nothing fetched,
+         its tags and stamps left as they are. */
+      if (wantsModel(entry)) jobs.push({ entry, page: null, seen: null, visionOnly: true, nameOnly: true });
       return;
     }
     try {
@@ -663,7 +688,8 @@ async function main() {
      where it found nothing (lib/ai.mjs says why). For a picture vision
      looked at, CLIP may add a tag it is clearly sure of. */
   const byModel = await ai.describeAll(jobs, vocabulary);
-  const ids = new Set(jobs.map((j) => j.entry.id));
+  /* Named only: its suggestions are not this run's business. */
+  const ids = new Set(jobs.filter((j) => !j.nameOnly).map((j) => j.entry.id));
   const gloss = vectors ? await tags.loadGlossary(ROOT) : new Map();
   const local = tags.suggest(entries, vectors, ids, tags.PARAMS, gloss);
   const seenBy = new Map(jobs.filter((j) => j.seen).map((j) => [j.entry.id, j.seen]));
