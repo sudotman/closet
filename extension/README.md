@@ -12,8 +12,8 @@ Nothing is published to any store.
 | select text, then the button | saves the selection as a quote, filed under its page |
 | **highlight** on a page you saved | saves the selection as a quote (needs the marker, below) |
 
-Saves are **private** unless you tick "publish new saves by default" in the
-options, or flip them in the popup. Saving a page again moves its existing
+Saves are always **private**: publish one by flipping it in the popup (or in
+the canvas). Saving a page again moves its existing
 entry to the top of the newest view. Tracking parameters (`utm_*`,
 `fbclid`…) are stripped from the url.
 

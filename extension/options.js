@@ -26,10 +26,9 @@
   ext.storage.local.get('settings').then(function (got) {
     var s = Object.assign({
       site: 'sudotman/closet', vault: '', branch: 'main', token: '',
-      publish: false, canvas: 'https://closet.satyam.lol/'
+      canvas: 'https://closet.satyam.lol/'
     }, (got && got.settings) || {});
     FIELDS.forEach(function (k) { $(k).value = s[k] || ''; });
-    $('publish').checked = !!s.publish;
     if (!s.token) $('token').focus();
   });
 
@@ -57,7 +56,7 @@
 
   $('form').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var next = { publish: $('publish').checked };
+    var next = { publish: false };
     FIELDS.forEach(function (k) { next[k] = $(k).value.trim(); });
     if (next.canvas && !/\/$/.test(next.canvas)) next.canvas += '/';
     /* A token is letters, digits and underscores. Anything else came

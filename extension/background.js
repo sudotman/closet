@@ -411,8 +411,11 @@ function archiveArticle(entry, tabId, settings) {
    building and saving an entry
    ================================================================== */
 
-function visibility(entry, settings) {
-  if (settings.publish) delete entry.public; else entry.public = false;
+/* Every save starts private. Publishing is a choice made for one
+   thing, in the popup or the canvas, never a default. (An old
+   `publish` setting from before is ignored.) */
+function visibility(entry) {
+  entry.public = false;
   return entry;
 }
 
@@ -439,12 +442,12 @@ function build(kind, info, click, settings) {
     entry = Capture.fromUrl(cleanUrl(info.url), Object.assign({ title: info.title, text: info.description }, opts));
   }
   if (!entry) throw new Error('Nothing to save here.');
-  return visibility(entry, settings);
+  return visibility(entry);
 }
 
 /* A highlight is filed under the page it came from (`of`). When the
-   page is not saved yet it is saved too, privately whatever the
-   publish setting: you kept a passage, not necessarily the page.
+   page is not saved yet it is saved too, privately like every
+   save: you kept a passage, not necessarily the page.
    Resolves to the page entry if one was made here. */
 function homeFor(quote, info, settings) {
   return Capture.linkHighlight(quote).then(function (page) {
@@ -576,7 +579,6 @@ function status() {
       vault: s.vault,
       site: s.site,
       canvas: s.canvas,
-      publish: s.publish,
       busy: sync.busy,
       error: sync.error,
       at: sync.at,
