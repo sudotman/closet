@@ -46,6 +46,79 @@
     return b;
   }
 
+  /* What a field could be finished with, as chips under it while you
+     type. Instead of a <datalist>: a phone draws one as a picker, so
+     a tap on the field sometimes opened it and sometimes the keyboard.
+     `source()` gives the choices, `pick(value)` takes one (the field
+     already holds it). ↓ ↑ choose, ⏎ takes the chosen, tab completes
+     the first. A tap on a chip keeps the keyboard up. `lead` goes
+     before each choice shown ('#' for words). Returns the
+     list's element, for the caller to place. */
+  function suggester(input, source, pick, lead) {
+    var box = el('div', 'sugg-list');
+    box.hidden = true;
+    var hits = [];
+    var at = -1;
+    function term() {
+      var v = input.value;
+      return v.slice(v.lastIndexOf(',') + 1).trim().toLowerCase().replace(/^#/, '');
+    }
+    function fill(h) {
+      var v = input.value;
+      var i = v.lastIndexOf(',');
+      input.value = (i === -1 ? '' : v.slice(0, i + 1) + ' ') + h;
+    }
+    function paint() {
+      var t = term();
+      box.innerHTML = '';
+      at = -1;
+      hits = !t ? [] : source().filter(function (s) {
+        var l = s.toLowerCase();
+        return l !== t && l.indexOf(t) !== -1;
+      }).sort(function (a, b) {
+        return a.toLowerCase().indexOf(t) - b.toLowerCase().indexOf(t) || a.length - b.length;
+      }).slice(0, 6);
+      hits.forEach(function (h) {
+        var b = button('sugg-list__item', (lead || '') + h, null, function () {
+          fill(h);
+          box.hidden = true;
+          pick(input.value);
+          input.focus();
+        });
+        b.tabIndex = -1;
+        b.addEventListener('pointerdown', function (ev) { ev.preventDefault(); });
+        box.appendChild(b);
+      });
+      box.hidden = !hits.length;
+    }
+    function mark() {
+      Array.prototype.forEach.call(box.children, function (b, i) { b.classList.toggle('is-on', i === at); });
+    }
+    input.addEventListener('input', paint);
+    input.addEventListener('keydown', function (ev) {
+      if (box.hidden || !hits.length) return;
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        at = (at + (ev.key === 'ArrowDown' ? 1 : hits.length - 1 + (at === -1 ? 1 : 0))) % hits.length;
+        mark();
+      } else if (ev.key === 'Enter' && at !== -1) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        fill(hits[at]);
+        box.hidden = true;
+        pick(input.value);
+      } else if (ev.key === 'Tab' && !ev.shiftKey) {
+        ev.preventDefault();
+        fill(hits[at === -1 ? 0 : at]);
+        paint();
+      } else if (ev.key === 'Escape') {
+        box.hidden = true;
+      }
+    });
+    input.addEventListener('blur', function () { setTimeout(function () { box.hidden = true; }, 120); });
+    return box;
+  }
+
   function ago(iso) {
     var t = Date.parse(iso || '');
     if (isNaN(t)) return '';
@@ -1834,16 +1907,10 @@
       var input = el('input', 'd-tag-input');
       input.id = 'dTagInput';
       input.placeholder = 'any word';
-      input.setAttribute('list', 'dTagList');
       input.autocomplete = 'off';
       input.autocapitalize = 'off';
       input.spellcheck = false;
       input.enterKeyHint = 'done';
-      var dl = el('datalist');
-      dl.id = 'dTagList';
-      C().knownTags().forEach(function (t) {
-        if (entry.tags.indexOf(t) === -1) { var o = el('option'); o.value = t; dl.appendChild(o); }
-      });
       var commitTags = function () {
         var add = input.value.split(',').map(function (s) { return s.trim().toLowerCase().replace(/^#/, ''); }).filter(Boolean);
         input.value = '';
@@ -1855,6 +1922,9 @@
           });
         });
       };
+      var tagSugg = suggester(input, function () {
+        return C().knownTags().filter(function (t) { return entry.tags.indexOf(t) === -1; });
+      }, commitTags, '#');
       input.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter' || ev.key === ',') { ev.preventDefault(); commitTags(); }
         else if (ev.key === 'Backspace' && !input.value && entry.tags.length) {
@@ -1863,7 +1933,7 @@
         }
       });
       input.addEventListener('change', commitTags);
-      tags.append(input, dl);
+      tags.append(input, tagSugg);
     }
     if ((entry.tags || []).length || edit) side.appendChild(section('words', tags));
 
@@ -2267,18 +2337,9 @@
     }
     var input = el('input', 'd-tag-input');
     input.placeholder = 'a new pile';
-    input.setAttribute('list', 'dListList');
     input.autocomplete = 'off';
     input.enterKeyHint = 'done';
-    var dl = el('datalist');
-    dl.id = 'dListList';
     var holding = listsHolding(entry).map(function (s) { return s.name; });
-    spaces.list.forEach(function (s) {
-      if (!isList(s) || holding.indexOf(s.name) !== -1) return;
-      var o = el('option');
-      o.value = s.name;
-      dl.appendChild(o);
-    });
     var commit = function () {
       var name = input.value.trim();
       input.value = '';
@@ -2293,11 +2354,14 @@
         paintSide();
       });
     };
+    var pileSugg = suggester(input, function () {
+      return spaces.list.filter(function (s) { return isList(s) && holding.indexOf(s.name) === -1; }).map(function (s) { return s.name; });
+    }, commit);
     input.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
     });
     input.addEventListener('change', commit);
-    box.append(input, dl);
+    box.append(input, pileSugg);
     return box;
   }
 
@@ -2685,6 +2749,7 @@
     var e = shownEntry();
     if (!triaging() || !e) { box.hidden = true; return; }
     box.hidden = false;
+    Array.prototype.forEach.call(box.querySelectorAll('.sugg-list'), function (n) { n.remove(); });
     /* A chip reached with Tab keeps the focus through the redraw. */
     var had = document.activeElement;
     var hadRow = !fresh && had && had.classList.contains('tri__chip') && had.matches(':focus-visible') ? had.parentNode : null;
@@ -2744,13 +2809,19 @@
     input.autocapitalize = 'off';
     input.spellcheck = false;
     input.enterKeyHint = 'done';
-    var dl = el('datalist');
-    dl.id = 'triInputList';
-    var e = shownEntry();
-    (what === 'word' ? C().knownTags().filter(function (t) { return (e.tags || []).indexOf(t) === -1; })
-      : spaces.list.filter(function (s) { return isList(s) && !pileHolds(s.name, e); }).map(function (s) { return s.name; })
-    ).forEach(function (v) { var o = el('option'); o.value = v; dl.appendChild(o); });
-    input.setAttribute('list', dl.id);
+    /* Its suggestions get a line of their own under the tray: on a
+       phone the rows scroll sideways and would hide them. */
+    var sugg = suggester(input, function () {
+      var e = shownEntry();
+      if (!e) return [];
+      return what === 'word' ? C().knownTags().filter(function (t) { return (e.tags || []).indexOf(t) === -1; })
+        : spaces.list.filter(function (s) { return isList(s) && !pileHolds(s.name, e); }).map(function (s) { return s.name; });
+    }, function (v) {
+      input.value = '';
+      if (what === 'word') addWords(v); else addPile(v);
+    }, what === 'word' ? '#' : '');
+    sugg.classList.add('sugg-list--tray');
+    $('triage').appendChild(sugg);
     input.addEventListener('keydown', function (ev) {
       /* The wall's keys (esc clears its search) are not for this. */
       ev.stopPropagation();
@@ -2763,7 +2834,7 @@
         if (what === 'word') addWords(v); else addPile(v);
       }
     });
-    wrap.append(input, dl);
+    wrap.appendChild(input);
     return wrap;
   }
 

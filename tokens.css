@@ -197,6 +197,17 @@
    we lay out with flex/grid would stay visible when hidden. */
 [hidden] { display: none !important; }
 
+/* Taps never zoom. A quick second tap (triage's chips, the bar) is a
+   tap, not a double-tap zoom; pinching still zooms. And a phone zooms
+   into any field set under 16px when it takes focus, so on a touch
+   screen fields are 16px. */
+html, a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select { font-size: 16px !important; }
+}
+
 .u-label {
   font-family: var(--font-mono);
   font-size: var(--label-size);

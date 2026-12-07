@@ -1099,6 +1099,30 @@ textarea.d-title:focus { background: var(--well); }
 }
 .d-tag-input::placeholder { color: var(--fg-3); }
 
+/* what a word or pile field could be finished with (suggester() in
+   panels.js): chips on their own line under the field */
+.sugg-list {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+  animation: fade-in var(--t-fast) var(--ease) both;
+}
+.sugg-list--tray { justify-content: center; }
+.sugg-list__item {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--tile);
+  color: var(--fg);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sugg-list__item:hover,
+.sugg-list__item.is-on { border-color: var(--accent); color: var(--accent); }
+@media (pointer: coarse) { .sugg-list__item { height: 36px; padding: 0 14px; font-size: 14px; } }
+
 .d-dismissed { margin: 10px 0 0; font-size: 12.5px; color: var(--fg-3); }
 .d-dismissed .text-btn { padding: 1px 4px; font-size: 12.5px; }
 
