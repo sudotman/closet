@@ -7,12 +7,13 @@
       "alt": "chair",
       "tags": [
         "philosophy",
-        "life"
+        "life",
+        "therapy"
       ],
       "created": "2025-09-06T18:07:40+05:30",
-      "updated": "2026-12-02T13:45:08Z",
+      "updated": "2026-12-08T09:31:28Z",
       "derived": {
-        "kind": "photo",
+        "kind": "image",
         "palette": [
           "#453733",
           "#747878",
@@ -25,35 +26,32 @@
           1238
         ],
         "blur": "LJG*f_:4+^IqTx4:gOozXU9Z?G$g",
-        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichedAt": "2026-12-02T13:39:05Z",
         "enrichVersion": 4,
         "srcset": [
           640
         ],
         "summary": "A smiling man in red glasses and an orange robe holds up a phone showing a translation from Thai to English. The English line reads that sometimes you mix the past with the present and your happiness disappears.",
-        "caption": "A smiling man in glasses and an orange top holds up a phone showing a translation.",
+        "caption": "A smiling man in red glasses and an orange robe holds up a phone showing a translation.",
         "objects": [
-          "man",
-          "glasses",
           "phone",
-          "shirt",
+          "glasses",
+          "robe",
+          "street",
           "tree",
-          "wall",
-          "lamp",
-          "sidewalk"
+          "wall"
         ],
-        "ocr": "ปะปนอดีตกับปัจจุบันคุณหายไป ความสุขคุณจะหายไปด้วย ไทย อังกฤษ sometimes you mix the past with the present and your happiness disappears.",
+        "ocr": "ปเปลี่ยนปัจจุบันคุณหาย ไป ความสุขคุณจะหาย ไป ด้วย sometimes you mix the past with the present and your happiness disappears.",
         "kindFrom": "model",
-        "seenAt": "2026-12-07T12:34:30Z",
-        "title": "translated saying about past and happiness",
-        "namedAt": "2026-12-07T12:34:30Z",
+        "seenAt": "2026-12-02T11:03:17Z",
+        "title": "man holding thai translation phone",
+        "namedAt": "2026-12-07T12:05:14Z",
         "look": [
           "medium close-up",
           "eye level",
-          "natural light",
-          "shallow focus"
+          "natural light"
         ],
-        "lookAt": "2026-12-07T12:34:30Z"
+        "lookAt": "2026-12-07T12:05:14Z"
       }
     },
     {
@@ -500,10 +498,11 @@
       "text": "we have to declare holy war against what we see every single day on the television.\n - herzog",
       "tags": [
         "philosophy",
-        "life"
+        "life",
+        "politics"
       ],
       "created": "2025-09-09T18:19:55+05:30",
-      "updated": "2026-12-08T09:31:17Z",
+      "updated": "2026-12-08T09:31:20Z",
       "derived": {
         "kind": "note",
         "enrichedAt": "2026-12-02T13:39:05Z",
