@@ -762,12 +762,15 @@
       "title": "need to keep moving",
       "src": "/uploads/home-x.jpeg",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "wisdom",
+        "motivation",
+        "real-advice"
       ],
       "created": "2026-09-15T00:38:18+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-08T09:28:41Z",
       "derived": {
-        "kind": "meme",
+        "kind": "image",
         "palette": [
           "#1c1915",
           "#887661",
@@ -780,14 +783,14 @@
           1556
         ],
         "blur": "LoH_rcNGM{%200WXozjZWYj[aeaf",
-        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichedAt": "2026-12-02T13:39:05Z",
         "enrichVersion": 4,
         "srcset": [
           640,
           1280
         ],
         "summary": "A young man in a suit and tie sits in a car, looking to the side. A comment thread jokes he was kicked out and has a bed in the back, and a reply says he still gets on with his family but must keep moving.",
-        "caption": "A young man in a grey suit sits in a car looking to the side, with a comment thread about him below.",
+        "caption": "A plain text card with the words 'need to keep moving' and no picture.",
         "objects": [
           "man",
           "suit",
@@ -796,14 +799,19 @@
         ],
         "ocr": "Xbox 21 hours ago Guys he got kicked out of his house look there's a bed in the back Reply 9 Hide replies TheReportOfTheWeek 20 hours ago I still have good relations with my folks, I just have to keep moving. Reply 11 TheReportOfTheWeek 12 hours ago I just have to keep moving.",
         "kindFrom": "model",
-        "seenAt": "2026-12-07T12:35:02Z",
-        "title": "comment thread about keep moving",
-        "namedAt": "2026-12-07T12:35:02Z",
+        "seenAt": "2026-12-03T10:58:40Z",
+        "title": "plain text card about moving on",
+        "namedAt": "2026-12-07T12:05:14Z",
         "look": [
           "medium shot",
           "natural light"
         ],
-        "lookAt": "2026-12-07T12:35:02Z"
+        "lookAt": "2026-12-07T12:35:02Z",
+        "autoTags": [
+          "philosophy",
+          "home",
+          "wisdom"
+        ]
       }
     },
     {
