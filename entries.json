@@ -453,12 +453,13 @@
       "src": "/uploads/seven_samurai.jfif",
       "tags": [
         "philosophy",
-        "film"
+        "film",
+        "life"
       ],
       "created": "2025-09-09T18:19:55+05:30",
-      "updated": "2026-12-01T13:08:37Z",
+      "updated": "2026-12-08T09:31:13Z",
       "derived": {
-        "kind": "screenshot",
+        "kind": "image",
         "palette": [
           "#535353",
           "#333333",
@@ -471,7 +472,7 @@
           1080
         ],
         "blur": "L69@S5-;?bM{00M{WBofWBxu9Fay",
-        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichedAt": "2026-12-02T13:39:05Z",
         "enrichVersion": 4,
         "srcset": [
           640,
@@ -489,7 +490,7 @@
         "kindFrom": "model",
         "seenAt": "2026-12-07T12:34:55Z",
         "title": "samurai film quote on vulnerability",
-        "namedAt": "2026-12-07T12:34:55Z",
+        "namedAt": "2026-12-07T12:05:14Z",
         "lookAt": "2026-12-07T12:34:55Z"
       }
     },
@@ -498,17 +499,18 @@
       "title": "we have to",
       "text": "we have to declare holy war against what we see every single day on the television.\n - herzog",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "life"
       ],
       "created": "2025-09-09T18:19:55+05:30",
-      "updated": "2026-12-01T13:08:19Z",
+      "updated": "2026-12-08T09:31:17Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichedAt": "2026-12-02T13:39:05Z",
         "enrichVersion": 4,
-        "summary": "A quote from Herzog urging people to declare holy war against what they see every single day on television, treating daily broadcast imagery as something to resist.",
-        "title": "herzog on television",
-        "namedAt": "2026-12-07T12:34:55Z"
+        "summary": "The line, attributed to filmmaker Werner Herzog, calls for a holy war against the images people see every day on television, treating daily broadcast imagery as something to resist rather than accept.",
+        "title": "herzog holy war against television",
+        "namedAt": "2026-12-07T12:05:14Z"
       }
     },
     {
