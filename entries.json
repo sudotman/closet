@@ -593,17 +593,22 @@
       "text": "article 51a(h) of the indian constitution",
       "tags": [
         "philosophy",
-        "india"
+        "india",
+        "politics"
       ],
       "created": "2025-11-10T05:59:57+00:00",
-      "updated": "2026-12-02T13:44:13Z",
+      "updated": "2026-12-08T09:29:23Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichedAt": "2026-12-02T13:39:05Z",
         "enrichVersion": 4,
-        "summary": "Article 51A(h) of the Indian Constitution lists as a fundamental duty of every citizen the development of scientific temper, humanism and the spirit of inquiry and reform.",
-        "title": "indian constitution article 51a(h)",
-        "namedAt": "2026-12-07T12:35:02Z"
+        "summary": "Article 51A(h) of the Indian Constitution sets out a fundamental duty for citizens: to develop scientific temper, humanism, and the spirit of inquiry and reform.",
+        "title": "constitutional duty of scientific temper",
+        "namedAt": "2026-12-07T12:05:14Z",
+        "autoTags": [
+          "useful",
+          "social"
+        ]
       }
     },
     {
