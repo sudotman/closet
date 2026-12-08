@@ -117,8 +117,8 @@
       "derived": {
         "kind": "note",
         "summary": "Carcinization is the idea that many unrelated crustaceans have independently evolved a crab-like body plan, as a recurring pattern across evolutionary history. It is a term popularised as a playful observation about convergent evolution.",
-        "title": "favourite paper on carcinization",
-        "namedAt": "2026-12-07T12:35:08Z"
+        "title": "paper on carcinization",
+        "namedAt": "2026-12-08T09:30:01Z"
       }
     },
     {
@@ -398,8 +398,8 @@
       "updated": "2026-12-04T14:47:01Z",
       "derived": {
         "kind": "link",
-        "title": "servers aggregator with decent ui",
-        "namedAt": "2026-12-07T12:35:08Z"
+        "title": "servers aggregator tool",
+        "namedAt": "2026-12-08T09:30:01Z"
       }
     },
     {
@@ -652,10 +652,7 @@
         "enrichVersion": 4,
         "summary": "Grigori Perelman, the reclusive mathematician, says he is not interested in money or fame and does not want to be displayed like an animal in a zoo. He rejects being called a hero of mathematics.",
         "title": "perelman on fame and money",
-        "namedAt": "2026-12-07T12:05:14Z",
-        "autoTags": [
-          "wisdom"
-        ]
+        "namedAt": "2026-12-07T12:05:14Z"
       }
     },
     {
@@ -695,10 +692,7 @@
         "enrichVersion": 4,
         "summary": "Deng Xiaoping states that poverty is not socialism and that being rich is glorious, a argument for pursuing prosperity as part of building socialism.",
         "title": "deng xiaoping on poverty and wealth",
-        "namedAt": "2026-12-07T12:05:14Z",
-        "autoTags": [
-          "philosophy"
-        ]
+        "namedAt": "2026-12-07T12:05:14Z"
       }
     },
     {
@@ -824,9 +818,7 @@
         ],
         "lookAt": "2026-12-07T12:35:02Z",
         "autoTags": [
-          "philosophy",
-          "home",
-          "wisdom"
+          "home"
         ]
       }
     },
