@@ -654,17 +654,18 @@
       "text": "if you open the window for some fresh air, you must expect some flies to blow in",
       "tags": [
         "philosophy",
-        "life"
+        "life",
+        "reading"
       ],
       "created": "2026-09-15T00:28:09+05:30",
-      "updated": "2026-12-02T13:43:57Z",
+      "updated": "2026-12-08T09:28:47Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichedAt": "2026-12-02T13:39:05Z",
         "enrichVersion": 4,
-        "summary": "Deng Xiaoping's remark that opening a window for fresh air means expecting some flies to blow in, a warning that reform brings unwelcome side effects with its benefits.",
-        "title": "deng xiaoping on open windows",
-        "namedAt": "2026-12-07T12:35:02Z"
+        "summary": "Deng Xiaoping's saying warns that if you open a window for fresh air, you must accept that some flies will blow in too, meaning reform brings unwelcome side effects along with its benefits.",
+        "title": "deng xiaoping on flies and fresh air",
+        "namedAt": "2026-12-07T12:05:14Z"
       }
     },
     {
@@ -672,17 +673,22 @@
       "title": "deng xiaoping’s words",
       "text": "poverty is not socialism, to be rich is glorious",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "life",
+        "reading"
       ],
       "created": "2026-09-15T00:28:09+05:30",
-      "updated": "2026-12-02T04:19:49Z",
+      "updated": "2026-12-08T09:29:01Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichedAt": "2026-12-02T13:39:05Z",
         "enrichVersion": 4,
-        "summary": "Deng Xiaoping's maxim that poverty is not socialism and that getting rich is glorious, a line that framed China's push for economic growth after 1978.",
-        "title": "deng xiaoping on wealth and socialism",
-        "namedAt": "2026-12-07T12:35:02Z"
+        "summary": "Deng Xiaoping states that poverty is not socialism and that being rich is glorious, a argument for pursuing prosperity as part of building socialism.",
+        "title": "deng xiaoping on poverty and wealth",
+        "namedAt": "2026-12-07T12:05:14Z",
+        "autoTags": [
+          "philosophy"
+        ]
       }
     },
     {
