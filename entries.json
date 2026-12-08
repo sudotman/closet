@@ -8,10 +8,11 @@
       "tags": [
         "philosophy",
         "life",
-        "therapy"
+        "therapy",
+        "real-advice"
       ],
       "created": "2025-09-06T18:07:40+05:30",
-      "updated": "2026-12-08T09:31:28Z",
+      "updated": "2026-12-08T09:31:44Z",
       "derived": {
         "kind": "image",
         "palette": [
@@ -85,17 +86,22 @@
       "title": "note",
       "text": "less is always more.",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "real-advice",
+        "life"
       ],
       "created": "2025-09-06T18:07:40+05:30",
-      "updated": "2026-12-01T13:19:38Z",
+      "updated": "2026-12-08T09:31:49Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichedAt": "2026-12-02T13:39:05Z",
         "enrichVersion": 4,
-        "summary": "Less is always more.",
-        "title": "less is always more",
-        "namedAt": "2026-12-07T12:34:30Z"
+        "summary": "A short aphorism claiming that simplicity and restraint are always better than excess, that fewer things can carry more value, and that minimalism beats clutter in most of life.",
+        "title": "aphorism on less being more",
+        "namedAt": "2026-12-07T12:05:14Z",
+        "autoTags": [
+          "reading"
+        ]
       }
     },
     {
