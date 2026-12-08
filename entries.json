@@ -632,20 +632,25 @@
       "title": "grigori perelman",
       "text": "i'm not interested in money or fame, I don't want to be on display like an animal in a zoo. i'm not a hero of mathematics.",
       "tags": [
-        "philosophy"
+        "philosophy",
+        "wisdom",
+        "life"
       ],
       "dismissedTags": [
         "work"
       ],
       "created": "2025-12-11T06:55:02+00:00",
-      "updated": "2026-12-01T13:19:38Z",
+      "updated": "2026-12-08T09:29:14Z",
       "derived": {
         "kind": "note",
-        "enrichedAt": "2026-12-02T11:04:03Z",
+        "enrichedAt": "2026-12-02T13:39:05Z",
         "enrichVersion": 4,
-        "summary": "A quote from mathematician Grigori Perelman saying he is not interested in money or fame, does not want to be displayed like an animal in a zoo, and is not a hero of mathematics.",
-        "title": "grigori perelman on fame",
-        "namedAt": "2026-12-07T12:35:02Z"
+        "summary": "Grigori Perelman, the reclusive mathematician, says he is not interested in money or fame and does not want to be displayed like an animal in a zoo. He rejects being called a hero of mathematics.",
+        "title": "perelman on fame and money",
+        "namedAt": "2026-12-07T12:05:14Z",
+        "autoTags": [
+          "wisdom"
+        ]
       }
     },
     {
