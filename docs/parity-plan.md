@@ -223,8 +223,11 @@ In order, cheapest first:
    marker on pages you saved. What's left is in `docs/tbd.md`.
 6. **Offline notes and articles.** Opened notes and articles are cached on
    the device, and the most recent N are cached after each sync. Tiles show
-   which ones are available offline. *Articles built* (`lib/offline.js`,
-   20 newest); notes follow when they become files (item 1).
+   which ones are available offline. *Built* (`lib/offline.js`): the 20
+   newest articles, and packs (a search, chosen things, the next fifty in
+   Resurface, one at a time, or a space) kept whole: text, notes,
+   pictures, PDFs, and videos when asked. Resurface goes offline-only with
+   no connection; `is:offline`; reading position per device.
 7. **Conflict copies.** Each note remembers the sha it was edited from. If
    the vault's copy moved meanwhile, the push writes
    `notes/<slug> (conflict <device> <date>).md` beside it and flags both.

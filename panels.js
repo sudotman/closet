@@ -15,7 +15,12 @@
      spaces       saved searches and lists (things in an order you
                   set); one can be pinned to open first, and a list
                   can be public
-     resurface    old things one at a time, least recently seen first
+     resurface    old things one at a time, least recently seen first;
+                  with no connection, only what this device can open
+     offline      packs kept on this device for no connection
+                  (lib/offline.js): what each holds, making one,
+                  letting one go, how full the device is
+     reading      where you stopped in an archived text, per device
      sync chip    the state of this browser against GitHub
      toast        one line, sometimes with an undo
 
@@ -565,13 +570,8 @@
         }));
       if (hasVault() && C().signedIn()) {
         host.appendChild(button('text-btn', space.offline ? '● kept offline' : '○ keep offline',
-          space.offline ? 'stop keeping its articles on this device' : 'keep its articles readable with no connection, after each sync', function () {
-            saveSpaces(spaces.list.map(function (s, j) {
-              var copy = Object.assign({}, s);
-              if (j === i) copy.offline = !s.offline;
-              return copy;
-            }));
-            if (!space.offline) C().warmOffline();
+          space.offline ? 'stop keeping it on this device' : 'keep what it holds on this device (up to 200, pictures and all), after each sync', function () {
+            setSpaceOffline(space.name, !space.offline);
           }));
       }
       host.appendChild(button('text-btn', isList(space) ? 'forget pile' : word ? 'forget space' : 'forget lens', 'forget ' + space.name + ' (what it holds stays)', function () {
@@ -1734,9 +1734,87 @@
       renderText(body, text);
       if (quotes.length) markIn(body, quotes);
       readerHighlights(entry, body);
+      followReading(entry, d.content, body, label);
     }).catch(function (err) {
       host.innerHTML = '';
       host.appendChild(el('p', 'reader__loading', err.message));
+    });
+  }
+
+  /* ---------------- where you stopped reading ----------------
+     Per archived text, on this device (meta `reading`): how far down
+     the reader you were, as a share of its length, so it holds on a
+     phone and a laptop alike. Opening it again goes back there;
+     reaching the end counts the entry as seen, for Resurface. */
+
+  var reading = { map: null, timer: null, off: null };
+  var READING_MAX = 500;
+
+  function readingMap() {
+    var S = window.ClosetStore;
+    if (reading.map) return Promise.resolve(reading.map);
+    if (!S) return Promise.resolve({});
+    return S.meta.get('reading', {}).then(function (m) { reading.map = m || {}; return reading.map; });
+  }
+
+  function saveReading() {
+    var S = window.ClosetStore;
+    var m = reading.map;
+    if (!S || !m) return;
+    var keys = Object.keys(m);
+    if (keys.length > READING_MAX) {
+      keys.sort(function (a, b) { return (m[a].t || 0) - (m[b].t || 0); })
+        .slice(0, keys.length - READING_MAX).forEach(function (k) { delete m[k]; });
+    }
+    S.meta.set('reading', m).catch(function () {});
+  }
+
+  /* The stage scrolls on its own on a wide screen; on a phone the
+     whole detail view does. */
+  function readerScroller() {
+    var stage = $('detailStage');
+    return getComputedStyle(stage).overflowY === 'visible' ? $('detail') : stage;
+  }
+
+  function followReading(entry, path, body, label) {
+    if (reading.off) reading.off();
+    if (!path || !window.ClosetStore) return;
+    var sc = readerScroller();
+    function span() {
+      var top = body.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+      return { top: top, len: Math.max(1, body.offsetHeight - sc.clientHeight * 0.6) };
+    }
+    readingMap().then(function (m) {
+      if (detail.id !== entry.id || !body.isConnected) return;
+      var was = m[path];
+      if (was && was.r > 0.02 && was.r < 0.97) {
+        var place = function () { var s = span(); sc.scrollTop = s.top + was.r * s.len - 80; };
+        requestAnimationFrame(place);
+        setTimeout(function () { if (detail.id === entry.id && sc.scrollTop < 10) place(); }, 400);
+        var note = el('span', 'reader__offline', ' · back where you stopped, ' + Math.round(was.r * 100) + '% in · ');
+        note.appendChild(button('text-btn reader__top', 'from the top', 'start reading from the beginning', function () {
+          sc.scrollTop = Math.max(0, span().top - 120);
+        }));
+        label.appendChild(note);
+      } else if (was && was.done) {
+        label.appendChild(el('span', 'reader__offline', ' · read'));
+      }
+      var onScroll = function () {
+        clearTimeout(reading.timer);
+        reading.timer = setTimeout(function () {
+          if (detail.id !== entry.id || !body.isConnected) return;
+          var s = span();
+          var r = Math.min(1, Math.max(0, (sc.scrollTop - s.top + 80) / s.len));
+          var end = r >= 0.97;
+          var before = m[path] || {};
+          m[path] = { r: Math.round(r * 1000) / 1000, t: Date.now() };
+          if (end || before.done) m[path].done = true;
+          saveReading();
+          if (end && !before.done) markSeen(entry.id, 'seen');
+        }, 400);
+      };
+      sc.addEventListener('scroll', onScroll, { passive: true });
+      reading.off = function () { sc.removeEventListener('scroll', onScroll); clearTimeout(reading.timer); reading.off = null; };
     });
   }
 
@@ -1977,6 +2055,9 @@
         });
         side.appendChild(section('seen through', lbox));
       }
+    if (window.ClosetOffline && C().hasVault && C().hasVault() && !entry.__draft) {
+      side.appendChild(section('offline', offlineBox(entry)));
+    }
     }
 
     /* its own file: here, on its way, or only where it came from */
@@ -2249,10 +2330,12 @@
       texts.set(path, text);
       if (detail.id !== entry.id) return;
       host.innerHTML = '';
-      host.appendChild(el('p', 'reader__label', 'archived copy, kept by CI'));
+      var label = el('p', 'reader__label', 'archived copy, kept by CI');
+      host.appendChild(label);
       var body = el('div', 'reader__body');
       host.appendChild(body);
       renderText(body, text);
+      followReading(entry, path, body, label);
     }).catch(function (err) {
       host.innerHTML = '';
       host.appendChild(el('p', 'reader__loading', err.message));
@@ -2440,12 +2523,23 @@
                   it might go in on the row under it (q–o, p for a
                   new pile), so a save is filed without a pointer.
      What was shown, opened and kept is Vault.seenState(): seen.json
-     in the vault, so every device agrees.
+     in the vault, so every device agrees. Choices made with no
+     connection wait in this browser and go with the next sync.
+
+     With no connection the queue holds only what opens here
+     (Offline.readable), and *keep offline* keeps the next fifty in a
+     pack of their own, to go through on a plane.
      ============================================================== */
 
   var OLD_DAYS = 14;
   var DAY = 86400000;
-  var rs = { queue: [], at: 0, confirm: false, mode: 'today', state: null };
+  var rs = { queue: [], at: 0, confirm: false, mode: 'today', state: null, lean: false };
+  var PACK_NEXT = 50;
+  var MODE_NAMES = { today: 'resurface', year: 'years ago', triage: 'triage' };
+
+  function canPack() {
+    return !!(window.ClosetOffline && C().hasVault && C().hasVault());
+  }
 
   /* Triage's own state. Words and piles change at once, like in the
      detail view. A verdict waits in `history` until you leave triage,
@@ -2589,6 +2683,10 @@
       rs.mode = mode;
       var all = C().entries().filter(function (e) { return !e.__deleted && !e.__draft; });
       if (!all.length) { toast('nothing to resurface yet'); return; }
+      /* No connection: only what opens here, so nothing comes up blank. */
+      rs.lean = canPack() && navigator.onLine === false;
+      if (rs.lean) all = all.filter(function (e) { return window.ClosetOffline.readable(e); });
+      if (!all.length) { toast('nothing here opens with no connection. keep some offline first', 'bad', 4200); return; }
       return seenNow().then(function (st) {
         rs.queue = mode === 'year' ? yearQueue(all) : mode === 'triage' ? triageQueue(all, st) : todayQueue(all, st);
         rs.at = 0;
@@ -2650,6 +2748,8 @@
     paintProgress();
 
     if (!entry) {
+      $('resurfacePack').hidden = true;
+      $('resurfaceRandom').hidden = true;
       var done = el('div', 'resurface__done');
       done.appendChild(el('p', 'resurface__done-line', rs.mode === 'year' && !rs.queue.length
         ? 'nothing saved around this day before' : 'that’s everything for now'));
@@ -2668,9 +2768,10 @@
     $('resurfaceKeep').hidden = false;
     var st = rs.state;
     var seen = Math.max(st.seen[entry.id] || 0, st.opened[entry.id] || 0);
-    $('resurfaceCount').textContent = triage
+    $('resurfaceCount').textContent = (triage
       ? (rs.queue.length - rs.at).toLocaleString() + ' left'
-      : (rs.at + 1) + ' of ' + rs.queue.length;
+      : (rs.at + 1) + ' of ' + rs.queue.length) + (rs.lean ? ' on this device' : '');
+    paintPackButton();
     var when = $('resurfaceWhen');
     when.textContent = '';
     if (item.why) when.appendChild(el('span', 'resurface__why', item.why));
@@ -2849,6 +2950,33 @@
     tri.typing = '';
     paintTray(false);
     $('resurfaceKeep').focus({ preventScroll: true });
+  }
+
+  /* The next fifty, kept offline in a pack named for the mode and
+     the day; in triage, or fifty of what is left picked at random, for
+     a pass that is not led by your latest tags. Offered only with a
+     connection to fetch them over. */
+  function paintPackButton() {
+    var b = $('resurfacePack');
+    var left = rs.queue.length - rs.at;
+    b.hidden = !canPack() || rs.lean || navigator.onLine === false || left < 1;
+    b.textContent = 'keep ' + (left > PACK_NEXT ? 'next ' + PACK_NEXT : left > 1 ? 'these ' + left : 'it') + ' offline';
+    $('resurfaceRandom').hidden = b.hidden || rs.mode !== 'triage' || left <= PACK_NEXT;
+    $('resurfaceRandom').textContent = 'or ' + PACK_NEXT + ' at random';
+  }
+
+  function packResurfaced(random) {
+    var O = window.ClosetOffline;
+    var rest = rs.queue.slice(rs.at);
+    var next = (random === true ? shuffled(rest) : rest).slice(0, PACK_NEXT).map(function (it) { return it.e.id; });
+    if (!O || !next.length) return;
+    var day = (random === true ? 'random · ' : '') + new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' }).toLowerCase();
+    var list = O.entriesOf({ ids: next });
+    var est = O.estimate(list, false);
+    O.make({ name: MODE_NAMES[rs.mode] + ' · ' + day, ids: next, videos: false }).then(function () {
+      toast('keeping ' + next.length + ' offline' + (est.bytes ? ', about ' + size(est.bytes) : ''), 'ok', 4200,
+        { label: 'see', fn: function () { closeResurface(); openOffline(); } });
+    });
   }
 
   /* Words belong to the whole group, as in the detail view. */
@@ -3108,12 +3236,249 @@
     if (b) resurface(b.getAttribute('data-mode'));
   });
   $('resurfaceLater').addEventListener('click', laterResurfaced);
+  $('resurfacePack').addEventListener('click', function () { packResurfaced(false); });
+  $('resurfaceRandom').addEventListener('click', function () { packResurfaced(true); });
   $('resurfaceBtn').addEventListener('click', function () { resurface(); });
   $('resurfaceKeep').addEventListener('click', keepResurfaced);
   $('resurfaceDelete').addEventListener('click', deleteResurfaced);
   $('resurfaceClose').addEventListener('click', closeResurface);
   $('resurfaceShow').addEventListener('click', openResurfaced);
   $('resurfaceBack').addEventListener('click', backResurfaced);
+
+  /* ==============================================================
+     offline: what this device keeps for no connection
+     A pack is a search or a set of things (lib/offline.js). Made
+     from what is shown, what is chosen, the next ones in Resurface,
+     or one at a time from the detail view; a space marked keep
+     offline is listed with them.
+     ============================================================== */
+
+  var Offline = window.ClosetOffline;
+  var off = { offer: null, usage: null, timer: null };
+
+  function size(bytes) {
+    var n = bytes || 0;
+    if (n < 1048576) return Math.max(n ? 1 : 0, Math.round(n / 1024)) + ' KB';
+    if (n < 1073741824) return (n < 10485760 ? (n / 1048576).toFixed(1) : Math.round(n / 1048576)) + ' MB';
+    return (n / 1073741824).toFixed(1) + ' GB';
+  }
+
+  function offlineOpen() { return !$('offline').hidden; }
+
+  function openOffline() {
+    if (!Offline) return;
+    $('sheet').hidden = true;
+    $('offline').hidden = false;
+    Offline.loadPacks().then(paintOffline);
+    refreshUsage();
+  }
+
+  function closeOffline() {
+    $('offline').hidden = true;
+    off.offer = null;
+  }
+
+  function refreshUsage() {
+    if (!Offline) return Promise.resolve();
+    return Offline.usage().then(function (u) { off.usage = u; paintOffline(); });
+  }
+
+  /* opts: { query, name } or { ids, name }: offered, not made yet. */
+  function offerPack(opts) {
+    off.offer = { name: opts.name || '', query: opts.query, ids: opts.ids, videos: false };
+    openOffline();
+  }
+
+  function packLine(st, p) {
+    var parts = [];
+    if (!st.total) parts.push('nothing in it now');
+    else if (st.ready === st.total) parts.push((st.total === 1 ? '1 thing' : st.total.toLocaleString() + ' things') + ', all here');
+    else parts.push(st.ready.toLocaleString() + ' of ' + st.total.toLocaleString() + ' here');
+    parts.push(size(st.bytes));
+    if (st.missing) parts.push(st.missing + ' missing a piece');
+    if (st.away) parts.push(st.away + ' play' + (st.away === 1 ? 's' : '') + ' only on youtube');
+    if (p.videos) parts.push('with videos');
+    else if (st.videoBytes) parts.push('videos left out (' + size(st.videoBytes) + ')');
+    return parts.join(' · ');
+  }
+
+  function offerForm(o) {
+    var box = el('div', 'offline__new');
+    var list = Offline.entriesOf({ query: o.query, ids: o.ids });
+    box.appendChild(el('p', 'offline__label', 'keep on this device'));
+    var name = el('input', 'offline__input');
+    name.type = 'text';
+    name.maxLength = 60;
+    name.placeholder = 'name it';
+    name.value = o.name || (o.query ? o.query : 'offline · ' + new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' }).toLowerCase());
+    name.addEventListener('input', function () { o.name = name.value; });
+    box.appendChild(name);
+    var est = Offline.estimate(list, o.videos);
+    var what = el('p', 'offline__meta');
+    what.textContent = (list.length === 1 ? '1 thing' : list.length.toLocaleString() + ' things') +
+      (est.bytes ? ' · about ' + size(est.bytes) : '') +
+      (o.query ? ' · the search stays live: new saves that match join it' : '');
+    box.appendChild(what);
+    if (est.videos) {
+      var lab = el('label', 'offline__check');
+      var cb = el('input');
+      cb.type = 'checkbox';
+      cb.checked = !!o.videos;
+      cb.addEventListener('change', function () { o.videos = cb.checked; paintOffline(); });
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(' with ' + (est.videos === 1 ? 'its video' : 'the ' + est.videos + ' videos') + (o.videos ? '' : ' (+' + size(est.videoBytes) + ')')));
+      box.appendChild(lab);
+    }
+    if (navigator.onLine === false) box.appendChild(el('p', 'offline__meta', 'no connection now: it fetches once you are back.'));
+    var acts = el('div', 'offline__acts');
+    acts.appendChild(button('text-btn', 'cancel', null, function () { off.offer = null; paintOffline(); }));
+    var go = button('pill-btn pill-btn--primary', 'keep offline', null, function () {
+      if (!list.length) { toast('nothing to keep', 'bad'); return; }
+      off.offer = null;
+      Offline.make({ name: name.value.trim() || 'offline', query: o.query, ids: o.ids, videos: o.videos }).then(function () {
+        toast('keeping ' + (list.length === 1 ? 'it' : list.length.toLocaleString() + ' things') + ' offline', 'ok');
+        paintOffline();
+      });
+    });
+    go.disabled = !list.length;
+    acts.appendChild(go);
+    box.appendChild(acts);
+    setTimeout(function () { if (document.activeElement === document.body) name.focus({ preventScroll: true }); }, 0);
+    return box;
+  }
+
+  function setSpaceOffline(spaceName, on) {
+    saveSpaces(spaces.list.map(function (s) {
+      var copy = Object.assign({}, s);
+      if (s.name === spaceName) { if (on) copy.offline = true; else delete copy.offline; }
+      return copy;
+    }));
+    if (on) C().warmOffline();
+    else Offline.remove('space:' + spaceName);
+  }
+
+  function paintOffline() {
+    if (!Offline || !offlineOpen()) return;
+    var body = $('offlineBody');
+    var keepFocus = document.activeElement && body.contains(document.activeElement) && document.activeElement.classList.contains('offline__input');
+    body.innerHTML = '';
+
+    var S = window.ClosetStore;
+    var u = off.usage;
+    var dev = el('p', 'offline__device');
+    dev.appendChild(document.createTextNode(u && u.quota
+      ? 'this device holds ' + size(u.usage) + ' of the ' + size(u.quota) + ' the browser allows'
+      : 'this device'));
+    var persisted = S && S.persistent();
+    if (persisted) dev.appendChild(document.createTextNode(' · kept even when space runs low'));
+    else if (persisted === false) {
+      dev.appendChild(document.createTextNode(' · the browser may clear it when space runs low. '));
+      dev.appendChild(button('text-btn', 'ask to keep it', 'ask the browser not to clear what is here', function () {
+        S.persist(true).then(function (ok) {
+          toast(ok ? 'the browser will keep it' : 'the browser said no. installing the app usually changes its mind', ok ? 'ok' : 'bad', 4200);
+          paintOffline();
+        });
+      }));
+    }
+    body.appendChild(dev);
+
+    if (off.offer) body.appendChild(offerForm(off.offer));
+
+    var job = Offline.progress();
+    if (job) {
+      var j = el('p', 'offline__job' + (job.error ? ' is-bad' : ''));
+      j.textContent = job.error
+        ? (job.error === 'offline' ? 'paused: no connection. it carries on after the next sync.' : 'paused: ' + job.error)
+        : 'fetching ' + Math.min(job.done + 1, job.total) + ' of ' + job.total + '…';
+      body.appendChild(j);
+    }
+
+    var list = Offline.packs();
+    if (!list.length && !off.offer) {
+      body.appendChild(el('p', 'offline__empty',
+        'nothing kept yet. search, or choose things, and press keep offline. in resurface, keep offline takes the next fifty, to triage on a plane.'));
+    }
+    var ul = el('ul', 'offline__packs');
+    list.forEach(function (p) {
+      var st = Offline.status(p);
+      var li = el('li', 'offline__pack');
+      var title = (p.space ? 'space · ' : '') + (p.name || 'everything');
+      if (p.query != null && !p.ids) {
+        li.appendChild(button('offline__name', title, 'show what it holds', function () {
+          closeOffline();
+          C().setQuery(p.query);
+        }));
+      } else li.appendChild(el('span', 'offline__name', title));
+      li.appendChild(el('p', 'offline__meta', packLine(st, p)));
+      var acts = el('div', 'offline__acts');
+      if (!p.space && st.videoBytes) {
+        acts.appendChild(button('text-btn', 'add videos', 'keep its videos too (' + size(st.videoBytes) + ')', function () {
+          Offline.update(p.id, function (x) { x.videos = true; });
+        }));
+      }
+      if (st.ready < st.total || st.missing) {
+        acts.appendChild(button('text-btn', 'fetch again', 'fetch what it missed, and what changed', function () {
+          Offline.refresh(p.id);
+          paintOffline();
+        }));
+      }
+      if (p.space) {
+        acts.appendChild(button('text-btn', 'stop', 'stop keeping this space offline', function () { setSpaceOffline(p.name, false); }));
+      } else {
+        acts.appendChild(button('text-btn', 'remove', 'let it go from this device', function () {
+          Offline.remove(p.id).then(refreshUsage);
+        }));
+      }
+      li.appendChild(acts);
+      ul.appendChild(li);
+    });
+    body.appendChild(ul);
+
+    var foot = el('div', 'offline__foot');
+    foot.appendChild(button('text-btn', 'free up space', 'drop pictures and videos seen in passing that no pack keeps', function () {
+      Offline.tidy().then(function (n) {
+        toast(n ? 'freed ' + size(n) : 'nothing to free', 'ok');
+        return refreshUsage();
+      });
+    }));
+    foot.appendChild(el('span', 'offline__hint', 'search is:offline for everything that opens here with no connection'));
+    body.appendChild(foot);
+    if (keepFocus) { var again = body.querySelector('.offline__input'); if (again) again.focus({ preventScroll: true }); }
+  }
+
+  if (Offline) {
+    Offline.onChange(function () {
+      if (!offlineOpen() || off.timer) return;
+      off.timer = setTimeout(function () {
+        off.timer = null;
+        /* Not while a name is being typed: the form is redrawn. */
+        if (off.offer && document.activeElement && document.activeElement.classList.contains('offline__input')) return;
+        paintOffline();
+      }, 300);
+    });
+    window.addEventListener('online', paintOffline);
+    window.addEventListener('offline', paintOffline);
+  }
+  $('offlineClose').addEventListener('click', closeOffline);
+
+  /* The detail view: this one, on this device. */
+  function offlineBox(entry) {
+    var box = el('div', 'd-offline');
+    var alone = Offline.keptAlone(entry);
+    var kept = Offline.kept(entry);
+    var line = kept ? 'on this device: it opens with no connection'
+      : Offline.has(entry) ? 'its archived text is on this device'
+        : alone ? 'fetching…'
+          : Offline.readable(entry) ? 'nothing to fetch: it opens anywhere'
+            : 'needs a connection';
+    box.appendChild(el('span', 'd-hint', line));
+    box.appendChild(button('text-btn', alone ? '● kept offline' : '○ keep offline',
+      alone ? 'let it go from this device (packs that hold it still keep it)' : 'keep it on this device, video and all', function () {
+        Offline.keepAlone(entry, !alone).then(function () { if (detail.id === entry.id) paintSide(); });
+        setTimeout(function () { if (detail.id === entry.id) paintSide(); }, 50);
+      }));
+    return box;
+  }
 
   /* ==============================================================
      keyboard: while a panel is open it owns the keys, so the wall's
@@ -3214,7 +3579,11 @@
     heldId: heldId,
     listQuery: listQuery,
     ask: ask,
-    asking: function () { return !$('spaceForm').hidden; }
+    asking: function () { return !$('spaceForm').hidden; },
+    offerPack: offerPack,
+    openOffline: openOffline,
+    closeOffline: closeOffline,
+    offlineOpen: offlineOpen
   };
 
   loadSpaces();

@@ -211,6 +211,7 @@
       <div class="menu__links">
         <a href="capture/#connect" id="menuConnect">sign in &amp; sync</a>
         <button type="button" id="importBtn">import…</button>
+        <button type="button" id="offlineBtn" hidden>offline…</button>
         <a href="capture/">capture page</a>
         <a href="admin/">settings</a>
         <button type="button" id="helpBtn">shortcuts <kbd>?</kbd></button>
@@ -242,7 +243,7 @@
       <dl class="sheet__list sheet__list--syntax">
         <div><dt><code>chairs</code></dt><dd>finds chair too, and a one-letter slip</dd></div>
         <div><dt><code>"two words"</code></dt><dd>exact phrase · <code>-word</code> to leave out</dd></div>
-        <div><dt><code>is:book</code></dt><dd>image photo screenshot video article repo pdf note quote · private dead</dd></div>
+        <div><dt><code>is:book</code></dt><dd>image photo screenshot video article repo pdf note quote · private dead offline</dd></div>
         <div><dt><code>tag:work</code></dt><dd><code>-tag:work</code> · <code>tag:cyb*</code></dd></div>
         <div><dt><code>site:youtube.com</code></dt><dd>where it links</dd></div>
         <div><dt><code>after:2024-06</code></dt><dd><code>before:2025</code> · <code>on:2025-03</code> · <code>after:30d</code></dd></div>
@@ -251,6 +252,17 @@
         <div><dt><code>like:id</code></dt><dd>more like this</dd></div>
         <div><dt><code>[[title]]</code></dt><dd>in a note: a link to anything</dd></div>
       </dl>
+    </div>
+
+    <!-- ---------- offline: what this device keeps for no connection ---------- -->
+    <div id="offline" class="sheet offline" role="dialog" aria-modal="false" aria-label="offline" hidden>
+      <div class="sheet__head">
+        <span class="sheet__title">offline</span>
+        <button type="button" class="icon-btn" id="offlineClose" aria-label="close">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6 L14 14 M14 6 L6 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+        </button>
+      </div>
+      <div id="offlineBody"></div>
     </div>
 
     <!-- ---------- one thing, open: itself on the left, about it on the right ---------- -->
@@ -281,6 +293,8 @@
           <button type="button" data-mode="triage" title="go through everything once: words, piles, keep, someday or drop">triage</button>
         </div>
         <span class="resurface__count" id="resurfaceCount"></span>
+        <button type="button" class="text-btn resurface__pack" id="resurfacePack" title="keep what comes next on this device, to go through with no connection" hidden>keep offline</button>
+        <button type="button" class="text-btn resurface__pack" id="resurfaceRandom" title="keep fifty untriaged things, picked at random, on this device" hidden>50 at random</button>
         <button type="button" class="icon-btn" id="resurfaceClose" aria-label="close">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5 L14.5 14.5 M14.5 5.5 L5.5 14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
         </button>
@@ -341,10 +355,28 @@
     <script src="panels.js"></script>
     <script>
       /* Offline, installable, and the target of the system share
-         sheet. Registered late so it never blocks the first paint. */
+         sheet. Registered late so it never blocks the first paint.
+
+         A deploy installs a new worker, which takes over at once; the
+         page in front still runs the code it opened with. Say so,
+         and let a reload pick the new code up when it suits you. The
+         installed app can stay open for days, so it asks again
+         whenever it comes back to the front. */
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('sw.js').catch(function (err) {
+          var had = !!navigator.serviceWorker.controller;
+          navigator.serviceWorker.addEventListener('controllerchange', function () {
+            if (!had) { had = true; return; }
+            var P = window.ClosetPanels;
+            if (P && P.toast) {
+              P.toast('closet has a new version', 'ok', 600000, { label: 'reload', fn: function () { location.reload(); } });
+            }
+          });
+          navigator.serviceWorker.register('sw.js').then(function (reg) {
+            document.addEventListener('visibilitychange', function () {
+              if (document.visibilityState === 'visible' && navigator.onLine !== false) reg.update().catch(function () {});
+            });
+          }).catch(function (err) {
             console.warn('[closet] service worker failed', err);
           });
         });

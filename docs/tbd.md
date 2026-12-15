@@ -18,7 +18,11 @@ What they left:
   `uploads/content/<id>/`. Safari can't make webp, so there they are left
   to CI.
 - ~~Offline is the 20 newest.~~ Built: a space can be marked *keep
-  offline*.
+  offline*, and any search or set of things kept as a pack.
+- Offline packs left out: "more like this" and search by meaning (the
+  vectors come from the vault through the API, the model is 33 MB), and
+  YouTube videos (they play only from YouTube). Reading position is per
+  device; putting it in `seen.json` would carry it across.
 
 ## Highlights
 

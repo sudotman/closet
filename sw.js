@@ -4,7 +4,10 @@
 
    1. Offline. The canvas, the capture surface and everything they
       need are precached, so the closet opens on a train. Images are
-      cached as they are seen.
+      cached as they are seen, and packs (lib/offline.js) put the
+      uploads they keep in the same cache ahead of time. That cache
+      outlives deploys, and answers a video's Range requests, which
+      Safari will not play without.
 
    2. The share target. Android POSTs the shared payload to
       /capture/share, which does not exist on a static host; the
@@ -14,9 +17,12 @@
 
 importScripts('./lib/store.js', './lib/archive.js');
 
-var VERSION = 'closet-v19';
+var VERSION = 'closet-v20';
 var SHELL = VERSION + '-shell';
-var MEDIA = VERSION + '-media';
+/* Uploads keep their bytes for as long as they keep their name, so
+   this survives a deploy: a pack fetched for a flight must not vanish
+   because the code changed. lib/offline.js writes here too. */
+var MEDIA = 'closet-media-v1';
 /* Private images fetched through the GitHub API by the page itself
    (lib/private-media.js). Not this worker's to clear on upgrade. */
 var PRIVATE = 'closet-private-v1';
@@ -145,10 +151,32 @@ function isMedia(url) {
     /\.(png|jpe?g|gif|webp|avif|svg|mp4|webm|woff2?)$/i.test(url.pathname);
 }
 
+/* A cached whole file, cut to the bytes a Range header asks for. */
+async function ranged(request, hit) {
+  var m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') || '');
+  if (!m) return hit;
+  var blob = await hit.blob();
+  var size = blob.size;
+  var start = m[1] === '' ? Math.max(0, size - Number(m[2])) : Number(m[1]);
+  var end = m[1] !== '' && m[2] !== '' ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (start >= size || start > end) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
+  }
+  return new Response(blob.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      'Content-Type': hit.headers.get('Content-Type') || blob.type || 'application/octet-stream',
+      'Content-Range': 'bytes ' + start + '-' + end + '/' + size,
+      'Content-Length': String(end - start + 1),
+      'Accept-Ranges': 'bytes'
+    }
+  });
+}
+
 async function cacheFirst(request, cacheName, event) {
   var cache = await caches.open(cacheName);
-  var hit = await cache.match(request);
-  if (hit) return hit;
+  var hit = await cache.match(request, { ignoreVary: true });
+  if (hit) return request.headers.has('range') ? ranged(request, hit) : hit;
   var res = await fetch(request);
   if (res && res.status === 200 && res.type === 'basic') {
     event.waitUntil(cache.put(request, res.clone()).catch(function () {}));
@@ -189,6 +217,12 @@ self.addEventListener('fetch', function (event) {
   /* Never cache the GitHub API, obviously, but also never cache a
      navigation to it going wrong. */
   if (url.pathname.indexOf('/api/') === 0) return;
+
+  /* A PDF opened in a tab is a navigation, but it is media. */
+  if (request.mode === 'navigate' && isMedia(url) && url.pathname.indexOf(at('uploads/')) === 0) {
+    event.respondWith(cacheFirst(request, MEDIA, event));
+    return;
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(

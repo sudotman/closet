@@ -178,7 +178,14 @@
 
   /* Only worth saying to someone who could read it at all. */
   function readableOffline(e) {
-    return !!(state.signedIn && Offline && Offline.has(e));
+    if (!state.signedIn || !Offline) return false;
+    /* Said only where something had to be fetched: a plain note opens
+       anywhere, and a YouTube video plays only from YouTube. */
+    return Offline.has(e) || (Offline.kept(e) && Schema.layoutOf(e) !== 'youtube' && Offline.needs(e, true).length > 0);
+  }
+
+  function today() {
+    return new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' }).toLowerCase();
   }
 
   /* The tile (or row) for an entry: the same element every time,
@@ -398,6 +405,15 @@
       return updateMany(want, function (e) { e.keep = true; })
         .then(function () { notify(want.length + ' to keep: is:keeping finds them' + (also ? ' (' + also + ')' : ''), 'ok', 4200); });
     },
+    /* Keep these on this device, to open with no connection: a pack
+       of their own (lib/offline.js), named for the day. */
+    offline: function () {
+      var list = chosen();
+      if (!Offline || !list.length) return;
+      if (!state.signedIn || !Vault.config().vault) return notify('sign in to keep things offline', 'bad');
+      var P = Panels();
+      if (P && P.offerPack) P.offerPack({ ids: list.map(function (e) { return e.id; }), name: list.length + ' chosen · ' + today() });
+    },
     hide: function () {
       return updateMany(chosen(), function (e) { e.public = false; })
         .then(function () { notify('private: off the site after the sync', 'ok'); });
@@ -464,6 +480,7 @@
      ['publish', 'publish', 'put them on the site'],
      ['hide', 'private', 'take them off the site, keep them in the vault'],
      ['keep', 'keep a copy', 'ask for each video or post’s own file, not only the link'],
+     ['offline', 'offline', 'keep every one on this device, to open with no connection'],
      ['group', 'group', 'make them one tile'],
      ['ungroup', 'ungroup', 'each its own tile again'],
      ['delete', 'delete', 'delete every one, with files only they use'],
@@ -783,16 +800,14 @@
     return list.slice();
   }
 
-  /* After a sync: the newest articles, and every one in a space
-     marked keep offline. */
+  /* After a sync: the newest articles, then whatever the packs (a
+     space marked keep offline among them) are missing. Not on a
+     connection that asks to save data. */
   function warmOffline() {
     if (!Offline) return;
-    var P = Panels();
-    var keep = [];
-    (P && P.spaces ? P.spaces() : []).forEach(function (s) {
-      if (s.offline) keep = keep.concat(Query.run(s.query, state.entries, { similar: similarMap }).entries);
-    });
-    Offline.warm(state.entries, 0, keep);
+    var c = navigator.connection;
+    if (c && c.saveData) return;
+    Offline.warm(state.entries, 0);
   }
 
   /* like:"space:<name>" → what sits near a space's entries. */
@@ -1189,6 +1204,22 @@
       choose.title = 'choose everything shown, to act on it at once (shift-click picks one)';
       choose.addEventListener('click', ACTS.all);
       acts.insertBefore(choose, acts.firstChild);
+    }
+    /* What is shown, kept on this device: the search itself (so new
+       saves that match join it), or with tag chips on, these things. */
+    if (state.signedIn && Offline && Vault.config().vault && state.visible.length) {
+      var off = document.createElement('button');
+      off.type = 'button';
+      off.className = 'text-btn';
+      off.textContent = 'keep offline';
+      off.title = 'keep what is shown on this device, to open with no connection';
+      off.addEventListener('click', function () {
+        if (!P || !P.offerPack) return;
+        if (state.tags.length) {
+          P.offerPack({ ids: state.visible.map(function (e) { return e.id; }), name: (q ? q + ' ' : '') + state.tags.map(function (t) { return '#' + t; }).join(' ') });
+        } else P.offerPack({ query: q, name: q });
+      });
+      acts.appendChild(off);
     }
     /* One tag on: it can be renamed, or merged into another. */
     var one = state.tags.length === 1 && !q ? state.tags[0]
@@ -1683,15 +1714,27 @@
     });
   }
 
+  /* The installed app's icon counts what has not reached GitHub. */
+  var badged = -1;
+  function paintBadge(n) {
+    if (!appMode || !navigator.setAppBadge || n === badged) return;
+    badged = n;
+    (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {});
+  }
+
   function paintSync() {
     var P = Panels();
     if (!P || !P.paintSync) return;
-    P.paintSync(syncState());
+    var now = syncState();
+    P.paintSync(now);
+    paintBadge(now.signedIn ? now.dirty : 0);
     if (!state.store || !Vault || sync.checkingFiles) return;
     sync.checkingFiles = true;
     Vault.pendingFiles().then(function (count) {
       sync.files = count;
-      P.paintSync(syncState());
+      var later = syncState();
+      P.paintSync(later);
+      paintBadge(later.signedIn ? later.dirty : 0);
     }).catch(function () {}).then(function () { sync.checkingFiles = false; });
   }
 
@@ -1940,6 +1983,11 @@
       if (!menuEl.hidden && !menuEl.contains(ev.target) && ev.target !== menuBtn) toggleMenu(false);
     });
     $('helpBtn').addEventListener('click', function () { toggleSheet(true); });
+    $('offlineBtn').addEventListener('click', function () {
+      toggleMenu(false);
+      var P = Panels();
+      if (P && P.openOffline) P.openOffline();
+    });
     $('sheetClose').addEventListener('click', function () { toggleSheet(false); });
 
     qInput.addEventListener('input', function (e) { setQuery(e.target.value); });
@@ -2116,6 +2164,7 @@
       if (!menuEl.hidden) { toggleMenu(false); return; }
       if (!editing() && clearChosen()) return;
       if (!sheetEl.hidden) { toggleSheet(false); return; }
+      if (P1 && P1.offlineOpen && P1.offlineOpen()) { P1.closeOffline(); return; }
       if (addEl.classList.contains('is-sheet')) { closeSheet(); return; }
       if (qInput.value) { setQuery('', { now: true }); qInput.blur(); return; }
       if (state.tags.length) { state.tags = []; refresh(); return; }
@@ -2476,6 +2525,7 @@
     state.signedIn = !!(state.store && Vault && Vault.signedIn());
     if (state.store) Store.checkPersistence().then(paintSync);
     document.documentElement.classList.toggle('is-signed-in', state.signedIn);
+    $('offlineBtn').hidden = !(state.signedIn && Offline && Vault.config().vault);
 
     var list = [];
     try {
@@ -2524,6 +2574,21 @@
     /* Which archived articles this device already holds; their tiles
        say so. */
     if (state.signedIn && Offline) {
+      var idIndex = { of: null, map: null };
+      Offline.configure({
+        match: function (q) { return Query.run(q, state.entries, { similar: similarMap }).entries; },
+        byId: function (id) {
+          if (idIndex.of !== state.entries) {
+            idIndex = { of: state.entries, map: new Map() };
+            state.entries.forEach(function (e) { idIndex.map.set(e.id, e); });
+          }
+          return idIndex.map.get(id) || null;
+        },
+        group: function (e) { return e.group ? state.groups.get(e.group) || null : null; },
+        spaces: function () { var P1 = Panels(); return P1 && P1.spaces ? P1.spaces() : []; },
+        annotated: function (id) { return state.annotated.has(id); }
+      });
+      Query.useOffline(function (e) { return Offline.readable(e); });
       var offlineTimer = null;
       Offline.onChange(function () {
         clearTimeout(offlineTimer);

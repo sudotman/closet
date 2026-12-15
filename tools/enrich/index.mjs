@@ -13,8 +13,9 @@
 
    Environment:
      CLOSET_ROOT          the archive to work on (default: this repo)
-     CLOSET_ARCHIVE_TEXT  "true" to keep a copy of each article's text
-                          in content/. The workflow sets it only for
+     CLOSET_ARCHIVE_TEXT  "true" to keep a copy of each saved page's
+                          text (any page with MIN_WORDS or more) and
+                          its pictures in content/. The workflow sets it only for
                           private repositories: republishing other
                           people's articles on a public site is not
                           ours to do. A copy the extension made at save
@@ -93,6 +94,10 @@ const NAME_CAP = Number(process.env.CLOSET_NAME_CAP) || 300;
 /* Sources whose posts arrive whole (extension/social.js). */
 const SOCIAL = { x: 1, instagram: 1 };
 
+/* Fewer words than this is a page's furniture (a cookie notice, a
+   "please enable JavaScript"), not its text. */
+const MIN_WORDS = 40;
+
 /* Every tag in use: what the taggers may suggest from. Set in main. */
 let vocabulary = [];
 
@@ -121,8 +126,15 @@ async function enrichLink(entry) {
   }
   const page = await readPage(entry.url);
 
+  /* A note citing a link, or a quote, is not about that page. */
+  const layout = Schema.layoutOf(entry);
+  const own = layout === 'link' || layout === 'article';
+
   if (page.unreachable) {
     console.log(`  unreachable (${page.error}), will retry`);
+    /* Current otherwise, here only for its text: one try, or a host
+       that is gone would be fetched on every run. */
+    if (ARCHIVE_TEXT && own && !d.content && !Schema.needsEnrichment(entry)) d.noText = true;
     return page;
   }
   if (page.dead) {
@@ -131,13 +143,15 @@ async function enrichLink(entry) {
     return page;
   }
   delete d.dead;
-  if (!page.ok) return page;
+  /* Read, and nothing to keep (a login wall, a page that is all
+     script): said once, so the backfill below does not ask again. */
+  if (!page.ok) {
+    if (ARCHIVE_TEXT && own && !d.content) d.noText = true;
+    return page;
+  }
 
   if (page.site) d.site = page.site;
-
-  /* A note citing a link, or a quote, is not about that page. */
-  const layout = Schema.layoutOf(entry);
-  if (layout !== 'link' && layout !== 'article') return page;
+  if (!own) return page;
 
   if (page.kind && Schema.LINK_KINDS[page.kind]) d.kind = page.kind;
   if (page.author) d.author = page.author;
@@ -150,7 +164,10 @@ async function enrichLink(entry) {
   if (page.title && guessedTitle(entry)) entry.title = clean(page.title, 140);
   else if (page.title && clean(page.title, 140) !== entry.title) d.originalTitle = clean(page.title, 140);
 
-  if (ARCHIVE_TEXT && !browserCopy(entry) && page.text && page.words > 200) {
+  /* Every page with words in it, not only long reads: a product, a
+     recipe, a repo's readme are worth having when the site is gone or
+     the plane is up. Its pictures come with it (archiveImages). */
+  if (ARCHIVE_TEXT && !browserCopy(entry) && page.text && page.words >= MIN_WORDS) {
     const path = join(CONTENT, `${entry.id}.md`);
     const article = page.markdown
       ? await archiveImages(entry, page.markdown, page.images || [])
@@ -169,6 +186,9 @@ async function enrichLink(entry) {
     }
     d.content = rel(path);
     delete d.contentFrom;
+    delete d.noText;
+  } else if (ARCHIVE_TEXT && !d.content) {
+    d.noText = true;
   }
 
   /* Hero image and favicon only for the card that draws them. */
@@ -304,7 +324,7 @@ async function enrichLinks(entry) {
       if (page.summary) link.summary = clean(page.summary, 300);
       if (page.words) link.words = page.words;
       /* Archived in full, as a page saved on its own would be. */
-      if (ARCHIVE_TEXT && page.text && page.words > 200) {
+      if (ARCHIVE_TEXT && page.text && page.words >= MIN_WORDS) {
         const key = `${entry.id}~${i}`;
         const path = join(CONTENT, `${key}.md`);
         const article = page.markdown
@@ -589,10 +609,19 @@ async function main() {
   /* Article cards whose picture predates the hero rule (no heroFrom):
      look once more, so a site's logo gives way to the article's own. */
   const oldHero = (e) => Schema.layoutOf(e) === 'article' && e.derived && isLocal(e.derived.hero) && e.derived.heroFrom == null;
+  /* Pages read before every page was archived (only long reads
+     were): read once more for their text and pictures. noText says
+     it was tried and there was nothing to keep. */
+  const unarchived = (e) => {
+    const d = e.derived;
+    const layout = Schema.layoutOf(e);
+    return ARCHIVE_TEXT && d && d.enrichedAt && !d.content && !d.noText && !d.dead && e.url &&
+      (layout === 'link' || layout === 'article') && !SOCIAL[e.source];
+  };
   /* Anything due for its own sake; the rest are here only for the
      pages they link to, and get just those read. No ENRICH_VERSION
      bump: reading links should not redo everything else. */
-  const due = (e) => ALL || Schema.needsEnrichment(e) || unseen(e) || textOnly(e) || oldHero(e);
+  const due = (e) => ALL || Schema.needsEnrichment(e) || unseen(e) || textOnly(e) || oldHero(e) || unarchived(e);
   /* With a key, everything gets a name, and what is photographed or
      filmed gets a look, once (namedAt, lookAt). Their own check, like
      links: naming should not redo everything else. NAME_CAP a run, so

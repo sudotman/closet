@@ -196,7 +196,7 @@ by calling this workflow.
 | | with a key: what's in each picture (caption, objects, text, kind) |
 | | webp sizes at 640 and 1280 |
 | | `index/vectors.bin`: one embedding per entry, for "more like this" |
-| | full article text in `content/`, **private repos only** |
+| | the text of every saved page (any page with 40 words or more, not only long reads) in `content/`, with its pictures, **private repos only** |
 | | the pages a post or note links to (`derived.shares`): read like a saved page, archived in full where text is, drawn inside the post and searchable |
 | | run enrichment manually to re-check links |
 
@@ -429,7 +429,7 @@ leading `-`:
 | | |
 |---|---|
 | `"two words"` · `-word` | exact phrase · must not appear |
-| `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested`, `highlight` (a quote filed under a saved page), `dupe` (the same page or video saved twice), `unenriched` (CI hasn't read it yet), or `kept` / `keeping` / `unkept` (whether its own file is here: *Videos*) |
+| `is:book` | any kind (above) or card type, or a state: `private public dead unsynced untagged suggested`, `highlight` (a quote filed under a saved page), `dupe` (the same page or video saved twice), `unenriched` (CI hasn't read it yet), or `kept` / `keeping` / `unkept` (whether its own file is here: *Videos*), or `offline` (it opens on this device with no connection) |
 | `pile:today` · `list:"a name"` | what a pile holds, in the pile's own order (`list:` and `pile:` are the same) |
 | `tag:cyber` · `-tag:work` · `tag:cyb*` | your words |
 | `site:youtube.com` | where it links, subdomains included |
@@ -536,6 +536,11 @@ or *just the word* (the space goes and the word keeps its chip).
     layout. On a phone, tap the chips and swipe the card: right keeps
     it, left drops it.
 
+  **keep next 50 offline** (top right) keeps what comes next on this
+  device; in triage, **or 50 at random** keeps fifty of what's left picked
+  at random, for a pass not led by your latest tags. With no connection, Resurface draws only from what opens here,
+  and every choice waits on the device until the next sync.
+
   What you've seen, opened and triaged is stored in the vault as
   `seen.json`, so every device agrees. It's pushed at most every ten
   minutes, and without a vault it stays in the browser.
@@ -547,9 +552,23 @@ or *just the word* (the space goes and the word keeps its chip).
   marked in the text. It works for vault entries only, because public
   repos never archive someone else's article.
 - **Offline:** an article you open is kept on the device, and after each
-  sync the 20 newest are fetched ahead of time, plus every article in a
-  space you mark **keep offline** (up to 200). Their tiles say
-  *offline*, and they open with no connection.
+  sync the 20 newest are fetched ahead of time. For more, keep a **pack**:
+  everything in it is fetched whole (archived text and the pages it
+  shares, notes, pictures at the sizes the wall and the detail view use,
+  PDFs, and videos if you tick them) and opens with no connection. Make one
+  from a search (**keep offline** beside the count; it stays live, so new
+  saves that match join it), from things you've chosen (**offline** in the
+  bar), from Resurface (**keep next 50 offline**), or one thing at a time
+  (**offline** in its detail view). A space marked **keep offline** is a
+  pack too (up to 200). **offline…** in the menu lists the packs, how much
+  each holds, how full the device is, and asks the browser not to clear
+  it; **free up space** drops pictures seen in passing that no pack keeps.
+  Packs belong to the device, not the vault. Kept tiles say *offline*, and
+  `is:offline` finds everything that opens here with no connection. Fetching
+  stops when the connection or the API allowance runs out, and carries on
+  after the next sync.
+- **Reading position:** an archived article opens where you stopped on
+  this device, and reaching its end counts it as seen for Resurface.
 - **Highlights:** a page's tile counts its highlights, and its detail view
   lists them; a highlight's says which page it came from. The ↗ beside
   each opens the page scrolled to the passage. Signed in, you can also
@@ -642,7 +661,11 @@ stay on the phone (the chip counts them) and go out once you do.
 - Long-press the app icon for **save something** and **resurface**.
 - An open entry closes with the back gesture; swipe sideways for the next.
 - It works offline: the wall comes from the phone's copy, saves queue, and
-  the chip says *offline* until the connection is back.
+  the chip says *offline* until the connection is back. Packs (*Come back
+  to it → Offline*) keep pictures, articles and videos for a flight.
+- The icon's badge counts changes not yet on GitHub.
+- After a deploy it says *closet has a new version*; **reload** when it
+  suits you.
 
 On iPhone the installed app keeps its own storage, separate from Safari, so
 sign in inside the app itself. `?app=1` previews this in a normal tab.
@@ -698,7 +721,7 @@ changed. Each entry looks like this:
 | `fingerprint` | content hash used to recognise repeated file or long-text captures |
 | `note` | markdown path for a file-backed note. The `text` field holds its opening. |
 | `source` | where it came from: `capture` · `share` · `bookmarklet` · `extension` · `reader` (highlighted in the archived copy) · `x` · `instagram` · `inbox` |
-| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `transcript` (what a video says, with `transcriptLang` and `transcriptAt`), `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `fetchedFrom` (where CI copied a picture or video saved by its address from), `tooBig`, `links` (ids a note links to with `[[…]]`), `shares` (the pages a post or note links to: `url`, `title`, `site`, `kind`, `summary`, and `content`, the page archived in full), `visionAt`, `title` (a short name, shown only where no person named it) and `namedAt`, `look` (how a picture or video is shot) and `lookAt`, … Fields appear only when they have a value. |
+| `derived` | **machine-written only**: `kind`, `site`, `summary`, `autoTags`, `palette`, `blur`, `dims`, `ocr`, `transcript` (what a video says, with `transcriptLang` and `transcriptAt`), `srcset`, `dead`, `content` (and `contentFrom: browser` for a copy the extension made), `noText` (CI read the page and there was nothing to archive), `fetchedFrom` (where CI copied a picture or video saved by its address from), `tooBig`, `links` (ids a note links to with `[[…]]`), `shares` (the pages a post or note links to: `url`, `title`, `site`, `kind`, `summary`, and `content`, the page archived in full), `visionAt`, `title` (a short name, shown only where no person named it) and `namedAt`, `look` (how a picture or video is shot) and `lookAt`, … Fields appear only when they have a value. |
 
 Alongside it are `uploads/` (files, plus generated `@640`/`@1280` webp
 sizes), `index/` (embeddings), `content/` (article text as markdown, vault
